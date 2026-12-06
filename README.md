@@ -1,36 +1,141 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Drawlith
 
-## Getting Started
+A personal, self-hosted alternative to Excalidraw+: Excalidraw-quality whiteboards with cloud
+storage, folders, version history, offline editing and link-based collaboration.
 
-First, run the development server:
+It runs on free tiers: **Vercel Hobby** for the app and **Supabase Free** for the database, auth,
+file storage and realtime.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What it does
+
+- **Drawing:** the full Excalidraw editor (shapes, arrows with binding, freehand with pen
+  pressure, text, images, frames, grouping, layers, snapping, alignment, libraries, hand-drawn or
+  clean styles, undo/redo, keyboard shortcuts, light/dark). Drawlith adds sticky notes (`N`) and
+  keeps images at full resolution up to 4096px, where Excalidraw would downscale them to 1440px.
+- **Boards:** a dashboard with nested folders, drag-to-move, search across board names and the
+  text inside boards, sorting, thumbnails, duplicate, rename, bulk move and bulk trash.
+- **Trash:** restore or permanently delete, individually or in bulk. Items are deleted
+  automatically 30 days after you trash them.
+- **Version history:** automatic versions every 15 minutes while editing, plus named versions,
+  with preview and restore. Restoring saves the current state as a version first.
+- **Offline:** every change is written to the browser (IndexedDB) first. Boards you've opened, and
+  new boards you create, work without a connection and sync when you're back. The save indicator
+  always shows the current state: *Saved*, *Saved on this device*, *Offline*, or an error.
+- **Collaboration:** share a view link or an edit link. Guests join without an account, under a
+  name they choose. You see live cursors and who's present. Deleting a link removes everyone who
+  joined through it.
+- **Import/export:** open `.excalidraw` and JSON files, insert images, and export PNG, SVG, JSON or
+  PDF (one page per frame).
+
+## How it works
+
+```
+Browser                                            Supabase
+┌───────────────────────────────┐                  ┌──────────────────────────────────┐
+│ Excalidraw editor             │                  │ Postgres + RLS                   │
+│   │ onChange                  │  push_elements   │   scene_elements (1 row/element) │
+│   ▼                           │ ───────────────► │   merge: higher version wins,    │
+│ SceneSync (local-first)       │  pull_elements   │   lower versionNonce breaks ties │
+│   ├─ IndexedDB (always first) │ ◄─────────────── │   snapshots, share links, ...    │
+│   └─ retry/backoff, status    │                  │ Storage: <scene>/<file>          │
+│ Realtime: cursors, presence,  │ ◄──────────────► │ Realtime: private channels       │
+│   live element deltas         │                  │   authorised by the same RLS     │
+└───────────────────────────────┘                  └──────────────────────────────────┘
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Conflict resolution** is per element and uses the same rule as Excalidraw's own
+  collaboration. The server applies it atomically in `push_elements` and returns any element
+  where its copy won, so every client converges. It is covered by randomised multi-client
+  convergence tests (`src/features/sync/scene-sync.test.ts`).
+- **Security** is enforced only in the database. Every table, storage object and realtime
+  channel is checked through `scene_role()`. Viewers can read but cannot push, and only editors
+  may broadcast edits. See `supabase/tests/` for the access matrix.
+- **App shape:** a single Next.js app with no monorepo or worker. Pages are static and
+  client-rendered so they work offline. A small service worker (`public/sw.js`) caches the app
+  shell, and Excalidraw's fonts are self-hosted. The only server code is a daily trash purge.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+src/
+  app/                 routes: / (dashboard), /board, /trash, /login, /join, /api/cron/purge
+  features/sync/       SceneSync engine, Supabase transport, image files, realtime
+  features/editor/     Excalidraw integration, sharing, history, exports, sticky notes
+  features/scenes/     dashboard, folders, trash, search
+  lib/                 Supabase client, IndexedDB, session, theme
+  ui/                  design-system components
+supabase/migrations/   schema, RLS, RPCs
+supabase/tests/        pgTAP tests
+e2e/                   Playwright tests
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Local development
 
-## Learn More
+Requirements: Node 20+, Docker (for the local Supabase stack).
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+npx supabase start            # first run downloads the images
+cp .env.example .env.local    # fill in values from `npx supabase status`
+npm run dev                   # http://localhost:3000
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Sign-in emails go to the local inbox at http://127.0.0.1:54324.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Tests
 
-## Deploy on Vercel
+```bash
+npm test                      # unit tests (sync engine, folder tree)
+npm run db:test               # database access/merge tests (pgTAP)
+npm run build && npm start    # e2e runs against a production build
+npm run e2e                   # Playwright: sync, collaboration, offline
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Deploying (free tier)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Supabase:** create a project, then:
+   ```bash
+   npx supabase link --project-ref <ref>
+   npx supabase db push
+   ```
+   In the dashboard:
+   - **Authentication → Providers → Email:** enable email, confirmations, and anonymous sign-ins
+     (anonymous sign-ins are used for guests).
+   - **Authentication → Email Templates:** set *Magic Link* and *Confirm signup* to show
+     `{{ .Token }}` (see `supabase/templates/code.html`), because Drawlith signs in with a
+     6-digit code.
+   - **Authentication → URL Configuration:** set the Site URL to your Vercel URL.
+   - **Authentication → Attack Protection:** enable CAPTCHA (Cloudflare Turnstile) if you keep
+     sign-ups open.
+   - **Realtime settings:** turn off "Allow public access" so only private, authorised channels
+     work.
+   - Free-tier email is rate-limited. For more than a few sign-ins per hour, configure your own
+     SMTP.
+2. **Vercel:** import the repository and set these environment variables:
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` (server only, used by the trash purge)
+   - `CRON_SECRET` (any long random string)
+
+   `vercel.json` schedules the purge daily.
+3. **Backups:** Supabase Free has no downloadable backups. Export important boards (*Menu →
+   Export*), or run `npx supabase db dump` on a schedule.
+
+### Limits
+
+These are set in `public.limits()` and enforced by the database:
+
+| Limit | Value |
+| --- | --- |
+| Boards per user | 2,000 |
+| Folders per user | 1,000 |
+| Elements per board | 50,000 |
+| Storage per user | 300 MB |
+| Size per image | 25 MB |
+| Automatic versions kept per board | 100 (named versions are kept forever) |
+
+A free Supabase project pauses after about a week of inactivity. You can resume it from the
+dashboard, and Drawlith keeps working offline in the meantime.
+
+## Credits
+
+Built on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT). The editor fonts are
+copied from the `@excalidraw/excalidraw` package at build time and remain under their own open
+licences. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
