@@ -21,16 +21,17 @@ test("organise boards: rename, move, search, trash and restore", async ({ browse
   await expect(page.getByRole("heading", { name: "All boards" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Roadmap/ })).toBeVisible();
 
-  // A folder, and the board moved into it from the preview.
+  // A folder, and the board moved into it from the board's menu.
   await page.getByRole("button", { name: "New folder" }).click();
   await page.getByRole("textbox", { name: "Folder name" }).fill("Work");
   await page.keyboard.press("Enter");
   await page.getByRole("link", { name: /Roadmap/ }).hover();
-  await page.getByRole("complementary", { name: "Preview" }).getByRole("button", { name: "Move" }).click();
+  await page.getByRole("button", { name: "Actions for Roadmap" }).click();
+  await page.getByRole("menuitem", { name: "Move to…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Work" }).click();
   await expect(page.getByText("Moved", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Roadmap/ })).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /Work/ }).click();
+  await page.getByRole("navigation", { name: "Folders" }).getByRole("link", { name: /Work/ }).click();
   await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Roadmap/ })).toBeVisible();
 
@@ -41,16 +42,16 @@ test("organise boards: rename, move, search, trash and restore", async ({ browse
   await page.getByRole("button", { name: "Clear search" }).click();
 
   // Trash and restore.
-  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /Work/ }).click();
+  await page.getByRole("navigation", { name: "Folders" }).getByRole("link", { name: /Work/ }).click();
   await page.getByRole("checkbox", { name: "Select Roadmap" }).check();
   await page.getByRole("toolbar", { name: "Selected items" }).getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("link", { name: /Roadmap/ })).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Trash" }).click();
+  await page.getByRole("navigation", { name: "Folders" }).getByRole("link", { name: "Trash" }).click();
   await expect(page.getByRole("heading", { name: "Trash" })).toBeVisible();
   await page.getByRole("button", { name: "Restore" }).first().click();
   await expect(page.getByText("The trash is empty.")).toBeVisible();
   await page.getByRole("link", { name: "All boards", exact: true }).click();
-  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /Work/ }).click();
+  await page.getByRole("navigation", { name: "Folders" }).getByRole("link", { name: /Work/ }).click();
   await expect(page.getByRole("link", { name: /Roadmap/ })).toBeVisible();
 
   // The theme switch applies at once and holds on the board.

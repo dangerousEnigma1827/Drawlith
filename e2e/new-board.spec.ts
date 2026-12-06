@@ -33,7 +33,7 @@ test("new boards open fresh from the button, the N key and inside a folder", asy
   await page.getByRole("button", { name: "New folder" }).click();
   await page.getByRole("textbox", { name: "Folder name" }).fill("Plans");
   await page.keyboard.press("Enter");
-  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /Plans/ }).click();
+  await page.getByRole("navigation", { name: "Folders" }).getByRole("link", { name: /Plans/ }).click();
   await expect(page.getByRole("heading", { name: "Plans" })).toBeVisible();
   await page.getByRole("button", { name: "New board" }).first().click();
   await expectNewBoard(page);

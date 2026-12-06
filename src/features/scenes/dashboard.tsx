@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton } from "react-aria-components";
-import { Button, buttonClass, IconButton, Keys } from "@/ui/button";
+import { Button, IconButton, Keys } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon, type IconName } from "@/ui/icons";
 import { DropMenu, type MenuEntry } from "@/ui/menu";
@@ -75,8 +75,8 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const [found, setFound] = useState<{ query: string; items: SceneItem[] } | null>(null);
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem("drawlith:sort") as Sort | null) ?? "updated");
   useEffect(() => localStorage.setItem("drawlith:sort", sort), [sort]);
-  // The board shown in the preview pane: the last one hovered or focused.
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const [layout, setLayout] = useState<"grid" | "list">(() => (localStorage.getItem("drawlith:layout") === "list" ? "list" : "grid"));
+  useEffect(() => localStorage.setItem("drawlith:layout", layout), [layout]);
   // Selection belongs to the current view; navigating or searching starts fresh.
   const scope = `${folderId}|${view}|${query}`;
   const [selection, setSelection] = useState<{ scope: string; keys: Set<string> }>({ scope, keys: new Set() });
@@ -307,157 +307,238 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     />
   );
 
-  const previewed = visibleScenes.find((s) => s.id === focusId) ?? visibleScenes[0] ?? null;
   const folderName = (id: string | null) => (id ? ws?.folders.find((f) => f.id === id)?.name : undefined);
   const topFolder = view === "mine" && !results ? (crumbs[0]?.id ?? null) : undefined;
   const current = !results && view === "mine" ? ws?.folders.find((f) => f.id === folderId) : undefined;
   const selecting = selected.size > 0;
   const empty = ws !== null && visibleFolders.length === 0 && visibleScenes.length === 0;
-
-  // Up and down walk the index; the preview follows focus.
-  const onListKey = (e: React.KeyboardEvent<HTMLUListElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-row]")];
-    const at = rows.findIndex((r) => r === document.activeElement);
-    const next = rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
-    if (next) {
-      e.preventDefault();
-      next.focus();
-    }
-  };
+  const atRoot = !results && view === "mine" && !folderId;
+  // At the top level, the boards you touched last get a row of their own.
+  const recent = atRoot && ws && ws.scenes.length > 4 ? [...ws.scenes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4) : [];
+  const insideThumbs = (id: string) =>
+    (ws?.scenes ?? [])
+      .filter((s) => s.folderId === id)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 3)
+      .map((s) => thumbs[s.id] ?? null);
+  const where = (s: SceneItem) => (s.role === "owner" ? (folderName(s.folderId) ?? "All boards") : "Shared with you");
+  const card = (s: SceneItem, big = false) => (
+    <BoardCard
+      key={s.id}
+      scene={s}
+      big={big}
+      meta={results ? `${where(s)} · ${sceneMeta(s)}` : sceneMeta(s)}
+      thumb={thumbs[s.id]}
+      selected={selected.has(`s:${s.id}`)}
+      selecting={selecting}
+      onToggle={() => toggle(`s:${s.id}`)}
+      onDragStart={s.role === "owner" ? (e) => dragPayload(`s:${s.id}`, e) : undefined}
+      menu={sceneMenu(s)}
+    />
+  );
 
   return (
     <div className="flex min-h-dvh flex-col">
       <AppBand email={email} onNew={newBoard} search={<BandSearch value={query} onChange={setQuery} inputRef={searchRef} />} />
 
-      {/* Places: everything, each top-level folder, and what others shared. Drop boards on a place to move them there. */}
-      <nav aria-label="Places" className="border-b border-rule">
-        <div className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none] sm:px-5 lg:px-8">
-          <Place href="/" icon="boards" active={topFolder === null} count={boardsIn(null)} onDrop={(e) => onDropToFolder(null, e)}>
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1">
+        {/* The folder tree: where everything lives. Drop boards on a folder to move them there. */}
+        <nav aria-label="Folders" className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col border-r border-rule py-5 pr-3 pl-4 lg:flex">
+          <TreeLink href="/" icon="boards" active={topFolder === null && !folderId} count={ws?.scenes.length} onDrop={(e) => onDropToFolder(null, e)}>
             All boards
-          </Place>
-          {tree.map((n) => (
-            <Place key={n.id} href={`/?folder=${n.id}`} icon="folder" active={topFolder === n.id} count={boardsIn(n.id)} onDrop={(e) => onDropToFolder(n.id, e)}>
-              {n.name}
-            </Place>
-          ))}
-          <AriaButton
-            isDisabled={offline}
-            onPress={() => setPending({ kind: "new-folder" })}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] whitespace-nowrap text-muted outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
-          >
-            <Icon name="plus" size={16} />
-            New folder
-          </AriaButton>
-          <span className="flex-1" />
+          </TreeLink>
           {(ws?.shared.length ?? 0) > 0 && (
-            <Place href="/?view=shared" icon="user" active={view === "shared" && !results} count={ws?.shared.length}>
+            <TreeLink href="/?view=shared" icon="user" active={view === "shared" && !results} count={ws?.shared.length}>
               Shared with you
-            </Place>
+            </TreeLink>
           )}
-          <Place href="/trash" icon="trash" active={false}>
-            Trash
-          </Place>
-        </div>
-      </nav>
+          <div className="mt-5 mb-1 flex h-8 items-center justify-between pl-2">
+            <h2 className="text-[13px] font-semibold text-muted">Folders</h2>
+            <IconButton icon="plus" label="New folder" hint="Inside the folder you're in." size={30} tooltip="right" isDisabled={offline} onPress={() => setPending({ kind: "new-folder" })} />
+          </div>
+          <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
+            {tree.length ? (
+              <FolderTree nodes={tree} activeId={view === "mine" && !results ? folderId : null} openPath={crumbs.map((c) => c.id)} count={boardsIn} onDrop={onDropToFolder} />
+            ) : (
+              <p className="px-2 py-1 text-[13px] leading-5 text-muted">Folders keep related boards together. Make one with +.</p>
+            )}
+          </div>
+          <div className="border-t border-rule pt-3">
+            <TreeLink href="/trash" icon="trash" active={false}>
+              Trash
+            </TreeLink>
+          </div>
+        </nav>
 
-      <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-end gap-x-6 gap-y-3 px-4 pt-8 pb-5 sm:px-5 lg:px-8">
         <div className="min-w-0 flex-1">
-          {crumbs.length > 1 && !results && view === "mine" && (
-            <p className="mb-1 flex flex-wrap items-center gap-1.5 text-[14px] text-muted">
-              {crumbs.slice(0, -1).map((c, i) => (
-                <span key={c.id} className="flex items-center gap-1.5">
-                  {i > 0 && <Icon name="next" size={14} />}
-                  <Link href={`/?folder=${c.id}`} className="hover:text-ink hover:underline">
-                    {c.name}
-                  </Link>
-                </span>
+          {/* Narrow screens: places as a row of tabs instead of the tree. */}
+          <nav aria-label="Places" className="border-b border-rule lg:hidden">
+            <div className="flex items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none] sm:px-5">
+              <Place href="/" icon="boards" active={topFolder === null} onDrop={(e) => onDropToFolder(null, e)}>
+                All boards
+              </Place>
+              {tree.map((n) => (
+                <Place key={n.id} href={`/?folder=${n.id}`} icon="folder" active={topFolder === n.id} onDrop={(e) => onDropToFolder(n.id, e)}>
+                  {n.name}
+                </Place>
               ))}
+              {(ws?.shared.length ?? 0) > 0 && (
+                <Place href="/?view=shared" icon="user" active={view === "shared" && !results}>
+                  Shared
+                </Place>
+              )}
+              <Place href="/trash" icon="trash" active={false}>
+                Trash
+              </Place>
+            </div>
+          </nav>
+
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3 px-4 pt-7 pb-5 sm:px-6 lg:px-10">
+            <div className="min-w-0 flex-1">
+              {crumbs.length > 0 && !results && view === "mine" && (
+                <p className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[14px] text-muted">
+                  <Link href="/" className="hover:text-ink hover:underline">
+                    All boards
+                  </Link>
+                  {crumbs.slice(0, -1).map((c) => (
+                    <span key={c.id} className="flex items-center gap-1.5">
+                      <Icon name="next" size={14} />
+                      <Link href={`/?folder=${c.id}`} className="hover:text-ink hover:underline">
+                        {c.name}
+                      </Link>
+                    </span>
+                  ))}
+                  <Icon name="next" size={14} />
+                </p>
+              )}
+              <h1 className="display text-[32px] leading-10 font-semibold [overflow-wrap:anywhere]">
+                {results && <span className="text-muted">Results for </span>}
+                {title}
+              </h1>
+              <p className="mt-1 h-5 text-[14px] text-muted">{ws ? summary : ""}</p>
+            </div>
+            <div className="flex items-center gap-1">
+              {current && folderMenu(current, `Actions for the folder ${current.name}`, true)}
+              {view === "mine" && !results && (
+                <AriaButton
+                  isDisabled={offline}
+                  onPress={() => setPending({ kind: "new-folder" })}
+                  className="flex h-9 items-center gap-1.5 rounded-[8px] px-3 text-[14px] whitespace-nowrap outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 lg:hidden"
+                >
+                  <Icon name="plus" size={16} />
+                  New folder
+                </AriaButton>
+              )}
+              {!results && (
+                <DropMenu
+                  label="Sort boards"
+                  trigger={
+                    <AriaButton className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-3 text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 aria-expanded:bg-paper-2">
+                      <span className="text-muted">Sort</span>
+                      <span className="font-medium">{SORTS.find(([s]) => s === sort)?.[1]}</span>
+                      <Icon name="down" size={16} className="text-muted" />
+                    </AriaButton>
+                  }
+                  items={SORTS.map(([id, label]) => ({ id, label, checked: id === sort ? true : undefined }))}
+                  onAction={(id) => setSort(id as Sort)}
+                />
+              )}
+              <div role="group" aria-label="Layout" className="ml-1 flex rounded-[8px] bg-paper-2 p-0.5">
+                {(["grid", "list"] as const).map((l) => (
+                  <AriaButton
+                    key={l}
+                    aria-label={l === "grid" ? "Show as cards" : "Show as a list"}
+                    aria-pressed={layout === l}
+                    onPress={() => setLayout(l)}
+                    className={`grid h-8 w-9 place-items-center rounded-[6px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
+                      layout === l ? "bg-paper text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-muted data-[hovered]:text-ink"
+                    }`}
+                  >
+                    <Icon name={l === "grid" ? "boards" : "list"} size={18} />
+                  </AriaButton>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {offline && (
+            <p role="status" className="mx-4 mb-5 flex items-center gap-3 rounded-[10px] bg-paper-2 px-4 py-3 text-[14px] sm:mx-6 lg:mx-10">
+              <Icon name="cloudOff" size={18} className="shrink-0 text-muted" />
+              You&apos;re offline. Boards you&apos;ve opened on this device still work, and new boards sync later. Folders need a connection.
             </p>
           )}
-          <h1 className="display text-[32px] leading-10 font-semibold [overflow-wrap:anywhere]">
-            {results && <span className="text-muted">Results for </span>}
-            {title}
-          </h1>
-          <p className="mt-1 h-5 text-[14px] text-muted">{ws ? summary : ""}</p>
-        </div>
-        <div className="flex items-center gap-1">
-          {current && folderMenu(current, `Actions for the folder ${current.name}`, true)}
-          {!results && (
-            <DropMenu
-              label="Sort boards"
-              trigger={
-                <AriaButton className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-3 text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 aria-expanded:bg-paper-2">
-                  <span className="text-muted">Sort</span>
-                  <span className="font-medium">{SORTS.find(([s]) => s === sort)?.[1]}</span>
-                  <Icon name="down" size={16} className="text-muted" />
-                </AriaButton>
-              }
-              items={SORTS.map(([id, label]) => ({ id, label, checked: id === sort ? true : undefined }))}
-              onAction={(id) => setSort(id as Sort)}
-            />
-          )}
+
+          <main className="space-y-9 px-4 pb-28 sm:px-6 lg:px-10">
+            {ws === null ? (
+              <Skeleton />
+            ) : empty ? (
+              <EmptyState query={results ? query.trim() : null} shared={view === "shared"} inFolder={!!folderId} onNew={newBoard} />
+            ) : (
+              <>
+                {recent.length > 0 && (
+                  <section aria-labelledby="recent-h">
+                    <h2 id="recent-h" className="mb-3 text-[15px] font-semibold">
+                      Recent
+                    </h2>
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">{recent.map((s) => card(s, true))}</ul>
+                  </section>
+                )}
+                {visibleFolders.length > 0 && (
+                  <section aria-labelledby="folders-h">
+                    <h2 id="folders-h" className="mb-3 text-[15px] font-semibold">
+                      Folders
+                    </h2>
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+                      {visibleFolders.map((f) => (
+                        <FolderTile
+                          key={f.id}
+                          folder={f}
+                          count={boardsIn(f.id) + ws.folders.filter((c) => c.parentId === f.id).length}
+                          thumbs={insideThumbs(f.id)}
+                          selected={selected.has(`f:${f.id}`)}
+                          selecting={selecting}
+                          onToggle={() => toggle(`f:${f.id}`)}
+                          onDragStart={(e) => dragPayload(`f:${f.id}`, e)}
+                          onDrop={(e) => onDropToFolder(f.id, e)}
+                          menu={folderMenu(f)}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {visibleScenes.length > 0 && (
+                  <section aria-labelledby="boards-h">
+                    <h2 id="boards-h" className={recent.length || visibleFolders.length ? "mb-3 text-[15px] font-semibold" : "sr-only"}>
+                      {results ? "Boards found" : "Boards"}
+                    </h2>
+                    {layout === "grid" ? (
+                      <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">{visibleScenes.map((s) => card(s))}</ul>
+                    ) : (
+                      <ul className="divide-y divide-rule border-y border-rule">
+                        {visibleScenes.map((s) => (
+                          <BoardRow
+                            key={s.id}
+                            scene={s}
+                            meta={sceneMeta(s)}
+                            where={results ? where(s) : undefined}
+                            created={dateFmt.format(new Date(s.createdAt))}
+                            thumb={thumbs[s.id]}
+                            selected={selected.has(`s:${s.id}`)}
+                            selecting={selecting}
+                            onToggle={() => toggle(`s:${s.id}`)}
+                            onDragStart={s.role === "owner" ? (e) => dragPayload(`s:${s.id}`, e) : undefined}
+                            menu={sceneMenu(s)}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+          </main>
         </div>
       </div>
-
-      {offline && (
-        <p role="status" className="mx-auto mb-4 flex w-[calc(100%-2rem)] max-w-[1536px] items-center gap-3 rounded-[10px] bg-paper-2 px-4 py-3 text-[14px]">
-          <Icon name="cloudOff" size={18} className="shrink-0 text-muted" />
-          You&apos;re offline. Boards you&apos;ve opened on this device still work, and new boards sync later. Folders need a connection.
-        </p>
-      )}
-
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 content-start items-start gap-8 px-2 pb-28 sm:px-3 lg:grid-cols-[minmax(0,1fr)_minmax(380px,42%)] lg:px-6">
-        {ws === null ? (
-          <Skeleton />
-        ) : empty ? (
-          <EmptyState query={results ? query.trim() : null} shared={view === "shared"} inFolder={!!folderId} onNew={newBoard} />
-        ) : (
-          <ul aria-label={results ? "Search results" : title} onKeyDown={onListKey} className="min-w-0">
-            {visibleFolders.map((f) => (
-              <FolderRow
-                key={f.id}
-                folder={f}
-                count={boardsIn(f.id) + ws.folders.filter((c) => c.parentId === f.id).length}
-                selected={selected.has(`f:${f.id}`)}
-                selecting={selecting}
-                onToggle={() => toggle(`f:${f.id}`)}
-                onDragStart={(e) => dragPayload(`f:${f.id}`, e)}
-                onDrop={(e) => onDropToFolder(f.id, e)}
-                menu={folderMenu(f)}
-              />
-            ))}
-            {visibleScenes.map((s) => (
-              <BoardRow
-                key={s.id}
-                scene={s}
-                where={results ? (s.role === "owner" ? (folderName(s.folderId) ?? "All boards") : "Shared with you") : undefined}
-                meta={sceneMeta(s)}
-                thumb={thumbs[s.id]}
-                previewed={previewed?.id === s.id}
-                selected={selected.has(`s:${s.id}`)}
-                selecting={selecting}
-                onToggle={() => toggle(`s:${s.id}`)}
-                onFocus={() => setFocusId(s.id)}
-                onDragStart={s.role === "owner" ? (e) => dragPayload(`s:${s.id}`, e) : undefined}
-                menu={sceneMenu(s)}
-              />
-            ))}
-          </ul>
-        )}
-        {previewed && !empty && (
-          <Preview
-            scene={previewed}
-            thumb={thumbs[previewed.id]}
-            where={previewed.role === "owner" ? (folderName(previewed.folderId) ?? "All boards") : "Shared with you"}
-            offline={offline}
-            onRename={() => setPending({ kind: "rename-scene", scene: previewed })}
-            onDuplicate={() => void run(() => duplicateScene(previewed.id), "Duplicated")}
-            onMove={() => setPending({ kind: "move", folderIds: [], sceneIds: [previewed.id] })}
-            onTrash={() => void run(() => trashItems([], [previewed.id]), "Moved to the trash")}
-          />
-        )}
-      </main>
 
       {/* Bulk actions and messages are instruments, floating at the bottom like the board's tray. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2 px-3">
@@ -485,7 +566,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
 
       {pending?.kind === "new-folder" && (
         <PromptDialog
-          title="New folder"
+          title={current ? `New folder in ${current.name}` : "New folder"}
           label="Folder name"
           submitLabel="Create folder"
           onClose={() => setPending(null)}
@@ -543,7 +624,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
 const bulkButton =
   "flex h-9 items-center gap-2 rounded-[8px] px-3 font-medium whitespace-nowrap outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2";
 
-/** Drag-and-drop target behaviour shared by places and folder rows. */
+/** Drag-and-drop target behaviour shared by the tree, tabs and folder tiles. */
 function useDropTarget(onDrop?: (e: React.DragEvent) => void) {
   const [over, setOver] = useState(false);
   return {
@@ -564,8 +645,7 @@ function useDropTarget(onDrop?: (e: React.DragEvent) => void) {
   };
 }
 
-/** A place: a tab you can also drop boards on. */
-function Place({
+function TreeLink({
   href,
   icon,
   active,
@@ -586,13 +666,128 @@ function Place({
       href={href}
       aria-current={active ? "page" : undefined}
       {...drop.props}
+      className={`flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${
+        drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-paper-3 font-semibold" : "hover:bg-paper-2"
+      }`}
+    >
+      <Icon name={icon} size={18} className={active ? "" : "text-muted"} />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {count !== undefined && count > 0 && <span className="text-[13px] text-muted tabular-nums">{count}</span>}
+    </Link>
+  );
+}
+
+const OPEN_KEY = "drawlith:open-folders";
+
+/** Nested folders, each one opening to show its own; the path to where you are is always open. */
+function FolderTree({
+  nodes,
+  activeId,
+  openPath,
+  count,
+  onDrop,
+}: {
+  nodes: ReturnType<typeof buildTree>;
+  activeId: string | null;
+  openPath: string[];
+  count(id: string): number;
+  onDrop(target: string, e: React.DragEvent): void;
+}) {
+  const [open, setOpen] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const flip = (id: string, to: boolean) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (to) next.add(id);
+      else next.delete(id);
+      localStorage.setItem(OPEN_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  const isOpen = (id: string) => open.has(id) || openPath.slice(0, -1).includes(id) || (openPath.at(-1) === id && open.has(id));
+  const render = (list: ReturnType<typeof buildTree>, depth: number): ReactNode => (
+    <ul role={depth ? "group" : undefined} className={depth ? "relative ml-[17px] border-l border-rule pl-1.5" : ""}>
+      {list.map((n) => (
+        <TreeNode key={n.id} id={n.id} name={n.name} active={activeId === n.id} count={count(n.id)} hasKids={n.children.length > 0} open={isOpen(n.id)} onFlip={(to) => flip(n.id, to)} onDrop={(e) => onDrop(n.id, e)}>
+          {n.children.length > 0 && isOpen(n.id) && render(n.children, depth + 1)}
+        </TreeNode>
+      ))}
+    </ul>
+  );
+  return render(nodes, 0);
+}
+
+function TreeNode({
+  id,
+  name,
+  active,
+  count,
+  hasKids,
+  open,
+  onFlip,
+  onDrop,
+  children,
+}: {
+  id: string;
+  name: string;
+  active: boolean;
+  count: number;
+  hasKids: boolean;
+  open: boolean;
+  onFlip(to: boolean): void;
+  onDrop(e: React.DragEvent): void;
+  children?: ReactNode;
+}) {
+  const drop = useDropTarget(onDrop);
+  return (
+    <li>
+      <div {...drop.props} className={`group flex h-9 items-center rounded-[8px] ${drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-paper-3" : "hover:bg-paper-2"}`}>
+        {hasKids ? (
+          <button
+            type="button"
+            aria-label={open ? `Close ${name}` : `Open ${name}`}
+            aria-expanded={open}
+            onClick={() => onFlip(!open)}
+            className="grid size-7 shrink-0 place-items-center rounded-[6px] text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
+          >
+            <Icon name="next" size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
+          </button>
+        ) : (
+          <span className="w-7 shrink-0" />
+        )}
+        <Link
+          href={`/?folder=${id}`}
+          aria-current={active ? "page" : undefined}
+          className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2 text-[14px] outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${active ? "font-semibold" : ""}`}
+        >
+          <Icon name="folder" size={18} className={active ? "" : "text-muted"} />
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+          {count > 0 && <span className="text-[13px] font-normal text-muted tabular-nums">{count}</span>}
+        </Link>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** A place on narrow screens: a tab you can also drop boards on. */
+function Place({ href, icon, active, children, onDrop }: { href: string; icon: IconName; active: boolean; children: ReactNode; onDrop?(e: React.DragEvent): void }) {
+  const drop = useDropTarget(onDrop);
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      {...drop.props}
       className={`relative flex h-12 shrink-0 items-center gap-2 px-2.5 text-[14px] whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-cobalt ${
         drop.over ? "bg-cobalt-soft text-cobalt" : active ? "font-semibold text-ink" : "text-muted hover:text-ink"
       }`}
     >
       <Icon name={icon} size={18} />
       {children}
-      {count !== undefined && count > 0 && <span className="text-[13px] font-normal text-muted tabular-nums">{count}</span>}
       {active && <span aria-hidden="true" className="absolute inset-x-2.5 -bottom-px h-[2px] rounded-full bg-ink" />}
     </Link>
   );
@@ -606,15 +801,12 @@ const selectClick = (onToggle: () => void) => (e: React.MouseEvent) => {
   }
 };
 
-const rowClass = (selected: boolean, previewed: boolean, over = false) =>
-  `group relative flex min-h-16 items-center gap-2 rounded-[10px] px-2 ${selected || over ? "bg-cobalt-soft" : previewed ? "bg-paper-2" : "hover:bg-paper-2"}`;
-
-function RowCheck({ label, on, selecting, onToggle }: { label: string; on: boolean; selecting: boolean; onToggle(): void }) {
+function Check({ label, on, selecting, onToggle, className = "" }: { label: string; on: boolean; selecting: boolean; onToggle(): void; className?: string }) {
   return (
     <label
-      className={`grid size-7 shrink-0 cursor-pointer place-items-center ${
+      className={`grid size-8 cursor-pointer place-items-center rounded-[8px] ${
         on || selecting ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-      }`}
+      } ${className}`}
     >
       <span className="sr-only">Select {label}</span>
       <input type="checkbox" checked={on} onChange={onToggle} className="size-[18px] cursor-pointer accent-[var(--cobalt)]" />
@@ -622,9 +814,69 @@ function RowCheck({ label, on, selecting, onToggle }: { label: string; on: boole
   );
 }
 
-function FolderRow({
+/** The dotted sheet a board's preview sits on. */
+const sheet = { backgroundColor: "var(--paper-2)", backgroundImage: "radial-gradient(var(--rule) 1px, transparent 1px)", backgroundSize: "14px 14px" };
+
+function BoardCard({
+  scene,
+  big,
+  meta,
+  thumb,
+  selected,
+  selecting,
+  onToggle,
+  onDragStart,
+  menu,
+}: {
+  scene: SceneItem;
+  big: boolean;
+  meta: string;
+  thumb?: string;
+  selected: boolean;
+  selecting: boolean;
+  onToggle(): void;
+  onDragStart?(e: React.DragEvent): void;
+  menu?: ReactNode;
+}) {
+  return (
+    <li className="group relative" draggable={!!onDragStart} onDragStart={onDragStart}>
+      <Link
+        href={`/board?id=${scene.id}`}
+        onClick={selectClick(onToggle)}
+        className={`block overflow-hidden rounded-[12px] border bg-paper outline-none transition-[box-shadow,transform,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${
+          selected ? "border-cobalt shadow-[0_0_0_1px_var(--cobalt)]" : "border-rule hover:-translate-y-0.5 hover:border-ink/20 hover:shadow-doc"
+        }`}
+      >
+        <div className={`grid place-items-center overflow-hidden border-b border-rule ${big ? "aspect-[16/10]" : "aspect-[4/3]"}`} style={sheet}>
+          {thumb ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb} alt="" loading="lazy" className="size-full object-contain p-4 drop-shadow-[0_1px_1px_rgb(0_0_0/0.06)]" />
+          ) : (
+            <span className="px-4 text-center text-[13px] text-muted">{scene.localOnly ? "Preview after it syncs" : "No preview yet"}</span>
+          )}
+        </div>
+        <div className="px-3.5 pt-3 pb-3.5">
+          <p className="truncate text-[15px] leading-5 font-semibold">{scene.name}</p>
+          <p className="mt-0.5 truncate text-[13px] leading-[18px] text-muted">
+            {meta}
+            {scene.role !== "owner" && ` · ${scene.role === "viewer" ? "Can view" : "Can edit"}`}
+          </p>
+        </div>
+      </Link>
+      <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} className="absolute top-2 left-2 bg-paper/90 shadow-sm" />
+      {menu && (
+        <div className="absolute top-2 right-2 rounded-[8px] bg-paper/90 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
+          {menu}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function FolderTile({
   folder,
   count,
+  thumbs,
   selected,
   selecting,
   onToggle,
@@ -634,6 +886,7 @@ function FolderRow({
 }: {
   folder: FolderItem;
   count: number;
+  thumbs: (string | null)[];
   selected: boolean;
   selecting: boolean;
   onToggle(): void;
@@ -643,64 +896,73 @@ function FolderRow({
 }) {
   const drop = useDropTarget(onDrop);
   return (
-    <li draggable onDragStart={onDragStart} {...drop.props} className={rowClass(selected, false, drop.over)}>
-      <RowCheck label={folder.name} on={selected} selecting={selecting} onToggle={onToggle} />
+    <li className="group relative" draggable onDragStart={onDragStart} {...drop.props}>
       <Link
-        data-row
         href={`/?folder=${folder.id}`}
         onClick={selectClick(onToggle)}
-        className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
+        className={`block rounded-[12px] border p-2.5 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${
+          drop.over ? "border-cobalt bg-cobalt-soft" : selected ? "border-cobalt bg-cobalt-soft" : "border-rule bg-paper-2 hover:border-ink/20"
+        }`}
       >
-        <span className="grid h-12 w-16 shrink-0 place-items-center rounded-[6px] bg-paper-3 text-muted">
-          <Icon name="folder" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{folder.name}</span>
-          <span className="block text-[13px] text-muted">{count === 0 ? "Empty folder" : `Folder · ${plural(count, "item")}`}</span>
-        </span>
+        {/* A peek at the boards inside. */}
+        <div className="grid h-20 grid-cols-3 gap-1.5">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="grid place-items-center overflow-hidden rounded-[6px] bg-paper shadow-[inset_0_0_0_1px_var(--rule)]">
+              {thumbs[i] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbs[i]!} alt="" loading="lazy" className="size-full object-contain p-1" />
+              ) : i === 0 && !thumbs.length ? (
+                <Icon name="folder" size={18} className="text-muted" />
+              ) : null}
+            </span>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 px-1 pt-2.5 pb-0.5">
+          <Icon name="folder" size={18} className="shrink-0 text-muted" />
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{folder.name}</span>
+          <span className="text-[13px] text-muted tabular-nums">{count}</span>
+        </div>
       </Link>
-      <div className="w-9 shrink-0">{menu}</div>
+      <Check label={folder.name} on={selected} selecting={selecting} onToggle={onToggle} className="absolute top-3.5 left-3.5 bg-paper/90 shadow-sm" />
+      <div className="absolute top-3.5 right-3.5 rounded-[8px] bg-paper/90 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
+        {menu}
+      </div>
     </li>
   );
 }
 
 function BoardRow({
   scene,
-  where,
   meta,
+  where,
+  created,
   thumb,
-  previewed,
   selected,
   selecting,
   onToggle,
-  onFocus,
   onDragStart,
   menu,
 }: {
   scene: SceneItem;
-  /** Shown in search results, where boards come from many places. */
-  where?: string;
   meta: string;
+  where?: string;
+  created: string;
   thumb?: string;
-  previewed: boolean;
   selected: boolean;
   selecting: boolean;
   onToggle(): void;
-  onFocus(): void;
   onDragStart?(e: React.DragEvent): void;
   menu?: ReactNode;
 }) {
   return (
-    <li draggable={!!onDragStart} onDragStart={onDragStart} onMouseEnter={onFocus} className={rowClass(selected, previewed)}>
-      <RowCheck label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} />
+    <li draggable={!!onDragStart} onDragStart={onDragStart} className={`group flex min-h-16 items-center gap-2 px-1 ${selected ? "bg-cobalt-soft" : "hover:bg-paper-2"}`}>
+      <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} />
       <Link
-        data-row
         href={`/board?id=${scene.id}`}
         onClick={selectClick(onToggle)}
-        onFocus={onFocus}
         className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
       >
-        <span className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-[6px] border border-rule bg-paper">
+        <span className="grid h-11 w-14 shrink-0 place-items-center overflow-hidden rounded-[6px] border border-rule bg-paper">
           {thumb && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={thumb} alt="" loading="lazy" className="size-full object-contain p-1" />
@@ -713,79 +975,10 @@ function BoardRow({
             {meta}
           </span>
         </span>
-        {scene.role !== "owner" && <span className="hidden shrink-0 text-[13px] text-muted sm:block">{scene.role === "viewer" ? "Can view" : "Can edit"}</span>}
+        <span className="hidden w-32 shrink-0 text-[13px] text-muted md:block">Created {created}</span>
       </Link>
       <div className="w-9 shrink-0">{menu}</div>
     </li>
-  );
-}
-
-/** The focused board, large enough to recognise, with what you can do to it. */
-function Preview({
-  scene,
-  thumb,
-  where,
-  offline,
-  onRename,
-  onDuplicate,
-  onMove,
-  onTrash,
-}: {
-  scene: SceneItem;
-  thumb?: string;
-  where: string;
-  offline: boolean;
-  onRename(): void;
-  onDuplicate(): void;
-  onMove(): void;
-  onTrash(): void;
-}) {
-  return (
-    <aside aria-label="Preview" className="sticky top-24 hidden lg:block">
-      <div
-        className="grid aspect-[4/3] place-items-center overflow-hidden rounded-[12px] border border-rule"
-        style={{
-          backgroundColor: "var(--paper-2)",
-          backgroundImage: "radial-gradient(var(--rule) 1px, transparent 1px)",
-          backgroundSize: "16px 16px",
-        }}
-      >
-        {thumb ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={scene.id} src={thumb} alt={`Preview of ${scene.name}`} className="fade size-full object-contain p-8" />
-        ) : (
-          <p className="px-8 text-center text-[14px] text-muted">
-            {scene.localOnly ? "The preview appears once this board syncs." : "No preview yet. It appears after the board is next saved."}
-          </p>
-        )}
-      </div>
-      <h2 className="display mt-5 truncate text-[24px] leading-8 font-semibold">{scene.name}</h2>
-      <p className="mt-1 text-[14px] text-muted">
-        {where} · {scene.localOnly ? "On this device only" : `Edited ${ago(scene.updatedAt)}`} · Created {dateFmt.format(new Date(scene.createdAt))}
-      </p>
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <Link href={`/board?id=${scene.id}`} className={buttonClass("primary", "md")}>
-          Open board
-          <Icon name="next" size={18} className="-mr-1" />
-        </Link>
-        {scene.role === "owner" && (
-          <>
-            <Button disabled={offline} onClick={onRename}>
-              Rename
-            </Button>
-            <Button disabled={offline} icon="duplicate" onClick={onDuplicate}>
-              Duplicate
-            </Button>
-            <Button disabled={offline} icon="folder" onClick={onMove}>
-              Move
-            </Button>
-            <Button variant="danger" disabled={offline} icon="trash" onClick={onTrash}>
-              Trash
-            </Button>
-          </>
-        )}
-      </div>
-    </aside>
   );
 }
 
@@ -812,8 +1005,8 @@ function ItemMenu({
         <AriaButton
           aria-label={label}
           isDisabled={disabled}
-          className={`grid size-9 place-items-center rounded-[8px] text-muted outline-none aria-expanded:opacity-100 data-[disabled]:hidden data-[focus-visible]:opacity-100 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3 data-[hovered]:text-ink ${
-            visible ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          className={`grid size-8 place-items-center rounded-[8px] text-muted outline-none aria-expanded:opacity-100 data-[disabled]:hidden data-[focus-visible]:opacity-100 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3 data-[hovered]:text-ink ${
+            visible ? "size-9" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           }`}
         >
           <Icon name="more" size={18} />
@@ -865,14 +1058,14 @@ function MoveDialog({
 
 function Skeleton() {
   return (
-    <ul aria-busy="true" aria-label="Loading boards">
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="flex h-16 animate-pulse items-center gap-4 pl-11">
-          <span className="h-12 w-16 rounded-[6px] bg-paper-2" />
-          <span className="flex-1 space-y-2">
-            <span className="block h-3.5 w-1/3 rounded-full bg-paper-2" />
-            <span className="block h-3 w-1/5 rounded-full bg-paper-2" />
-          </span>
+    <ul aria-busy="true" aria-label="Loading boards" className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
+      {Array.from({ length: 8 }, (_, i) => (
+        <li key={i} className="animate-pulse overflow-hidden rounded-[12px] border border-rule">
+          <div className="aspect-[4/3] bg-paper-2" />
+          <div className="space-y-2 p-3.5">
+            <div className="h-3.5 w-2/3 rounded-full bg-paper-2" />
+            <div className="h-3 w-1/3 rounded-full bg-paper-2" />
+          </div>
         </li>
       ))}
     </ul>
@@ -901,10 +1094,10 @@ function EmptyState({ query, shared, inFolder, onNew }: { query: string | null; 
       : shared
         ? ["Nothing shared with you yet.", "When someone sends you a board link and you open it, the board shows up here."]
         : inFolder
-          ? ["This folder is empty.", "Start a board in it, or drag boards onto its name above."]
+          ? ["This folder is empty.", "Start a board in it, or drag boards onto it in the folder list."]
           : ["Your first board starts here.", "Boards save as you draw, keep working offline, and sync to your other devices."];
   return (
-    <div className="flex flex-col items-start gap-6 px-2 pt-4 sm:flex-row sm:items-center lg:col-span-2">
+    <div className="flex flex-col items-start gap-6 pt-4 sm:flex-row sm:items-center">
       <Sketch />
       <div className="max-w-md">
         <p className="display text-[20px] leading-7 font-semibold">{title}</p>
