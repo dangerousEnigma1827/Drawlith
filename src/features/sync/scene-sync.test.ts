@@ -210,6 +210,43 @@ describe("SceneSync", () => {
     expect(server.rows.get("2")!.el.isDeleted).toBeFalsy();
   });
 
+  it("detects edits the editor makes by mutating the same element object", async () => {
+    const server = new FakeServer();
+    const sent: number[] = [];
+    const el: SyncElement = { id: "1", version: 1, versionNonce: 1, x: 0 };
+    const sync = new SceneSync({
+      sceneId: "s1",
+      store: new MemoryStore(),
+      transport: server.transport(),
+      pushDelayMs: 0,
+      onRemote: () => {},
+      onStatus: () => {},
+      onLocalChange: (d) => sent.push(...d.map((e) => e.version)),
+    });
+    await sync.open({ name: "x", folderId: null, createdRemotely: true });
+    sync.localChange([el]);
+    await sync.flush();
+    // Excalidraw's mutateElement: same object, new version.
+    el.x = 50;
+    el.version = 2;
+    el.versionNonce = 7;
+    sync.localChange([el]);
+    expect(sent).toEqual([1, 2]);
+    await sync.flush();
+    expect(server.rows.get("1")!.el).toMatchObject({ version: 2, x: 50 });
+  });
+
+  it("does not delete a peer's element the editor never showed (e.g. zero-size while drawing)", async () => {
+    const server = new FakeServer();
+    const a = makeClient(server);
+    await a.open();
+    a.edit("1");
+    a.sync.receiveBroadcast([{ id: "peer", version: 2, versionNonce: 5, width: 0 }]);
+    a.sync.localChange([a.view.get("1")!]); // editor dropped "peer"
+    await a.sync.flush();
+    expect(server.rows.get("peer")).toBeUndefined();
+  });
+
   it("never pushes in read-only mode", async () => {
     const server = new FakeServer();
     const sync = new SceneSync({

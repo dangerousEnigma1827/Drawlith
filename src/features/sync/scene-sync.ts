@@ -80,6 +80,8 @@ export interface SceneSyncOptions {
 export class SceneSync {
   private scene!: LocalScene;
   private byId = new Map<string, SyncElement>();
+  /** Ids the editor has reported, so only those can be recorded as deleted when they vanish. */
+  private shown = new Set<string>();
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,17 +134,24 @@ export class SceneSync {
     if (this.opts.readOnly) return;
     const delta: SyncElement[] = [];
     for (const el of elements) {
+      this.shown.add(el.id);
       const prev = this.byId.get(el.id);
       if (prev && prev.version === el.version && prev.versionNonce === el.versionNonce) continue;
-      this.byId.set(el.id, el);
-      delta.push(el);
+      // Copy: the editor mutates element objects in place, which would make the next comparison always equal.
+      const copy = { ...el };
+      this.byId.set(el.id, copy);
+      delta.push(copy);
     }
     // The editor normally keeps deleted elements (isDeleted). If some vanished entirely
     // (e.g. "Open file" replaced the scene), record them as deletions so they don't come back.
-    if (elements.length < this.byId.size) {
+    // Only elements the editor has shown: it legitimately hides some remote ones (a peer's zero-size shape mid-draw).
+    if (elements.length < this.shown.size) {
       const present = new Set(elements.map((e) => e.id));
-      for (const [id, el] of this.byId) {
-        if (present.has(id) || el.isDeleted) continue;
+      for (const id of this.shown) {
+        if (present.has(id)) continue;
+        this.shown.delete(id);
+        const el = this.byId.get(id);
+        if (!el || el.isDeleted) continue;
         const tomb = { ...el, isDeleted: true, version: el.version + 1, versionNonce: randomNonce() };
         this.byId.set(id, tomb);
         delta.push(tomb);
