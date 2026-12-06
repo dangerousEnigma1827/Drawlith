@@ -18,10 +18,9 @@ export function toSyncError(error: PostgrestError | { message: string; code?: st
 
 export const supabaseTransport: SceneTransport = {
   async createScene(scene) {
-    const { error } = await supabase()
-      .from("scenes")
-      .upsert({ id: scene.id, name: scene.name, folder_id: scene.folderId }, { onConflict: "id", ignoreDuplicates: true });
-    if (error) throw toSyncError(error);
+    // Plain insert: an upsert would also need the SELECT policy, which can't see a row that isn't there yet.
+    const { error } = await supabase().from("scenes").insert({ id: scene.id, name: scene.name, folder_id: scene.folderId });
+    if (error && error.code !== "23505") throw toSyncError(error); // 23505: already created (retry)
   },
 
   async push(sceneId, elements, appState) {

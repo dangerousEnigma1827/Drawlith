@@ -132,8 +132,8 @@ describe("SceneSync", () => {
     server.online = true;
     await reopened.reconnect();
     expect(server.rows.get("1")!.el.text).toBe("offline");
-    await reopened.dispose();
-    await a.sync.dispose();
+    await reopened.pause();
+    await a.sync.pause();
   });
 
   it("creates scenes made offline on the server before the first push", async () => {

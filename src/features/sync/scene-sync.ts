@@ -85,7 +85,6 @@ export class SceneSync {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = 1000;
   private pushing: Promise<void> | null = null;
-  private disposed = false;
   private status: SyncStatus = { kind: "loading" };
   private failure: null | { kind: "offline" } | { kind: "error"; message: string } | { kind: "forbidden"; message: string } =
     null;
@@ -204,7 +203,7 @@ export class SceneSync {
   /** Push now (also used on reconnect / before unload). */
   flush(): Promise<void> {
     clearTimeout(this.pushTimer);
-    if (this.opts.readOnly || this.disposed) return Promise.resolve();
+    if (this.opts.readOnly) return Promise.resolve();
     if (this.pushing) return this.pushing.then(() => this.flush());
     this.pushing = this.doPush().finally(() => (this.pushing = null));
     return this.pushing;
@@ -222,11 +221,11 @@ export class SceneSync {
     return this.saveNow();
   }
 
-  async dispose() {
+  /** Stop timers and persist; the instance stays usable (React may remount the same board). */
+  async pause() {
     clearTimeout(this.pushTimer);
     clearTimeout(this.retryTimer);
     await this.saveNow();
-    this.disposed = true;
   }
 
   // -------------------------------------------------------------------------
@@ -301,7 +300,6 @@ export class SceneSync {
       ? { kind: "offline" }
       : { kind: "error", message: err instanceof Error ? err.message : String(err) };
     this.emitStatus();
-    if (this.disposed) return;
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => void this.reconnect(), this.retryDelay);
     this.retryDelay = Math.min(this.retryDelay * 2, 60_000);
