@@ -49,7 +49,7 @@ test("a guest with an edit link draws live with the owner; a viewer cannot edit"
   await viewer.getByRole("button", { name: "Open board" }).click();
   await expect(viewer.getByRole("status").filter({ hasText: "View only" })).toBeVisible();
   await expect.poll(() => localElementCount(viewer, sceneId)).toBe(2);
-  await expect(viewer.getByTitle(/^Rectangle/)).toHaveCount(0);
+  await expect(viewer.getByRole("button", { name: "Rectangle", exact: true })).toHaveCount(0);
 
   // Deleting the edit link removes the guest's access.
   await owner.page.getByRole("button", { name: "Share" }).click();

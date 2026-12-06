@@ -1,0 +1,81 @@
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
+/**
+ * Bridge to Excalidraw's built-in actions (styling, undo, grouping, alignment, zoom, ...),
+ * so Drawlith's own interface runs exactly the engine's behaviour instead of re-implementing it.
+ *
+ * Excalidraw only exposes `registerAction`; every registered action's `keyTest` receives the
+ * App instance, whose `actionManager` runs actions. We register one inert action and send one
+ * synthetic key to capture it. Not public API: the package is pinned to an exact version and the
+ * e2e suite drives the editor through this bridge, so an upgrade that breaks it fails loudly.
+ */
+export interface EngineAction {
+  name: string;
+  predicate?: (...args: unknown[]) => boolean;
+}
+
+export interface EngineApp {
+  actionManager: {
+    actions: Record<string, EngineAction>;
+    executeAction(action: EngineAction, source?: "ui" | "keyboard" | "contextMenu" | "api" | "commandPalette", value?: unknown): void;
+  };
+  props: unknown;
+  focusContainer(): void;
+  togglePenMode(force: boolean | null): void;
+  toggleLock(source?: "keyboard" | "ui"): void;
+  addElementsFromPasteOrLibrary(opts: {
+    elements: readonly unknown[];
+    files: unknown;
+    position: "center" | "cursor";
+    fitToContent?: boolean;
+  }): void;
+}
+
+export interface Engine {
+  api: ExcalidrawImperativeAPI;
+  app: EngineApp;
+  /** Run a built-in action by name. Returns false if this engine version doesn't have it. */
+  run(name: string, value?: unknown, source?: "ui" | "contextMenu"): boolean;
+  /** Give the canvas keyboard focus back (after a pointer click on Drawlith chrome). */
+  focus(): void;
+}
+
+export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLElement): Promise<Engine> {
+  return new Promise((resolve, reject) => {
+    let app: EngineApp | null = null;
+    api.registerAction({
+      name: "drawlithBridge",
+      label: "Drawlith",
+      trackEvent: false,
+      keyTest: (_event: unknown, _state: unknown, _elements: unknown, instance: EngineApp) => {
+        app ??= instance;
+        return false;
+      },
+      perform: () => false,
+    } as never);
+
+    const target = container.querySelector(".excalidraw-container") ?? container;
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", bubbles: true }));
+
+    // Assigned synchronously by keyTest during dispatchEvent above.
+    const a = app as EngineApp | null;
+    if (!a?.actionManager?.actions) {
+      reject(new Error("Drawing engine bridge unavailable"));
+      return;
+    }
+    resolve({
+      api,
+      app: a,
+      run(name, value, source = "ui") {
+        const action = a.actionManager.actions[name];
+        if (!action) {
+          console.warn(`[drawlith] engine has no action "${name}"`);
+          return false;
+        }
+        a.actionManager.executeAction(action, source, value);
+        return true;
+      },
+      focus: () => a.focusContainer(),
+    });
+  });
+}

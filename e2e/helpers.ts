@@ -51,7 +51,7 @@ export async function newSignedInPage(browser: Browser, tag: string) {
 
 /** Draws a rectangle by dragging on the canvas. */
 export async function drawRectangle(page: Page, x: number, y: number, w = 120, h = 80) {
-  await page.getByTitle(/^Rectangle/).click();
+  await page.getByRole("button", { name: "Rectangle", exact: true }).click();
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + w / 2, y + h / 2, { steps: 4 });

@@ -115,9 +115,9 @@ export function HistoryPanel({
       </form>
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <ul className="max-h-[50vh] space-y-1 overflow-auto pr-1" aria-label="Versions">
-          {versions === null && <li className="text-sm text-pencil">Loading…</li>}
+          {versions === null && <li className="text-[13px] text-muted">Loading…</li>}
           {versions?.length === 0 && (
-            <li className="text-sm text-pencil">
+            <li className="text-[13px] text-muted">
               No versions yet. Drawlith saves one automatically every 15 minutes while you edit.
             </li>
           )}
@@ -127,12 +127,12 @@ export function HistoryPanel({
                 type="button"
                 onClick={() => setSelected(v.id)}
                 aria-pressed={selected === v.id}
-                className={`w-full rounded-md px-3 py-2 text-left text-sm hover:bg-rule/60 ${selected === v.id ? "bg-rule/80" : ""}`}
+                className={`w-full rounded-[4px] px-3 py-2 text-left text-[13px] hover:bg-bed-2 ${selected === v.id ? "bg-bed-2 shadow-[inset_2px_0_0_var(--ink)]" : ""}`}
               >
-                <span className={`block font-medium ${v.label ? "" : "text-pencil"}`}>
+                <span className={`block font-medium ${v.label ? "" : "text-muted"}`}>
                   {v.label ? <span className="mark px-1">{v.label}</span> : "Automatic save"}
                 </span>
-                <span className="text-pencil">
+                <span className="text-muted">
                   {fmt.format(new Date(v.created_at))}, {v.element_count} element{v.element_count === 1 ? "" : "s"}
                 </span>
               </button>
@@ -140,12 +140,12 @@ export function HistoryPanel({
           ))}
         </ul>
         <div className="flex flex-col gap-3">
-          <div className="aspect-[4/3] overflow-hidden rounded-lg border border-rule bg-white">
+          <div className="aspect-[4/3] overflow-hidden border border-rule bg-plate">
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="Preview of the selected version" className="h-full w-full object-contain" />
+              <img src={preview} alt="Preview of the selected version" className="h-full w-full object-contain dark:invert dark:hue-rotate-180" />
             ) : (
-              <p className="grid h-full place-items-center text-sm text-pencil">{selected ? "Rendering…" : "Select a version to preview it"}</p>
+              <p className="grid h-full place-items-center text-[13px] text-muted">{selected ? "Rendering…" : "Select a version to preview it"}</p>
             )}
           </div>
           <Button variant="primary" className="self-end" disabled={!selected || busy} onClick={restore}>
@@ -154,7 +154,7 @@ export function HistoryPanel({
         </div>
       </div>
       {error && (
-        <p role="alert" className="mt-3 text-sm text-danger">
+        <p role="alert" className="mt-3 text-[13px] text-danger">
           {error}
         </p>
       )}

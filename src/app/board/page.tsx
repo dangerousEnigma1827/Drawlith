@@ -13,7 +13,7 @@ import { Splash } from "@/ui/splash";
 // Excalidraw touches window at import time, so it is never server-rendered.
 const BoardEditor = dynamic(() => import("@/features/editor/board-editor"), {
   ssr: false,
-  loading: () => <Splash title="Opening board…" />,
+  loading: () => <Splash busy title="Opening board…" />,
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,7 +100,7 @@ function Board() {
   }, [state.kind, wantsNew, sceneId]);
 
   if (!UUID.test(sceneId)) return <Splash title="This board link is incomplete" action={{ href: "/", label: "Go to your boards" }} />;
-  if (session.status !== "signed-in" || state.kind === "loading") return <Splash title="Opening board…" />;
+  if (session.status !== "signed-in" || state.kind === "loading") return <Splash busy title="Opening board…" />;
   if (state.kind === "missing") {
     return (
       <Splash title="This board isn't available" action={isGuest(session.session) ? undefined : { href: "/", label: "Go to your boards" }}>
@@ -129,7 +129,7 @@ function Board() {
 
 export default function BoardPage() {
   return (
-    <Suspense fallback={<Splash title="Opening board…" />}>
+    <Suspense fallback={<Splash busy title="Opening board…" />}>
       <Board />
     </Suspense>
   );

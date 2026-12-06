@@ -1,0 +1,125 @@
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState } from "@excalidraw/excalidraw/types";
+
+/** What Drawlith's chrome shows about the editor. Rebuilt on every engine change, kept only when it differs. */
+export interface EditorUi {
+  key: string;
+  tool: string;
+  locked: boolean;
+  zoom: number;
+  count: number;
+  selected: ExcalidrawElement[];
+  /** Style applied to the next shape drawn. */
+  current: Pen;
+  gridOn: boolean;
+  snapOn: boolean;
+  penDetected: boolean;
+  penMode: boolean;
+  background: string;
+  editingText: boolean;
+  contextMenu: AppState["contextMenu"];
+}
+
+export interface Pen {
+  strokeColor: string;
+  backgroundColor: string;
+  fillStyle: string;
+  strokeWidth: number;
+  strokeStyle: string;
+  roughness: number;
+  opacity: number;
+  roundness: string;
+  fontFamily: number;
+  fontSize: number;
+  textAlign: string;
+  arrowType: string;
+  startArrowhead: string | null;
+  endArrowhead: string | null;
+}
+
+export function penFrom(s: AppState): Pen {
+  return {
+    strokeColor: s.currentItemStrokeColor,
+    backgroundColor: s.currentItemBackgroundColor,
+    fillStyle: s.currentItemFillStyle,
+    strokeWidth: s.currentItemStrokeWidth,
+    strokeStyle: s.currentItemStrokeStyle,
+    roughness: s.currentItemRoughness,
+    opacity: s.currentItemOpacity,
+    roundness: s.currentItemRoundness,
+    fontFamily: s.currentItemFontFamily,
+    fontSize: s.currentItemFontSize,
+    textAlign: s.currentItemTextAlign,
+    arrowType: s.currentItemArrowType,
+    startArrowhead: s.currentItemStartArrowhead,
+    endArrowhead: s.currentItemEndArrowhead,
+  };
+}
+
+/** Drawlith's own drawing defaults: clean lines, sharp corners, sans text. Hand-drawn stays one click away. */
+export const DEFAULT_PEN: Pen = {
+  strokeColor: "#172033",
+  backgroundColor: "transparent",
+  fillStyle: "solid",
+  strokeWidth: 2,
+  strokeStyle: "solid",
+  roughness: 0,
+  opacity: 100,
+  roundness: "sharp",
+  fontFamily: 6,
+  fontSize: 20,
+  textAlign: "left",
+  arrowType: "round",
+  startArrowhead: null,
+  endArrowhead: "triangle",
+};
+
+export function penToAppState(p: Pen): Partial<AppState> {
+  return {
+    currentItemStrokeColor: p.strokeColor,
+    currentItemBackgroundColor: p.backgroundColor,
+    currentItemFillStyle: p.fillStyle,
+    currentItemStrokeWidth: p.strokeWidth,
+    currentItemStrokeStyle: p.strokeStyle,
+    currentItemRoughness: p.roughness,
+    currentItemOpacity: p.opacity,
+    currentItemRoundness: p.roundness,
+    currentItemFontFamily: p.fontFamily,
+    currentItemFontSize: p.fontSize,
+    currentItemTextAlign: p.textAlign,
+    currentItemArrowType: p.arrowType,
+    currentItemStartArrowhead: p.startArrowhead,
+    currentItemEndArrowhead: p.endArrowhead,
+  } as Partial<AppState>;
+}
+
+export function readUi(elements: readonly ExcalidrawElement[], s: AppState): EditorUi {
+  let count = 0;
+  const selected: ExcalidrawElement[] = [];
+  let selKey = "";
+  for (const el of elements) {
+    if (el.isDeleted) continue;
+    count++;
+    if (s.selectedElementIds[el.id]) {
+      selected.push(el);
+      selKey += `${el.id}:${el.version},`;
+    }
+  }
+  const current = penFrom(s);
+  const ui = {
+    tool: s.activeTool.type,
+    locked: s.activeTool.locked,
+    zoom: Math.round(s.zoom.value * 100),
+    count,
+    current,
+    gridOn: s.gridModeEnabled,
+    snapOn: s.objectsSnapModeEnabled,
+    penDetected: s.penDetected,
+    penMode: s.penMode,
+    background: s.viewBackgroundColor,
+    editingText: !!s.editingTextElement,
+    contextMenu: s.contextMenu,
+  };
+  const key = JSON.stringify([ui.tool, ui.locked, ui.zoom, count, selKey, current, ui.gridOn, ui.snapOn, ui.penDetected, ui.penMode, ui.background, ui.editingText, !!ui.contextMenu]);
+  return { ...ui, key, selected };
+}
