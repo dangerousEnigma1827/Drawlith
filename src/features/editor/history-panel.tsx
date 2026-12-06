@@ -37,6 +37,8 @@ export function HistoryPanel({
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Restoring asks once more, in the footer, instead of a browser confirm.
+  const [confirming, setConfirming] = useState(false);
 
   const fetchVersions = useCallback(async () => {
     const { data, error } = await supabase()
@@ -104,7 +106,7 @@ export function HistoryPanel({
 
   const restore = async () => {
     if (!selected) return;
-    if (!confirm("Restore this version? The current board is saved as a version first, so you can undo this.")) return;
+    setConfirming(false);
     setBusy(true);
     await flush();
     const { error } = await supabase().rpc("restore_snapshot", { p_snapshot: selected });
@@ -132,6 +134,20 @@ export function HistoryPanel({
       size="xl"
       onClose={onClose}
       footer={
+        confirming && chosen ? (
+          <>
+            <p className="mr-auto text-[14px]">
+              Restore the version from <span className="font-semibold">{time.format(new Date(chosen.created_at))}</span>? The board as it is now is
+              saved as a version first.
+            </p>
+            <Button variant="quiet" autoFocus onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" icon="restore" disabled={busy} onClick={restore}>
+              Restore
+            </Button>
+          </>
+        ) : (
         <>
           {error && (
             <p role="alert" className="mr-auto text-[14px] text-danger">
@@ -141,10 +157,11 @@ export function HistoryPanel({
           <Button variant="quiet" onClick={onClose}>
             Close
           </Button>
-          <Button variant="primary" icon="restore" disabled={!selected || busy} onClick={restore}>
-            Restore this version
+          <Button variant="primary" icon="restore" disabled={!selected || busy} onClick={() => setConfirming(true)}>
+            {busy ? "Restoring…" : "Restore this version"}
           </Button>
         </>
+        )
       }
     >
       <div className="grid gap-6 md:grid-cols-[300px_minmax(0,1fr)]">
@@ -181,7 +198,10 @@ export function HistoryPanel({
                       <li key={v.id}>
                         <button
                           type="button"
-                          onClick={() => setSelected(v.id)}
+                          onClick={() => {
+                            setSelected(v.id);
+                            setConfirming(false);
+                          }}
                           aria-pressed={on}
                           className={`relative flex w-full items-start gap-3 rounded-[8px] py-2 pr-2 pl-2 text-left ${on ? "bg-cobalt-soft" : "hover:bg-paper-2"}`}
                         >
