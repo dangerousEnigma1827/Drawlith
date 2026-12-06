@@ -4,14 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton } from "react-aria-components";
-import { useTheme } from "@/lib/theme";
-import { supabase } from "@/lib/supabase/client";
-import { Button, IconButton } from "@/ui/button";
+import { Button, buttonClass, IconButton, Keys } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon, type IconName } from "@/ui/icons";
 import { DropMenu, type MenuEntry } from "@/ui/menu";
 import { PromptDialog } from "@/ui/prompt-dialog";
-import { Wordmark } from "@/ui/wordmark";
 import {
   createFolder,
   duplicateScene,
@@ -27,7 +24,8 @@ import {
   type SceneItem,
   type Workspace,
 } from "./api";
-import { buildTree, descendants, flatten, pathTo, type FolderNode } from "./folder-tree";
+import { AppBand, BandSearch } from "./app-band";
+import { buildTree, descendants, flatten, pathTo } from "./folder-tree";
 
 type Sort = "updated" | "name" | "created";
 type Pending =
@@ -70,18 +68,15 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const params = useSearchParams();
   const folderId = params.get("folder");
   const view = params.get("view") === "shared" ? "shared" : "mine";
-  const [theme, setTheme] = useTheme();
 
   const [ws, setWs] = useState<Workspace | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; items: SceneItem[] } | null>(null);
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem("drawlith:sort") as Sort | null) ?? "updated");
-  const [layout, setLayout] = useState<"grid" | "list">(() => (localStorage.getItem("drawlith:layout") === "list" ? "list" : "grid"));
-  useEffect(() => {
-    localStorage.setItem("drawlith:sort", sort);
-    localStorage.setItem("drawlith:layout", layout);
-  }, [sort, layout]);
+  useEffect(() => localStorage.setItem("drawlith:sort", sort), [sort]);
+  // The board shown in the preview pane: the last one hovered or focused.
+  const [focusId, setFocusId] = useState<string | null>(null);
   // Selection belongs to the current view; navigating or searching starts fresh.
   const scope = `${folderId}|${view}|${query}`;
   const [selection, setSelection] = useState<{ scope: string; keys: Set<string> }>({ scope, keys: new Set() });
@@ -272,10 +267,6 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     ? `${plural(visibleScenes.length, "board")} found`
     : [visibleFolders.length ? plural(visibleFolders.length, "folder") : "", plural(visibleScenes.length, "board")].filter(Boolean).join(", ");
   const boardsIn = (id: string | null) => ws?.scenes.filter((s) => s.folderId === id).length ?? 0;
-  const signOut = async () => {
-    await supabase().auth.signOut();
-    router.replace("/login");
-  };
   const sceneMenu = (s: SceneItem) =>
     s.role === "owner" ? (
       <ItemMenu
@@ -297,9 +288,10 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       />
     ) : undefined;
   const sceneMeta = (s: SceneItem) => (s.localOnly ? "On this device only" : `Edited ${ago(s.updatedAt)}`);
-  const folderMenu = (f: FolderItem) => (
+  const folderMenu = (f: FolderItem, label = `Actions for ${f.name}`, visible = false) => (
     <ItemMenu
-      label={`Actions for ${f.name}`}
+      label={label}
+      visible={visible}
       disabled={offline}
       items={[
         { id: "rename", label: "Rename…" },
@@ -315,273 +307,181 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     />
   );
 
+  const previewed = visibleScenes.find((s) => s.id === focusId) ?? visibleScenes[0] ?? null;
+  const folderName = (id: string | null) => (id ? ws?.folders.find((f) => f.id === id)?.name : undefined);
+  const topFolder = view === "mine" && !results ? (crumbs[0]?.id ?? null) : undefined;
+  const current = !results && view === "mine" ? ws?.folders.find((f) => f.id === folderId) : undefined;
+  const selecting = selected.size > 0;
+  const empty = ws !== null && visibleFolders.length === 0 && visibleScenes.length === 0;
+
+  // Up and down walk the index; the preview follows focus.
+  const onListKey = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-row]")];
+    const at = rows.findIndex((r) => r === document.activeElement);
+    const next = rows[Math.min(rows.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (next) {
+      e.preventDefault();
+      next.focus();
+    }
+  };
+
   return (
-    <div className="flex min-h-dvh">
-      {/* Sidebar: where things are. */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rule md:flex">
-        <div className="flex h-14 shrink-0 items-center px-4">
-          <Link href="/" aria-label="Drawlith: all boards" className="rounded-[3px]">
-            <Wordmark />
-          </Link>
-        </div>
-        <div className="px-3 pb-4">
-          <Button variant="primary" className="w-full justify-between" onClick={newBoard}>
-            <span className="flex items-center gap-1.5">
-              <Icon name="plus" size={18} />
-              New board
-            </span>
-            <kbd className="text-[11px] text-bed/60">N</kbd>
-          </Button>
-        </div>
-        <nav aria-label="Boards and folders" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          <NavItem href="/" icon="boards" active={view === "mine" && !folderId && !results} count={boardsIn(null)} onDrop={(e) => onDropToFolder(null, e)}>
+    <div className="flex min-h-dvh flex-col">
+      <AppBand email={email} onNew={newBoard} search={<BandSearch value={query} onChange={setQuery} inputRef={searchRef} />} />
+
+      {/* Places: everything, each top-level folder, and what others shared. Drop boards on a place to move them there. */}
+      <nav aria-label="Places" className="border-b border-rule">
+        <div className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-3 [scrollbar-width:none] sm:px-5 lg:px-8">
+          <Place href="/" icon="boards" active={topFolder === null} count={boardsIn(null)} onDrop={(e) => onDropToFolder(null, e)}>
             All boards
-          </NavItem>
-          <div className="mt-5 mb-1 flex h-6 items-center justify-between pr-0.5 pl-2.5">
-            <h2 className="text-[12px] font-medium text-muted">Folders</h2>
-            <IconButton icon="plus" label="New folder" size={24} tooltip="right" isDisabled={offline} onPress={() => setPending({ kind: "new-folder" })} />
-          </div>
-          {tree.length ? (
-            <FolderList nodes={tree} activeId={view === "mine" && !results ? folderId : null} count={boardsIn} onDrop={onDropToFolder} />
-          ) : (
-            <p className="px-2.5 text-[12px] text-muted">No folders yet.</p>
+          </Place>
+          {tree.map((n) => (
+            <Place key={n.id} href={`/?folder=${n.id}`} icon="folder" active={topFolder === n.id} count={boardsIn(n.id)} onDrop={(e) => onDropToFolder(n.id, e)}>
+              {n.name}
+            </Place>
+          ))}
+          <AriaButton
+            isDisabled={offline}
+            onPress={() => setPending({ kind: "new-folder" })}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] whitespace-nowrap text-muted outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
+          >
+            <Icon name="plus" size={16} />
+            New folder
+          </AriaButton>
+          <span className="flex-1" />
+          {(ws?.shared.length ?? 0) > 0 && (
+            <Place href="/?view=shared" icon="user" active={view === "shared" && !results} count={ws?.shared.length}>
+              Shared with you
+            </Place>
           )}
-          <div className="mt-5 space-y-px">
-            {(ws?.shared.length ?? 0) > 0 && (
-              <NavItem href="/?view=shared" icon="user" active={view === "shared" && !results} count={ws?.shared.length}>
-                Shared with you
-              </NavItem>
-            )}
-            <NavItem href="/trash" icon="trash" active={false}>
-              Trash
-            </NavItem>
-          </div>
-        </nav>
-        <div className="flex items-center gap-0.5 border-t border-rule py-2 pr-2 pl-3.5">
-          <p className="min-w-0 flex-1 truncate text-[12px] text-muted" title={email}>
-            {email}
-          </p>
-          <IconButton
-            icon={theme === "dark" ? "sun" : "moon"}
-            label={theme === "dark" ? "Light theme" : "Dark theme"}
-            tooltip="top"
-            onPress={() => setTheme(theme === "dark" ? "light" : "dark")}
-          />
-          <IconButton icon="signout" label="Sign out" tooltip="top" onPress={() => void signOut()} />
+          <Place href="/trash" icon="trash" active={false}>
+            Trash
+          </Place>
         </div>
-      </aside>
+      </nav>
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/* Narrow screens: the sidebar folds into this bar. */}
-        <div className="flex h-12 items-center gap-1 border-b border-rule px-3 md:hidden">
-          <Link href="/" aria-label="Drawlith: all boards" className="mr-auto">
-            <Wordmark />
-          </Link>
-          <IconButton icon="plus" label="New board" onPress={newBoard} />
-          <DropMenu
-            label="Menu"
-            trigger={
-              <AriaButton
-                aria-label="Menu"
-                className="grid size-8 place-items-center rounded-[4px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-ink data-[pressed]:bg-bed-2"
-              >
-                <Icon name="more" />
-              </AriaButton>
-            }
-            items={[
-              { id: "home", label: "All boards", icon: "boards" },
-              ...((ws?.shared.length ?? 0) > 0 ? [{ id: "shared", label: "Shared with you", icon: "user" } as const] : []),
-              { id: "trash", label: "Trash", icon: "trash" },
-              { id: "folder", label: "New folder", icon: "folder", disabled: offline },
-              "separator",
-              { id: "theme", label: theme === "dark" ? "Light theme" : "Dark theme", icon: theme === "dark" ? "sun" : "moon" },
-              { id: "signout", label: "Sign out", icon: "signout" },
-            ]}
-            onAction={(id) => {
-              if (id === "home") router.push("/");
-              if (id === "shared") router.push("/?view=shared");
-              if (id === "trash") router.push("/trash");
-              if (id === "folder") setPending({ kind: "new-folder" });
-              if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
-              if (id === "signout") void signOut();
-            }}
-          />
-        </div>
-
-        <header className="flex flex-wrap items-end gap-x-6 gap-y-4 px-5 pt-6 md:px-10 md:pt-10">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
-              {!results && view === "mine" && crumbs.length > 0 && (
-                <span className="text-muted">
-                  <Link href="/" className="hover:text-ink">
-                    All boards
+      <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-end gap-x-6 gap-y-3 px-4 pt-8 pb-5 sm:px-5 lg:px-8">
+        <div className="min-w-0 flex-1">
+          {crumbs.length > 1 && !results && view === "mine" && (
+            <p className="mb-1 flex flex-wrap items-center gap-1.5 text-[14px] text-muted">
+              {crumbs.slice(0, -1).map((c, i) => (
+                <span key={c.id} className="flex items-center gap-1.5">
+                  {i > 0 && <Icon name="next" size={14} />}
+                  <Link href={`/?folder=${c.id}`} className="hover:text-ink hover:underline">
+                    {c.name}
                   </Link>
-                  {crumbs.slice(0, -1).map((c) => (
-                    <span key={c.id}>
-                      <span className="px-1.5 text-rule">/</span>
-                      <Link href={`/?folder=${c.id}`} className="hover:text-ink">
-                        {c.name}
-                      </Link>
-                    </span>
-                  ))}
-                  <span className="px-1.5 text-rule">/</span>
                 </span>
-              )}
-              {results && <span className="text-muted">Search for </span>}
-              {title}
-            </h1>
-            <p className="mt-1 h-5 text-[13px] text-muted">{ws ? summary : ""}</p>
-          </div>
-          <div className="flex w-full items-center gap-1.5 md:w-auto">
-            <form role="search" className="relative flex-1 md:w-72 md:flex-none" onSubmit={(e) => e.preventDefault()}>
-              <Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted" />
-              <input
-                ref={searchRef}
-                type="search"
-                placeholder="Search names and text in boards"
-                aria-label="Search boards"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="h-8 w-full rounded-[4px] border border-rule bg-plate pr-8 pl-9 text-[13px] placeholder:text-muted focus:border-ink focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setQuery("")}
-                  className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-[3px] text-muted hover:text-ink"
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              ) : (
-                <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[11px] text-muted">/</kbd>
-              )}
-            </form>
-            {!results && (
-              <DropMenu
-                label="Sort boards"
-                trigger={
-                  <AriaButton className="flex h-8 shrink-0 items-center gap-1 rounded-[4px] px-2 text-[13px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-ink data-[hovered]:bg-bed-2">
-                    {SORTS.find(([s]) => s === sort)?.[1]}
-                    <Icon name="down" size={16} className="text-muted" />
-                  </AriaButton>
-                }
-                items={SORTS.map(([id, label]) => ({ id, label, checked: id === sort }))}
-                onAction={(id) => setSort(id as Sort)}
-              />
-            )}
-            <div role="group" aria-label="Layout" className="flex shrink-0 rounded-[4px] bg-bed-2 p-0.5">
-              {(["grid", "list"] as const).map((l) => (
-                <AriaButton
-                  key={l}
-                  aria-label={l === "grid" ? "Show as previews" : "Show as list"}
-                  aria-pressed={layout === l}
-                  onPress={() => setLayout(l)}
-                  className={`grid h-7 w-8 place-items-center rounded-[3px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-ink ${
-                    layout === l ? "bg-plate text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-muted data-[hovered]:text-ink"
-                  }`}
-                >
-                  <Icon name={l === "grid" ? "boards" : "list"} size={18} />
-                </AriaButton>
               ))}
-            </div>
-          </div>
-        </header>
-
-        {offline && (
-          <p role="status" className="mx-5 mt-5 flex items-center gap-2.5 rounded-[4px] bg-bed-2 px-3 py-2 text-[13px] md:mx-10">
-            <Icon name="cloudOff" size={18} className="shrink-0 text-muted" />
-            You're offline. Boards you've opened on this device still work, and new boards sync later. Folders need a connection.
-          </p>
-        )}
-
-        <div className="flex-1 px-5 pt-7 pb-16 md:px-10">
-          {ws === null ? (
-            <Skeleton />
-          ) : visibleFolders.length === 0 && visibleScenes.length === 0 ? (
-            <EmptyState query={results ? query.trim() : null} shared={view === "shared"} inFolder={!!folderId} onNew={newBoard} />
-          ) : (
-            <div className="space-y-8">
-              {visibleFolders.length > 0 && (
-                <section aria-label="Folders">
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2">
-                    {visibleFolders.map((f) => (
-                      <li key={f.id}>
-                        <FolderTile
-                          folder={f}
-                          count={boardsIn(f.id)}
-                          selected={selected.has(`f:${f.id}`)}
-                          onToggle={() => toggle(`f:${f.id}`)}
-                          onDragStart={(e) => dragPayload(`f:${f.id}`, e)}
-                          onDrop={(e) => onDropToFolder(f.id, e)}
-                          menu={folderMenu(f)}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {visibleScenes.length > 0 && (
-                <section aria-label="Boards">
-                  {layout === "grid" ? (
-                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-6 gap-y-8">
-                      {visibleScenes.map((s) => (
-                        <li key={s.id}>
-                          <Print
-                            scene={s}
-                            meta={sceneMeta(s)}
-                            thumb={thumbs[s.id]}
-                            selected={selected.has(`s:${s.id}`)}
-                            onToggle={() => toggle(`s:${s.id}`)}
-                            onDragStart={s.role === "owner" ? (e) => dragPayload(`s:${s.id}`, e) : undefined}
-                            menu={sceneMenu(s)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <BoardTable
-                      scenes={visibleScenes}
-                      thumbs={thumbs}
-                      selected={selected}
-                      toggle={toggle}
-                      dragPayload={dragPayload}
-                      menu={sceneMenu}
-                    />
-                  )}
-                </section>
-              )}
-            </div>
+            </p>
+          )}
+          <h1 className="display text-[32px] leading-10 font-semibold [overflow-wrap:anywhere]">
+            {results && <span className="text-muted">Results for </span>}
+            {title}
+          </h1>
+          <p className="mt-1 h-5 text-[14px] text-muted">{ws ? summary : ""}</p>
+        </div>
+        <div className="flex items-center gap-1">
+          {current && folderMenu(current, `Actions for the folder ${current.name}`, true)}
+          {!results && (
+            <DropMenu
+              label="Sort boards"
+              trigger={
+                <AriaButton className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-3 text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 aria-expanded:bg-paper-2">
+                  <span className="text-muted">Sort</span>
+                  <span className="font-medium">{SORTS.find(([s]) => s === sort)?.[1]}</span>
+                  <Icon name="down" size={16} className="text-muted" />
+                </AriaButton>
+              }
+              items={SORTS.map(([id, label]) => ({ id, label, checked: id === sort ? true : undefined }))}
+              onAction={(id) => setSort(id as Sort)}
+            />
           )}
         </div>
+      </div>
 
-        {/* Bulk actions dock to the bottom of the work area. */}
-        {selected.size > 0 && (
-          <div role="toolbar" aria-label="Selected items" className="sheet-in sticky bottom-0 z-20 flex items-center gap-1 bg-ink px-5 py-2 text-[13px] text-bed md:px-10">
-            <span className="mr-3 font-semibold">{selected.size} selected</span>
-            <button
-              type="button"
-              className="h-8 rounded-[4px] px-3 font-medium hover:bg-bed/10 disabled:opacity-40"
-              disabled={offline}
-              onClick={() => setPending({ kind: "move", ...selectedIds() })}
-            >
-              Move to…
-            </button>
-            <button type="button" className="h-8 rounded-[4px] px-3 font-medium hover:bg-bed/10 disabled:opacity-40" disabled={offline} onClick={trashSelected}>
-              Move to trash
-            </button>
-            <button type="button" className="ml-auto h-8 rounded-[4px] px-3 font-medium text-bed/70 hover:bg-bed/10 hover:text-bed" onClick={() => setSelected(new Set())}>
-              Clear selection
-            </button>
-          </div>
+      {offline && (
+        <p role="status" className="mx-auto mb-4 flex w-[calc(100%-2rem)] max-w-[1536px] items-center gap-3 rounded-[10px] bg-paper-2 px-4 py-3 text-[14px]">
+          <Icon name="cloudOff" size={18} className="shrink-0 text-muted" />
+          You&apos;re offline. Boards you&apos;ve opened on this device still work, and new boards sync later. Folders need a connection.
+        </p>
+      )}
+
+      <main className="mx-auto grid w-full max-w-[1600px] flex-1 content-start items-start gap-8 px-2 pb-28 sm:px-3 lg:grid-cols-[minmax(0,1fr)_minmax(380px,42%)] lg:px-6">
+        {ws === null ? (
+          <Skeleton />
+        ) : empty ? (
+          <EmptyState query={results ? query.trim() : null} shared={view === "shared"} inFolder={!!folderId} onNew={newBoard} />
+        ) : (
+          <ul aria-label={results ? "Search results" : title} onKeyDown={onListKey} className="min-w-0">
+            {visibleFolders.map((f) => (
+              <FolderRow
+                key={f.id}
+                folder={f}
+                count={boardsIn(f.id) + ws.folders.filter((c) => c.parentId === f.id).length}
+                selected={selected.has(`f:${f.id}`)}
+                selecting={selecting}
+                onToggle={() => toggle(`f:${f.id}`)}
+                onDragStart={(e) => dragPayload(`f:${f.id}`, e)}
+                onDrop={(e) => onDropToFolder(f.id, e)}
+                menu={folderMenu(f)}
+              />
+            ))}
+            {visibleScenes.map((s) => (
+              <BoardRow
+                key={s.id}
+                scene={s}
+                where={results ? (s.role === "owner" ? (folderName(s.folderId) ?? "All boards") : "Shared with you") : undefined}
+                meta={sceneMeta(s)}
+                thumb={thumbs[s.id]}
+                previewed={previewed?.id === s.id}
+                selected={selected.has(`s:${s.id}`)}
+                selecting={selecting}
+                onToggle={() => toggle(`s:${s.id}`)}
+                onFocus={() => setFocusId(s.id)}
+                onDragStart={s.role === "owner" ? (e) => dragPayload(`s:${s.id}`, e) : undefined}
+                menu={sceneMenu(s)}
+              />
+            ))}
+          </ul>
+        )}
+        {previewed && !empty && (
+          <Preview
+            scene={previewed}
+            thumb={thumbs[previewed.id]}
+            where={previewed.role === "owner" ? (folderName(previewed.folderId) ?? "All boards") : "Shared with you"}
+            offline={offline}
+            onRename={() => setPending({ kind: "rename-scene", scene: previewed })}
+            onDuplicate={() => void run(() => duplicateScene(previewed.id), "Duplicated")}
+            onMove={() => setPending({ kind: "move", folderIds: [], sceneIds: [previewed.id] })}
+            onTrash={() => void run(() => trashItems([], [previewed.id]), "Moved to the trash")}
+          />
         )}
       </main>
 
-      {toast && (
-        <div role="status" className="pop-in fixed bottom-5 left-5 z-50 rounded-[4px] bg-ink px-3.5 py-2 text-[13px] text-bed shadow-pop md:left-[16.25rem]">
-          {toast}
-        </div>
-      )}
+      {/* Bulk actions and messages are instruments, floating at the bottom like the board's tray. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2 px-3">
+        {toast && (
+          <div role="status" className="rise rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
+            {toast}
+          </div>
+        )}
+        {selecting && (
+          <div role="toolbar" aria-label="Selected items" className="rise pointer-events-auto flex max-w-full items-center gap-1 rounded-[12px] bg-inst p-1.5 pl-4 text-[14px] text-on-inst shadow-inst">
+            <span className="mr-2 font-semibold whitespace-nowrap tabular-nums">{selected.size} selected</span>
+            <AriaButton isDisabled={offline} onPress={() => setPending({ kind: "move", ...selectedIds() })} className={bulkButton}>
+              <Icon name="folder" size={18} />
+              Move to…
+            </AriaButton>
+            <AriaButton isDisabled={offline} onPress={trashSelected} className={bulkButton}>
+              <Icon name="trash" size={18} />
+              Move to trash
+            </AriaButton>
+            <span aria-hidden="true" className="mx-1 h-6 w-px bg-inst-rule" />
+            <IconButton tone="inst" icon="close" label="Clear selection" shortcut="Esc" tooltip="top" size={36} onPress={() => setSelected(new Set())} />
+          </div>
+        )}
+      </div>
 
       {pending?.kind === "new-folder" && (
         <PromptDialog
@@ -640,7 +540,10 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   );
 }
 
-/** Drag-and-drop target behaviour shared by sidebar items and folder tiles. */
+const bulkButton =
+  "flex h-9 items-center gap-2 rounded-[8px] px-3 font-medium whitespace-nowrap outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2";
+
+/** Drag-and-drop target behaviour shared by places and folder rows. */
 function useDropTarget(onDrop?: (e: React.DragEvent) => void) {
   const [over, setOver] = useState(false);
   return {
@@ -661,22 +564,21 @@ function useDropTarget(onDrop?: (e: React.DragEvent) => void) {
   };
 }
 
-function NavItem({
+/** A place: a tab you can also drop boards on. */
+function Place({
   href,
   icon,
   active,
   count,
   children,
   onDrop,
-  depth = 0,
 }: {
   href: string;
-  icon?: IconName;
+  icon: IconName;
   active: boolean;
   count?: number;
   children: ReactNode;
   onDrop?(e: React.DragEvent): void;
-  depth?: number;
 }) {
   const drop = useDropTarget(onDrop);
   return (
@@ -684,38 +586,15 @@ function NavItem({
       href={href}
       aria-current={active ? "page" : undefined}
       {...drop.props}
-      style={{ paddingLeft: 10 + depth * 14 }}
-      className={`flex h-8 items-center gap-2 rounded-[4px] pr-2 text-[14px] ${drop.over ? "bg-highlight text-on-highlight" : active ? "font-semibold" : "hover:bg-bed-2"}`}
+      className={`relative flex h-12 shrink-0 items-center gap-2 px-2.5 text-[14px] whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-cobalt ${
+        drop.over ? "bg-cobalt-soft text-cobalt" : active ? "font-semibold text-ink" : "text-muted hover:text-ink"
+      }`}
     >
-      {icon && <Icon name={icon} size={18} className={active ? "" : "text-muted"} />}
-      <span className="min-w-0 flex-1 truncate">{active ? <span className="mark px-0.5">{children}</span> : children}</span>
-      {count !== undefined && count > 0 && <span className="text-[12px] font-normal text-muted">{count}</span>}
+      <Icon name={icon} size={18} />
+      {children}
+      {count !== undefined && count > 0 && <span className="text-[13px] font-normal text-muted tabular-nums">{count}</span>}
+      {active && <span aria-hidden="true" className="absolute inset-x-2.5 -bottom-px h-[2px] rounded-full bg-ink" />}
     </Link>
-  );
-}
-
-function FolderList({
-  nodes,
-  activeId,
-  count,
-  onDrop,
-}: {
-  nodes: FolderNode[];
-  activeId: string | null;
-  count(id: string): number;
-  onDrop(target: string, e: React.DragEvent): void;
-}) {
-  return (
-    <ul className="space-y-px">
-      {nodes.map((n) => (
-        <li key={n.id}>
-          <NavItem href={`/?folder=${n.id}`} icon="folder" active={activeId === n.id} depth={n.depth} count={count(n.id)} onDrop={(e) => onDrop(n.id, e)}>
-            {n.name}
-          </NavItem>
-          {n.children.length > 0 && <FolderList nodes={n.children} activeId={activeId} count={count} onDrop={onDrop} />}
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -727,10 +606,27 @@ const selectClick = (onToggle: () => void) => (e: React.MouseEvent) => {
   }
 };
 
-function FolderTile({
+const rowClass = (selected: boolean, previewed: boolean, over = false) =>
+  `group relative flex min-h-16 items-center gap-2 rounded-[10px] px-2 ${selected || over ? "bg-cobalt-soft" : previewed ? "bg-paper-2" : "hover:bg-paper-2"}`;
+
+function RowCheck({ label, on, selecting, onToggle }: { label: string; on: boolean; selecting: boolean; onToggle(): void }) {
+  return (
+    <label
+      className={`grid size-7 shrink-0 cursor-pointer place-items-center ${
+        on || selecting ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+      }`}
+    >
+      <span className="sr-only">Select {label}</span>
+      <input type="checkbox" checked={on} onChange={onToggle} className="size-[18px] cursor-pointer accent-[var(--cobalt)]" />
+    </label>
+  );
+}
+
+function FolderRow({
   folder,
   count,
   selected,
+  selecting,
   onToggle,
   onDragStart,
   onDrop,
@@ -739,6 +635,7 @@ function FolderTile({
   folder: FolderItem;
   count: number;
   selected: boolean;
+  selecting: boolean;
   onToggle(): void;
   onDragStart(e: React.DragEvent): void;
   onDrop(e: React.DragEvent): void;
@@ -746,150 +643,149 @@ function FolderTile({
 }) {
   const drop = useDropTarget(onDrop);
   return (
-    <div className="group relative" draggable onDragStart={onDragStart} {...drop.props}>
+    <li draggable onDragStart={onDragStart} {...drop.props} className={rowClass(selected, false, drop.over)}>
+      <RowCheck label={folder.name} on={selected} selecting={selecting} onToggle={onToggle} />
       <Link
+        data-row
         href={`/?folder=${folder.id}`}
         onClick={selectClick(onToggle)}
-        className={`flex h-12 items-center gap-3 border pr-11 pl-10 ${
-          drop.over ? "border-ink bg-highlight/40" : selected ? "border-ink bg-plate" : "border-rule bg-plate hover:border-ink"
-        }`}
+        className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
       >
-        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{selected ? <span className="mark">{folder.name}</span> : folder.name}</span>
-        <span className="text-[12px] text-muted">{count}</span>
+        <span className="grid h-12 w-16 shrink-0 place-items-center rounded-[6px] bg-paper-3 text-muted">
+          <Icon name="folder" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold">{folder.name}</span>
+          <span className="block text-[13px] text-muted">{count === 0 ? "Empty folder" : `Folder · ${plural(count, "item")}`}</span>
+        </span>
       </Link>
-      <label className="absolute top-1/2 left-3 grid size-5 -translate-y-1/2 place-items-center">
-        <span className="sr-only">Select {folder.name}</span>
-        <Icon name="folder" size={18} className={`text-muted ${selected ? "hidden" : "group-focus-within:hidden group-hover:hidden"}`} />
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={onToggle}
-          className={`size-4 accent-[var(--ink)] ${selected ? "" : "sr-only group-focus-within:not-sr-only group-hover:not-sr-only"}`}
-        />
-      </label>
-      <div className="absolute top-1/2 right-1.5 -translate-y-1/2">{menu}</div>
-    </div>
+      <div className="w-9 shrink-0">{menu}</div>
+    </li>
   );
 }
 
-/** A board as a print: its preview on the plate, the name set below. */
-function Print({
+function BoardRow({
   scene,
+  where,
   meta,
   thumb,
+  previewed,
   selected,
+  selecting,
   onToggle,
+  onFocus,
   onDragStart,
   menu,
 }: {
   scene: SceneItem;
+  /** Shown in search results, where boards come from many places. */
+  where?: string;
   meta: string;
   thumb?: string;
+  previewed: boolean;
   selected: boolean;
+  selecting: boolean;
   onToggle(): void;
+  onFocus(): void;
   onDragStart?(e: React.DragEvent): void;
   menu?: ReactNode;
 }) {
   return (
-    <div className="group relative" draggable={!!onDragStart} onDragStart={onDragStart}>
-      <Link href={`/board?id=${scene.id}`} onClick={selectClick(onToggle)} className="block rounded-[2px] focus-visible:outline-offset-4">
-        <div
-          className={`relative grid aspect-[4/3] place-items-center overflow-hidden border bg-plate transition-colors ${
-            selected ? "border-ink ring-1 ring-ink" : "border-rule group-hover:border-ink"
-          }`}
-        >
-          {thumb ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumb} alt="" loading="lazy" className="size-full object-contain p-3 dark:invert dark:hue-rotate-180" />
-          ) : (
-            <span className="text-[12px] text-muted">{scene.localOnly ? "Preview after it syncs" : "No preview yet"}</span>
-          )}
-        </div>
-        <p className="mt-2.5 truncate text-[14px] leading-5 font-semibold">{selected ? <span className="mark">{scene.name}</span> : scene.name}</p>
-        <p className="truncate text-[12px] leading-4 text-muted">{meta}</p>
-      </Link>
-      <label
-        className={`absolute top-2 left-2 grid size-6 place-items-center rounded-[3px] bg-plate shadow-[0_0_0_1px_var(--rule)] ${
-          selected ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-        }`}
+    <li draggable={!!onDragStart} onDragStart={onDragStart} onMouseEnter={onFocus} className={rowClass(selected, previewed)}>
+      <RowCheck label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} />
+      <Link
+        data-row
+        href={`/board?id=${scene.id}`}
+        onClick={selectClick(onToggle)}
+        onFocus={onFocus}
+        className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
       >
-        <span className="sr-only">Select {scene.name}</span>
-        <input type="checkbox" checked={selected} onChange={onToggle} className="size-4 accent-[var(--ink)]" />
-      </label>
-      {menu && <div className="absolute top-1.5 right-1.5">{menu}</div>}
-    </div>
+        <span className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-[6px] border border-rule bg-paper">
+          {thumb && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb} alt="" loading="lazy" className="size-full object-contain p-1" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold">{scene.name}</span>
+          <span className="block truncate text-[13px] text-muted">
+            {where && `${where} · `}
+            {meta}
+          </span>
+        </span>
+        {scene.role !== "owner" && <span className="hidden shrink-0 text-[13px] text-muted sm:block">{scene.role === "viewer" ? "Can view" : "Can edit"}</span>}
+      </Link>
+      <div className="w-9 shrink-0">{menu}</div>
+    </li>
   );
 }
 
-function BoardTable({
-  scenes,
-  thumbs,
-  selected,
-  toggle,
-  dragPayload,
-  menu,
+/** The focused board, large enough to recognise, with what you can do to it. */
+function Preview({
+  scene,
+  thumb,
+  where,
+  offline,
+  onRename,
+  onDuplicate,
+  onMove,
+  onTrash,
 }: {
-  scenes: SceneItem[];
-  thumbs: Record<string, string>;
-  selected: Set<string>;
-  toggle(key: string): void;
-  dragPayload(key: string, e: React.DragEvent): void;
-  menu(s: SceneItem): ReactNode;
+  scene: SceneItem;
+  thumb?: string;
+  where: string;
+  offline: boolean;
+  onRename(): void;
+  onDuplicate(): void;
+  onMove(): void;
+  onTrash(): void;
 }) {
   return (
-    <table className="w-full table-fixed text-left">
-      <thead>
-        <tr className="border-b border-rule text-[12px] text-muted">
-          <th scope="col" className="w-9 pb-2 font-medium">
-            <span className="sr-only">Selected</span>
-          </th>
-          <th scope="col" className="pb-2 font-medium">
-            Name
-          </th>
-          <th scope="col" className="hidden w-40 pb-2 font-medium sm:table-cell">
-            Edited
-          </th>
-          <th scope="col" className="hidden w-36 pb-2 font-medium lg:table-cell">
-            Created
-          </th>
-          <th scope="col" className="w-10 pb-2">
-            <span className="sr-only">Actions</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {scenes.map((s) => {
-          const on = selected.has(`s:${s.id}`);
-          return (
-            <tr
-              key={s.id}
-              draggable={s.role === "owner"}
-              onDragStart={s.role === "owner" ? (e) => dragPayload(`s:${s.id}`, e) : undefined}
-              className={`group border-b border-rule/70 ${on ? "bg-highlight/15" : "hover:bg-bed-2/60"}`}
-            >
-              <td className="py-2">
-                <input type="checkbox" checked={on} onChange={() => toggle(`s:${s.id}`)} aria-label={`Select ${s.name}`} className="size-4 accent-[var(--ink)]" />
-              </td>
-              <td className="py-2">
-                <Link href={`/board?id=${s.id}`} className="flex min-w-0 items-center gap-3 rounded-[3px]">
-                  <span className="grid h-9 w-12 shrink-0 place-items-center overflow-hidden border border-rule bg-plate">
-                    {thumbs[s.id] && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={thumbs[s.id]} alt="" loading="lazy" className="size-full object-contain p-0.5 dark:invert dark:hue-rotate-180" />
-                    )}
-                  </span>
-                  <span className="truncate text-[14px] font-semibold">{on ? <span className="mark">{s.name}</span> : s.name}</span>
-                  {s.localOnly && <span className="shrink-0 text-[12px] text-muted">On this device only</span>}
-                </Link>
-              </td>
-              <td className="hidden py-2 text-[13px] text-muted sm:table-cell">{ago(s.updatedAt)}</td>
-              <td className="hidden py-2 text-[13px] text-muted lg:table-cell">{dateFmt.format(new Date(s.createdAt))}</td>
-              <td className="relative py-2">{menu(s)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <aside aria-label="Preview" className="sticky top-24 hidden lg:block">
+      <div
+        className="grid aspect-[4/3] place-items-center overflow-hidden rounded-[12px] border border-rule"
+        style={{
+          backgroundColor: "var(--paper-2)",
+          backgroundImage: "radial-gradient(var(--rule) 1px, transparent 1px)",
+          backgroundSize: "16px 16px",
+        }}
+      >
+        {thumb ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={scene.id} src={thumb} alt={`Preview of ${scene.name}`} className="fade size-full object-contain p-8" />
+        ) : (
+          <p className="px-8 text-center text-[14px] text-muted">
+            {scene.localOnly ? "The preview appears once this board syncs." : "No preview yet. It appears after the board is next saved."}
+          </p>
+        )}
+      </div>
+      <h2 className="display mt-5 truncate text-[24px] leading-8 font-semibold">{scene.name}</h2>
+      <p className="mt-1 text-[14px] text-muted">
+        {where} · {scene.localOnly ? "On this device only" : `Edited ${ago(scene.updatedAt)}`} · Created {dateFmt.format(new Date(scene.createdAt))}
+      </p>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <Link href={`/board?id=${scene.id}`} className={buttonClass("primary", "md")}>
+          Open board
+          <Icon name="next" size={18} className="-mr-1" />
+        </Link>
+        {scene.role === "owner" && (
+          <>
+            <Button disabled={offline} onClick={onRename}>
+              Rename
+            </Button>
+            <Button disabled={offline} icon="duplicate" onClick={onDuplicate}>
+              Duplicate
+            </Button>
+            <Button disabled={offline} icon="folder" onClick={onMove}>
+              Move
+            </Button>
+            <Button variant="danger" disabled={offline} icon="trash" onClick={onTrash}>
+              Trash
+            </Button>
+          </>
+        )}
+      </div>
+    </aside>
   );
 }
 
@@ -898,11 +794,14 @@ function ItemMenu({
   items,
   onAction,
   disabled,
+  visible,
 }: {
   label: string;
   items: MenuEntry[];
   onAction(key: string): void;
   disabled?: boolean;
+  /** Always shown, not only on hover. */
+  visible?: boolean;
 }) {
   return (
     <DropMenu
@@ -913,7 +812,9 @@ function ItemMenu({
         <AriaButton
           aria-label={label}
           isDisabled={disabled}
-          className="grid size-7 place-items-center rounded-[3px] bg-plate text-muted opacity-0 shadow-[0_0_0_1px_var(--rule)] outline-none group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 data-[disabled]:hidden data-[focus-visible]:outline-2 data-[focus-visible]:outline-ink data-[hovered]:text-ink [@media(hover:none)]:opacity-100"
+          className={`grid size-9 place-items-center rounded-[8px] text-muted outline-none aria-expanded:opacity-100 data-[disabled]:hidden data-[focus-visible]:opacity-100 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3 data-[hovered]:text-ink ${
+            visible ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          }`}
         >
           <Icon name="more" size={18} />
         </AriaButton>
@@ -939,19 +840,19 @@ function MoveDialog({
     return out;
   }, [folders, moving]);
   const options = flatten(buildTree(folders)).filter((f) => !blocked.has(f.id));
-  const row = "flex h-9 w-full items-center gap-2 truncate rounded-[4px] pr-3 text-left text-[14px] hover:bg-bed-2";
+  const row = "flex h-10 w-full items-center gap-2.5 truncate rounded-[8px] pr-3 text-left text-[14px] outline-none hover:bg-paper-2 focus-visible:bg-paper-2";
   return (
-    <Dialog title="Move to" description="Choose where these should live." onClose={onClose}>
+    <Dialog title="Move to" description="Choose where these should live." size="sm" onClose={onClose}>
       <ul className="-mx-2 max-h-[50vh] overflow-auto">
         <li>
-          <button type="button" className={row} style={{ paddingLeft: 8 }} onClick={() => onMove(null)}>
+          <button type="button" className={row} style={{ paddingLeft: 10 }} onClick={() => onMove(null)}>
             <Icon name="boards" size={18} className="text-muted" />
             All boards
           </button>
         </li>
         {options.map((f) => (
           <li key={f.id}>
-            <button type="button" className={row} style={{ paddingLeft: 8 + (f.depth + 1) * 16 }} onClick={() => onMove(f.id)}>
+            <button type="button" className={row} style={{ paddingLeft: 10 + (f.depth + 1) * 18 }} onClick={() => onMove(f.id)}>
               <Icon name="folder" size={18} className="shrink-0 text-muted" />
               <span className="truncate">{f.name}</span>
             </button>
@@ -964,54 +865,60 @@ function MoveDialog({
 
 function Skeleton() {
   return (
-    <ul aria-busy="true" aria-label="Loading boards" className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-6 gap-y-8">
+    <ul aria-busy="true" aria-label="Loading boards">
       {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="animate-pulse">
-          <div className="aspect-[4/3] border border-rule bg-plate/60" />
-          <div className="mt-3 h-3 w-2/3 rounded-[2px] bg-bed-2" />
-          <div className="mt-2 h-2.5 w-1/3 rounded-[2px] bg-bed-2" />
+        <li key={i} className="flex h-16 animate-pulse items-center gap-4 pl-11">
+          <span className="h-12 w-16 rounded-[6px] bg-paper-2" />
+          <span className="flex-1 space-y-2">
+            <span className="block h-3.5 w-1/3 rounded-full bg-paper-2" />
+            <span className="block h-3 w-1/5 rounded-full bg-paper-2" />
+          </span>
         </li>
       ))}
     </ul>
   );
 }
 
-function EmptyState({ query, shared, inFolder, onNew }: { query: string | null; shared: boolean; inFolder: boolean; onNew(): void }) {
-  if (query !== null)
-    return (
-      <div className="max-w-md">
-        <p className="text-[17px] font-semibold">Nothing matches “{query}”.</p>
-        <p className="mt-1 text-muted">Search looks at board names and the words written inside boards. Try a shorter word.</p>
-      </div>
-    );
-  if (shared)
-    return (
-      <div className="max-w-md">
-        <p className="text-[17px] font-semibold">Nothing shared with you yet.</p>
-        <p className="mt-1 text-muted">When someone sends you a board link and you open it, the board shows up here.</p>
-      </div>
-    );
+/** A few strokes on a sheet: the marks a board makes, with your pen (cobalt) still on it. */
+function Sketch() {
   return (
-    <div className="flex max-w-xl flex-col items-start gap-6 sm:flex-row sm:items-center">
-      {/* A blank plate inside crop marks. */}
-      <svg width="132" height="100" viewBox="0 0 132 100" aria-hidden="true" className="shrink-0">
-        <rect x="14" y="12" width="104" height="76" fill="var(--plate)" stroke="var(--rule)" />
-        <path d="M2 12h8M14 0v8M122 12h8M118 0v8M2 88h8M14 92v8M122 88h8M118 92v8" stroke="var(--ink)" strokeWidth="1.4" />
-        <path d="M38 58l52-17 3 13-52 17z" fill="var(--highlight)" />
-      </svg>
-      <div>
-        <p className="text-[17px] font-semibold">{inFolder ? "This folder is empty." : "Your first board starts here."}</p>
-        <p className="mt-1 text-muted">
-          {inFolder ? "Start a board in it, or drag boards onto it in the sidebar." : "Boards save as you draw, work offline, and sync to your other devices."}
-        </p>
-        <div className="mt-4 flex items-center gap-3">
-          <Button variant="primary" icon="plus" onClick={onNew}>
-            New board
-          </Button>
-          <span className="text-[13px] text-muted">
-            or press <kbd className="font-semibold text-ink">N</kbd>
-          </span>
-        </div>
+    <svg width="180" height="120" viewBox="0 0 180 120" aria-hidden="true" className="shrink-0">
+      <rect width="180" height="120" rx="12" fill="var(--paper-2)" />
+      <rect x="22" y="30" width="56" height="38" rx="6" fill="none" stroke="var(--ink)" strokeWidth="2" />
+      <path d="M84 49c14 0 22-2 33-9" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
+      <path d="M109 37l8 3-3 7" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="122" y="24" width="38" height="38" rx="3" fill="var(--note)" />
+      <path d="M28 92c10-8 20 6 30-2s18 4 28-2" fill="none" stroke="var(--muted)" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="91" cy="87" r="4.5" fill="var(--cobalt)" />
+    </svg>
+  );
+}
+
+function EmptyState({ query, shared, inFolder, onNew }: { query: string | null; shared: boolean; inFolder: boolean; onNew(): void }) {
+  const [title, body] =
+    query !== null
+      ? [`Nothing matches “${query}”.`, "Search looks at board names and the words written inside boards. Try a shorter word."]
+      : shared
+        ? ["Nothing shared with you yet.", "When someone sends you a board link and you open it, the board shows up here."]
+        : inFolder
+          ? ["This folder is empty.", "Start a board in it, or drag boards onto its name above."]
+          : ["Your first board starts here.", "Boards save as you draw, keep working offline, and sync to your other devices."];
+  return (
+    <div className="flex flex-col items-start gap-6 px-2 pt-4 sm:flex-row sm:items-center lg:col-span-2">
+      <Sketch />
+      <div className="max-w-md">
+        <p className="display text-[20px] leading-7 font-semibold">{title}</p>
+        <p className="mt-1 text-[15px] text-muted">{body}</p>
+        {query === null && !shared && (
+          <div className="mt-5 flex items-center gap-3">
+            <Button variant="primary" icon="plus" onClick={onNew}>
+              New board
+            </Button>
+            <span className="flex items-center gap-1.5 text-[14px] text-muted">
+              or press <Keys combo="N" />
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
