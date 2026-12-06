@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Schibsted_Grotesk } from "next/font/google";
+import { Familjen_Grotesk } from "next/font/google";
 import { ServiceWorker } from "@/ui/service-worker";
 import "./globals.css";
 
-const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"] });
+// Ink traps are a printing device; Drawlith is named after drawing on stone.
+const ui = Familjen_Grotesk({ variable: "--font-ui", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Drawlith", template: "%s · Drawlith" },
@@ -13,8 +14,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#e9eceb" },
-    { media: "(prefers-color-scheme: dark)", color: "#1b1f22" },
+    { media: "(prefers-color-scheme: light)", color: "#e3e6e1" },
+    { media: "(prefers-color-scheme: dark)", color: "#1b1e23" },
   ],
 };
 
@@ -24,7 +25,7 @@ const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";try{var t=
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${schibsted.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${ui.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

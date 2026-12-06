@@ -40,11 +40,11 @@ export function PromptDialog({
         }}
       >
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium">{label}</span>
+          <span className="text-[13px] font-medium">{label}</span>
           <Field autoFocus value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-[13px] text-danger">
             {error}
           </p>
         )}
