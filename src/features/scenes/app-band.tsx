@@ -9,7 +9,7 @@ import { useTheme } from "@/lib/theme";
 import { Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { DropMenu } from "@/ui/menu";
-import { Mark } from "@/ui/wordmark";
+import { Mark, Name } from "@/ui/wordmark";
 
 /**
  * The command band: the one dark instrument on every page outside the board. It holds what you
@@ -27,7 +27,7 @@ export function AppBand({ email, search, onNew }: { email: string; search?: Reac
           className="flex shrink-0 items-center gap-2.5 rounded-[8px] p-1 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
         >
           <Mark size={30} />
-          <span className="display hidden text-[19px] font-semibold sm:block">Drawlith</span>
+          <Name className="hidden sm:block" />
         </Link>
         <div className="flex min-w-0 flex-1 justify-center">{search}</div>
         {onNew && (
