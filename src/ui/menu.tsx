@@ -1,14 +1,27 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Menu, MenuItem, MenuTrigger, Popover, Separator, type Placement } from "react-aria-components";
+import { Menu, MenuItem, MenuTrigger, Popover, Separator, SubmenuTrigger, type Placement } from "react-aria-components";
 import { Icon, type IconName } from "./icons";
 
 export type MenuEntry =
-  | { id: string; label: string; icon?: IconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean }
-  | "separator";
+  | {
+      id: string;
+      label: string;
+      icon?: IconName;
+      /** A colour chip instead of an icon. */
+      swatch?: string;
+      shortcut?: string;
+      danger?: boolean;
+      disabled?: boolean;
+      checked?: boolean;
+      /** Opens a submenu; its items report their own ids to onAction. */
+      submenu?: MenuEntry[];
+    }
+  | "separator"
+  | { heading: string };
 
-/** Every menu in Drawlith: a plate-coloured slip with icon, label and shortcut columns. */
+/** Every dropdown in Drawlith: a paper slip with icon, label and key columns. */
 export function DropMenu({
   trigger,
   items,
@@ -26,40 +39,67 @@ export function DropMenu({
   return (
     <MenuTrigger>
       {trigger}
-      <Popover placement={placement} offset={4} className="pop-in min-w-52 rounded-[6px] border border-rule bg-plate p-1 text-ink shadow-pop outline-none">
-        <Menu
-          aria-label={label}
-          onAction={(k) => onAction(String(k))}
-          disabledKeys={items.flatMap((i) => (i !== "separator" && i.disabled ? [i.id] : []))}
-          className="max-h-[70vh] overflow-auto outline-none"
-        >
-          {items.map((item, n) =>
-            item === "separator" ? (
-              <Separator key={`sep-${n}`} className="mx-2 my-1 border-t border-rule" />
-            ) : (
-              <MenuItem key={item.id} id={item.id} textValue={item.label} className={menuItemClass(item.danger)}>
-                <MenuRow {...item} />
-              </MenuItem>
-            ),
-          )}
-        </Menu>
-      </Popover>
+      <MenuPopover placement={placement} items={items} onAction={onAction} label={label} />
     </MenuTrigger>
   );
 }
 
-export function menuItemClass(danger?: boolean) {
-  return `flex h-8 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-[13px] outline-none data-[disabled]:opacity-40 data-[focused]:bg-bed-2 ${danger ? "text-danger" : ""}`;
+function MenuPopover({ placement, items, onAction, label }: { placement: Placement; items: MenuEntry[]; onAction(id: string): void; label: string }) {
+  return (
+    <Popover placement={placement} offset={6} className="rise min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc outline-none">
+      <Menu
+        aria-label={label}
+        onAction={(k) => onAction(String(k))}
+        disabledKeys={items.flatMap((i) => (typeof i === "object" && "id" in i && i.disabled ? [i.id] : []))}
+        className="max-h-[70vh] overflow-auto outline-none"
+      >
+        {items.map((item, n) =>
+          item === "separator" ? (
+            <Separator key={`sep-${n}`} className="mx-2 my-1.5 border-t border-rule" />
+          ) : "heading" in item ? (
+            <MenuItem key={`h-${n}`} id={`h-${n}`} isDisabled textValue={item.heading} className="px-2.5 pt-2 pb-1 text-[13px] font-medium text-muted outline-none">
+              {item.heading}
+            </MenuItem>
+          ) : item.submenu ? (
+            <SubmenuTrigger key={item.id}>
+              <MenuItem id={item.id} textValue={item.label} className={menuItemClass()}>
+                <MenuRow {...item} />
+                <Icon name="next" size={16} className="text-muted" />
+              </MenuItem>
+              <MenuPopover placement="end top" items={item.submenu} onAction={onAction} label={item.label} />
+            </SubmenuTrigger>
+          ) : (
+            <MenuItem key={item.id} id={item.id} textValue={item.label} className={menuItemClass(item.danger)}>
+              <MenuRow {...item} />
+            </MenuItem>
+          ),
+        )}
+      </Menu>
+    </Popover>
+  );
 }
 
-export function MenuRow({ label, icon, shortcut, checked }: { label: string; icon?: IconName; shortcut?: string; checked?: boolean }) {
+export function menuItemClass(danger?: boolean) {
+  return `flex h-9 cursor-default items-center gap-3 rounded-[6px] px-2.5 text-[14px] outline-none data-[disabled]:opacity-40 data-[focused]:bg-paper-2 data-[pressed]:bg-paper-3 ${danger ? "text-danger" : ""}`;
+}
+
+export function MenuRow({ label, icon, swatch, shortcut, checked }: { label: string; icon?: IconName; swatch?: string; shortcut?: string; checked?: boolean }) {
   return (
     <>
-      <span className="grid w-[18px] shrink-0 place-items-center text-muted">
-        {checked ? <Icon name="check" size={16} className="text-ink" /> : icon ? <Icon name={icon} size={18} /> : null}
+      <span className="grid w-5 shrink-0 place-items-center text-muted">
+        {swatch ? (
+          <span className="size-4 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]" style={{ background: swatch }} />
+        ) : icon ? (
+          <Icon name={icon} size={18} />
+        ) : null}
       </span>
       <span className="flex-1 truncate">{label}</span>
-      {shortcut && <kbd className="pl-4 text-[11px] text-muted">{shortcut}</kbd>}
+      {shortcut && <kbd className="pl-4 text-[13px] text-muted">{shortcut}</kbd>}
+      {checked !== undefined && (
+        <span aria-hidden="true" className={`relative ml-1 h-[18px] w-8 shrink-0 rounded-full transition-colors ${checked ? "bg-cobalt" : "bg-paper-3"}`}>
+          <span className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[16px]" : "translate-x-[2px]"}`} />
+        </span>
+      )}
     </>
   );
 }

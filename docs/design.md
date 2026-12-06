@@ -1,0 +1,98 @@
+# Drawlith design language
+
+Drawlith is a personal whiteboard: one person's boards, sometimes shared. The canvas is the
+product; everything else either helps you get to a board or helps you work on it, then gets out
+of the way.
+
+## What went wrong before
+
+The first two versions boxed the canvas in with docked chrome on all four sides, showed fourteen
+unlabelled tool icons, kept a long property panel open even with nothing selected, mixed four
+unrelated hues (grey-green, yellow, magenta, navy), and set nearly everything at 12–13px. The
+dashboard was a sidebar and a grid of cards. Every secondary surface was an afterthought.
+
+## Directions considered
+
+1. **Docked workbench** (Figma UI2 style): fixed toolbars and inspector around the canvas.
+   Efficient for experts, but it is what failed: the canvas loses a third of the screen.
+2. **Command-only** (Muse style): almost no chrome, everything through keys and a palette.
+   Beautiful, but a first-time user cannot discover anything.
+3. **Instruments on a sheet** (chosen): the canvas runs edge to edge. Tools live in a labelled
+   tray at the bottom; style controls appear beside what you selected, only when something is
+   selected or a drawing tool is active; navigation and sharing sit in small corner instruments.
+   It keeps the canvas primary, makes every tool readable by name, and still keeps one-key
+   shortcuts for experts.
+
+For the dashboard: a card grid (rejected as generic), a desktop-style file tree (heavy for
+tens of boards), and **an index with a live preview** (chosen): a fast, keyboard-driven list of
+boards with a large preview of the focused one. You scan names and recognise drawings at once,
+and you can arrow through boards without opening them.
+
+## Principles
+
+- **The canvas is the work.** Chrome floats on it, is compact, and leaves when it isn't needed.
+- **Name things.** Tools carry text labels; tooltips say what a tool does and its key; property
+  controls show their current value, not just an icon.
+- **Two materials.** *Instruments* (tool tray, style bar, corner controls, toasts, bulk-action
+  bar, the dashboard's command band) are dark ink objects in both themes. *Documents* (dialogs,
+  menus, popovers, pages) are paper. You can always tell a control you hold from a page you read.
+- **One colour means "you".** Cobalt marks selection on the canvas, the active tool, keyboard
+  focus and your own cursor. Nothing else uses it, so it always answers "what am I acting on?".
+- **Progressive disclosure.** Frequent things are one click; rarer things sit one level down
+  (shape families, arrowheads, layer order), never more.
+
+## Tokens
+
+| Role | Light | Dark |
+|---|---|---|
+| `paper` page and dialog surface | `#ffffff` | `#1a1b20` |
+| `paper-2` hover, wells, list stripes | `#f2f3f5` | `#24262c` |
+| `rule` hairlines and control borders | `#dfe1e6` | `#33363e` |
+| `text` | `#16181d` | `#eceef2` |
+| `muted` secondary text (≥ 4.5:1) | `#5b616e` | `#a2a8b4` |
+| `instrument` floating controls | `#16181d` | `#26282f` |
+| `instrument-2` hover inside instruments | `#2b2e36` | `#33363e` |
+| `on-instrument` text | `#f3f4f6` | `#eceef2` |
+| `on-instrument-muted` | `#a7adb8` | `#a2a8b4` |
+| `cobalt` you / selection / focus | `#2b50ff` | `#7c93ff` |
+| `cobalt-ink` text on cobalt | `#ffffff` | `#0d1020` |
+| `danger` | `#d1342f` | `#ff8a80` |
+| `ok` | `#1f8a4c` | `#6fd39a` |
+| `note` sticky note paper | `#ffe58a` | same, inverted by the engine |
+
+The board itself defaults to pure white; in dark mode the engine inverts it to near-black.
+
+## Type
+
+Instrument Sans (variable, OFL), one family. Contrast comes from weight and width.
+
+| Use | Size / line | Weight |
+|---|---|---|
+| Page title | 40 / 44, width 90, tracking −0.02em | 650 |
+| Dialog and section title | 20 / 26 | 600 |
+| Panel heading, board name | 16 / 22 | 600 |
+| Body and controls | 14 / 20 | 450–500 |
+| Meta, labels, tray labels, keycaps | 13 / 18 | 500 |
+
+Nothing in the interface is smaller than 13px. Labels are sentence case.
+
+## Shape and space
+
+4px grid. Radii by role: tray and dialogs 12px, popovers and menus 10px, buttons and inputs 8px,
+swatches round, previews 6px. Instruments get one tight shadow (`0 1px 2px` + `0 8px 24px` at
+low opacity), documents a hairline border; never both a heavy border and a heavy shadow.
+Touch targets are at least 40px in the tray and 32px elsewhere on desktop, 44px on touch screens.
+
+## Motion
+
+Only in answer to an action. Instruments and popovers appear with a 140ms fade and 4px rise from
+their anchor; the style bar fades in beside a selection and follows it without easing; dialogs
+fade and scale from 0.98. No looping or decorative motion. `prefers-reduced-motion` turns it all
+off.
+
+## States
+
+Hover: surface tint. Pressed: one step darker. Active tool or toggled option: cobalt fill.
+Keyboard focus: a 2px cobalt ring offset 2px, on every control. Disabled: 40% opacity and no
+pointer. Loading: skeletons with the shape of the content, never spinners on whole pages.
+Empty: say what this place is for and give the one action that fills it.

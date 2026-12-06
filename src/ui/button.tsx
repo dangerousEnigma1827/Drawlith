@@ -4,23 +4,24 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Button as AriaButton, Tooltip, TooltipTrigger, type ButtonProps as AriaButtonProps } from "react-aria-components";
 import { Icon, type IconName } from "./icons";
 
-type Variant = "primary" | "quiet" | "outline" | "danger";
+type Variant = "primary" | "secondary" | "quiet" | "danger" | "danger-solid";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-ink text-bed hover:bg-ink/88",
-  quiet: "text-ink hover:bg-bed-2",
-  outline: "border border-rule bg-plate text-ink hover:border-ink",
-  danger: "text-danger hover:bg-danger/10",
+  primary: "bg-ink text-paper hover:bg-ink/85 active:bg-ink/75",
+  secondary: "border border-rule bg-paper text-ink hover:bg-paper-2 active:bg-paper-3",
+  quiet: "text-ink hover:bg-paper-2 active:bg-paper-3",
+  danger: "text-danger hover:bg-danger/10 active:bg-danger/15",
+  "danger-solid": "bg-danger text-white hover:bg-danger/90 dark:text-paper",
 };
 
-const SIZE = { sm: "h-7 px-2.5 text-[13px]", md: "h-8 px-3 text-[13px]", lg: "h-10 px-4 text-[15px]" } as const;
+const SIZE = { sm: "h-8 px-3 text-[13px]", md: "h-9 px-3.5 text-[14px]", lg: "h-11 px-5 text-[15px]" } as const;
 
-export function buttonClass(variant: Variant = "quiet", size: keyof typeof SIZE = "md", extra = "") {
-  return `inline-flex shrink-0 select-none items-center justify-center gap-1.5 rounded-[4px] font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45 ${VARIANT[variant]} ${SIZE[size]} ${extra}`;
+export function buttonClass(variant: Variant = "secondary", size: keyof typeof SIZE = "md", extra = "") {
+  return `inline-flex shrink-0 select-none items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-40 ${VARIANT[variant]} ${SIZE[size]} ${extra}`;
 }
 
 export function Button({
-  variant = "quiet",
+  variant = "secondary",
   size = "md",
   icon,
   className = "",
@@ -29,61 +30,108 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: keyof typeof SIZE; icon?: IconName }) {
   return (
     <button type="button" {...props} className={buttonClass(variant, size, className)}>
-      {icon && <Icon name={icon} size={18} />}
+      {icon && <Icon name={icon} size={18} className="-ml-0.5" />}
       {children}
     </button>
   );
 }
 
-/** A square icon control with a tooltip that names it (and its shortcut). */
+export type TipPlacement = "top" | "bottom" | "left" | "right";
+
+/**
+ * A square icon control. Its tooltip names it, says what it does when that isn't obvious, and shows
+ * its key. `tone` matches the surface it sits on: paper (documents) or inst (dark instruments).
+ */
 export function IconButton({
   icon,
   label,
+  hint,
   shortcut,
   on,
   tooltip = "bottom",
+  tone = "paper",
   className = "",
   size = 32,
   ...props
 }: Omit<AriaButtonProps, "children" | "className"> & {
   icon: IconName;
   label: string;
+  hint?: string;
   shortcut?: string;
-  /** Active state: shown with the highlighter swipe. */
+  /** Toggled on: shown in cobalt. */
   on?: boolean;
-  tooltip?: "top" | "bottom" | "left" | "right";
+  tooltip?: TipPlacement;
+  tone?: "paper" | "inst";
   className?: string;
   size?: number;
 }) {
+  const surface =
+    tone === "inst"
+      ? on
+        ? "bg-cobalt text-on-cobalt"
+        : "text-on-inst data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule"
+      : on
+        ? "bg-cobalt-soft text-cobalt"
+        : "text-ink data-[hovered]:bg-paper-2 data-[pressed]:bg-paper-3";
   return (
-    <TooltipTrigger delay={450} closeDelay={0}>
+    <TooltipTrigger delay={350} closeDelay={0}>
       <AriaButton
         {...props}
         aria-label={label}
         aria-pressed={on}
-        data-on={on ? "true" : undefined}
         style={{ width: size, height: size }}
-        className={`swipe grid shrink-0 place-items-center rounded-[4px] text-ink outline-none transition-colors data-[hovered]:bg-bed-2 data-[focus-visible]:outline-2 data-[focus-visible]:outline-ink data-[disabled]:opacity-35 ${className}`}
+        className={`grid shrink-0 place-items-center rounded-[8px] outline-none transition-colors data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt ${surface} ${className}`}
       >
         <Icon name={icon} />
       </AriaButton>
-      <Tip placement={tooltip}>
-        {label}
-        {shortcut && <Kbd className="ml-2 text-bed/70">{shortcut}</Kbd>}
-      </Tip>
+      <Tip placement={tooltip} title={label} hint={hint} shortcut={shortcut} />
     </TooltipTrigger>
   );
 }
 
-export function Tip({ children, placement = "bottom" }: { children: ReactNode; placement?: "top" | "bottom" | "left" | "right" }) {
+/** Tooltips are small instruments: the name, an optional line on what it does, and the key. */
+export function Tip({
+  title,
+  hint,
+  shortcut,
+  placement = "bottom",
+}: {
+  title: ReactNode;
+  hint?: ReactNode;
+  shortcut?: string;
+  placement?: TipPlacement;
+}) {
   return (
     <Tooltip
       placement={placement}
-      offset={6}
-      className="pop-in pointer-events-none rounded-[3px] bg-ink px-2 py-1 text-[12px] leading-4 font-medium text-bed"
+      offset={8}
+      className="fade pointer-events-none max-w-64 rounded-[8px] bg-inst px-2.5 py-1.5 text-[13px] leading-[18px] text-on-inst shadow-inst"
     >
-      {children}
+      <span className="flex items-center gap-3">
+        <span className="font-semibold">{title}</span>
+        {shortcut && <Keys combo={shortcut} tone="inst" className="ml-auto" />}
+      </span>
+      {hint && <span className="mt-0.5 block text-on-inst-muted">{hint}</span>}
     </Tooltip>
+  );
+}
+
+/** "Ctrl+Shift+E" or "⌘⇧E" as separate keycaps. */
+export function splitCombo(combo: string): string[] {
+  if (combo.includes("+") && combo.length > 1) return combo.split(/\+(?=.)/);
+  const mods = combo.match(/^[⌘⇧⌥⌃]+/)?.[0] ?? "";
+  return [...mods, ...(combo.slice(mods.length) ? [combo.slice(mods.length)] : [])];
+}
+
+export function Keys({ combo, tone = "paper", className = "" }: { combo: string; tone?: "paper" | "inst"; className?: string }) {
+  return (
+    <kbd aria-label={combo} className={`inline-flex shrink-0 gap-1 ${className}`}>
+      {splitCombo(combo).map((k, i) => (
+        <span key={i} aria-hidden="true" className={`key ${tone === "inst" ? "key-inst" : ""}`}>
+          {k}
+        </span>
+      ))}
+    </kbd>
   );
 }
 
@@ -91,11 +139,7 @@ export function Field({ className = "", ...props }: React.ComponentProps<"input"
   return (
     <input
       {...props}
-      className={`h-9 w-full rounded-[4px] border border-rule bg-plate px-3 text-[14px] text-ink placeholder:text-muted focus:border-ink focus:outline-none ${className}`}
+      className={`h-10 w-full rounded-[8px] border border-rule bg-paper px-3 text-[15px] text-ink placeholder:text-muted hover:border-muted/60 focus:border-cobalt focus:ring-2 focus:ring-cobalt/25 focus:outline-none ${className}`}
     />
   );
-}
-
-export function Kbd({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <kbd className={`text-[11px] font-medium tracking-wide ${className}`}>{children}</kbd>;
 }

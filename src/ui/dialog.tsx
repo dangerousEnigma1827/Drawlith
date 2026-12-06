@@ -9,42 +9,54 @@ export function Dialog({
   description,
   onClose,
   children,
-  wide = false,
+  footer,
+  size = "md",
+  bare = false,
 }: {
   title: string;
   description?: ReactNode;
   onClose(): void;
   children: ReactNode;
-  wide?: boolean;
+  /** Actions, right-aligned under a rule. */
+  footer?: ReactNode;
+  size?: "sm" | "md" | "lg" | "xl";
+  /** No header: the content brings its own (palettes, previews). */
+  bare?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
+  const width = { sm: "max-w-[400px]", md: "max-w-[480px]", lg: "max-w-[640px]", xl: "max-w-[920px]" }[size];
   return (
     <dialog
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
-      className={`pop-in m-auto w-[calc(100vw-2rem)] overflow-visible rounded-[6px] border border-rule bg-plate p-0 text-ink shadow-pop ${wide ? "max-w-3xl" : "max-w-[440px]"}`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] overflow-hidden rounded-[12px] border border-rule bg-paper p-0 text-ink shadow-doc ${width}`}
     >
-      <header className="flex items-start gap-3 px-5 pt-4 pb-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] leading-6 font-semibold">{title}</h2>
-          {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="-mr-2 grid size-8 place-items-center rounded-[4px] text-muted hover:bg-bed-2 hover:text-ink"
-          aria-label="Close"
-        >
-          <Icon name="close" size={18} />
-        </button>
-      </header>
-      <div className="px-5 pb-5">{children}</div>
+      <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+        {!bare && (
+          <header className="flex shrink-0 items-start gap-4 px-6 pt-5 pb-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]">{title}</h2>
+              {description && <p className="mt-1 text-[14px] text-muted">{description}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-paper-2 hover:text-ink"
+              aria-label="Close"
+            >
+              <Icon name="close" size={18} />
+            </button>
+          </header>
+        )}
+        <div className={`min-h-0 flex-1 overflow-y-auto ${bare ? "" : "px-6 pb-6"}`}>{children}</div>
+        {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-rule px-6 py-4">{footer}</footer>}
+      </div>
     </dialog>
   );
 }

@@ -24,7 +24,7 @@ export function PromptDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} size="sm" onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -40,7 +40,7 @@ export function PromptDialog({
         }}
       >
         <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium">{label}</span>
+          <span className="block text-[13px] font-medium">{label}</span>
           <Field autoFocus value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} />
         </label>
         {error && (

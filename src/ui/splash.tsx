@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { buttonClass } from "./button";
 import { Mark } from "./wordmark";
 
-/** Full-screen state for loading, missing and error screens: a blank plate inside crop marks. */
+/** Full-screen state for loading, missing and error screens. */
 export function Splash({
   title,
   children,
@@ -16,12 +16,15 @@ export function Splash({
   busy?: boolean;
 }) {
   return (
-    <main className="grid min-h-dvh place-items-center px-6">
-      <div className="w-full max-w-sm" aria-busy={busy || undefined}>
-        <div className={busy ? "animate-pulse" : ""}>
-          <Mark size={28} />
-        </div>
-        <h1 className="mt-5 text-[22px] leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
+    <main className="grid min-h-dvh place-items-center bg-paper px-6">
+      <div className="w-full max-w-sm" aria-busy={busy || undefined} role={busy ? "status" : undefined}>
+        <Mark size={32} />
+        <h1 className="mt-6 text-[20px] leading-[26px] font-semibold tracking-[-0.01em]">{title}</h1>
+        {busy && (
+          <div aria-hidden="true" className="mt-4 h-[3px] w-40 overflow-hidden rounded-full bg-paper-3">
+            <div className="h-full w-1/3 animate-[slide_1.1s_ease-in-out_infinite] rounded-full bg-cobalt motion-reduce:w-full motion-reduce:animate-none" />
+          </div>
+        )}
         {children && <div className="mt-2 text-[15px] leading-[22px] text-muted">{children}</div>}
         {action && (
           <Link href={action.href} className={buttonClass("primary", "lg", "mt-6")}>

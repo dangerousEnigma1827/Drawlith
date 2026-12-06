@@ -1,8 +1,8 @@
 import type { SVGProps } from "react";
 
 /**
- * Drawlith's icon set: 20px grid, 1.6 stroke, mitred corners and square ends,
- * like marks made with a ruling pen. All icons are decorative (aria-hidden);
+ * Drawlith's icon set: 20px grid, 1.6 stroke, round ends and joins like a felt pen.
+ * All icons are decorative (aria-hidden);
  * the control that holds one carries the accessible name.
  */
 const PATHS = {
@@ -18,7 +18,7 @@ const PATHS = {
   draw: <path d="M3 14.5c1.8-3.6 3.4-6.3 4.9-6.3 1.6 0 .8 5 2.9 5 1.9 0 2.6-5.6 6.2-8" />,
   text: <path d="M4.5 5.5v-2h11v2M10 3.5v13M7.3 16.5h5.4" />,
   sticky: <path d="M3.5 3.5h13v8.6l-4.4 4.4H3.5zM16.5 12.1h-4.4v4.4" />,
-  frame: <path d="M6.5 2.5v15M13.5 2.5v15M2.5 6.5h15M2.5 13.5h15" />,
+  frame: <path d="M3 7.5h14v9H3zM3 4.5h6" />,
   image: (
     <>
       <path d="M3 4.5h14v11H3zM3 13l4-3.8 3 2.8 2.2-2 4.8 4.5" />
@@ -28,10 +28,34 @@ const PATHS = {
   eraser: <path d="M9 16.5h7.5M4 12.4l7.1-7.1a1.4 1.4 0 0 1 2 0l2.6 2.6a1.4 1.4 0 0 1 0 2l-6.6 6.6H8.1zM7.4 9.1l4.5 4.5" />,
   laser: (
     <>
-      <path d="M3.5 16.5 9.2 10.8M12.5 3v2.2M17 7.5h-2.2M15.7 4.3l-1.5 1.5" />
-      <circle cx="11.6" cy="8.4" r="1.9" />
+      <path d="M3.5 16.5c2.5-1 4.2-2.8 6.3-5.4" strokeDasharray="0.1 2.6" />
+      <circle cx="12.6" cy="7.6" r="2.4" fill="currentColor" stroke="none" />
+      <path d="M12.6 2.6v.8M17.6 7.6h-.8M16.1 4.1l-.6.6" />
     </>
   ),
+  shapes: (
+    <>
+      <path d="M3 9.5h7v7H3z" />
+      <circle cx="13.5" cy="6.5" r="3.5" />
+    </>
+  ),
+  note: <path d="M3.5 3.5h13v8.6l-4.4 4.4H3.5zM16.5 12.1h-4.4v4.4" />,
+  help: (
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <path d="M8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.4M10 13.9v.1" />
+    </>
+  ),
+  sliders: <path d="M3.5 6h6M13.5 6h3M3.5 14h3M10.5 14h6M11.5 4v4M8.5 12v4" />,
+  palette: (
+    <>
+      <path d="M10 2.5a7.5 7.5 0 1 0 0 15c1.2 0 1.6-.9 1.2-1.8-.5-1.1.2-2.2 1.4-2.2h1.8a3.1 3.1 0 0 0 3.1-3.1C17.5 5.7 14.1 2.5 10 2.5z" />
+      <circle cx="6.5" cy="9" r=".9" fill="currentColor" />
+      <circle cx="9.5" cy="6" r=".9" fill="currentColor" />
+      <circle cx="13.2" cy="7.2" r=".9" fill="currentColor" />
+    </>
+  ),
+  
   lock: <path d="M5 9h10v8H5zM7.2 9V6.6a2.8 2.8 0 0 1 5.6 0V9" />,
   unlock: <path d="M5 9h10v8H5zM7.2 9V6.6a2.8 2.8 0 0 1 5.4-1" />,
   pen: <path d="M4 16l1-4 7.8-7.8a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L8 15zM11.6 5.4l3 3" />,
@@ -124,8 +148,8 @@ export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: numb
       fill="none"
       stroke="currentColor"
       strokeWidth={1.6}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
       {...rest}

@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Familjen_Grotesk } from "next/font/google";
+import { Instrument_Sans } from "next/font/google";
 import { ServiceWorker } from "@/ui/service-worker";
 import "./globals.css";
 
-// Ink traps are a printing device; Drawlith is named after drawing on stone.
-const ui = Familjen_Grotesk({ variable: "--font-ui", subsets: ["latin"] });
+// One family; hierarchy comes from weight and the width axis.
+const ui = Instrument_Sans({ variable: "--font-ui", subsets: ["latin"], axes: ["wdth"] });
 
 export const metadata: Metadata = {
   title: { default: "Drawlith", template: "%s · Drawlith" },
@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#e3e6e1" },
-    { media: "(prefers-color-scheme: dark)", color: "#1b1e23" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#1a1b20" },
   ],
 };
 
