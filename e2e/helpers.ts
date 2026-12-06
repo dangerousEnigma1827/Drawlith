@@ -74,3 +74,40 @@ export async function serverElements(sceneId: string) {
   if (error) throw error;
   return (data ?? []).filter((r) => !r.is_deleted);
 }
+
+/** Elements this browser has stored locally (IndexedDB) for a scene, excluding deletions. */
+export async function localElementCount(page: Page, sceneId: string): Promise<number> {
+  return page.evaluate(async (id) => {
+    const dbs = await indexedDB.databases();
+    for (const info of dbs) {
+      if (!info.name?.startsWith("drawlith:")) continue;
+      const db = await new Promise<IDBDatabase>((res, rej) => {
+        const r = indexedDB.open(info.name!);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      if (!db.objectStoreNames.contains("scenes")) continue;
+      const scene = await new Promise<{ elements: { isDeleted?: boolean }[] } | undefined>((res) => {
+        const req = db.transaction("scenes").objectStore("scenes").get(id);
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => res(undefined);
+      });
+      if (scene) return scene.elements.filter((e) => !e.isDeleted).length;
+    }
+    return 0;
+  }, sceneId);
+}
+
+export async function createBoard(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New board" }).first().click();
+  await page.waitForURL(/\/board\?id=/);
+  await expect(page.locator("canvas.interactive")).toBeVisible();
+  return sceneIdFrom(page);
+}
+
+export async function shareToken(sceneId: string, role: "viewer" | "editor") {
+  const { data, error } = await admin().from("share_links").select("token").eq("scene_id", sceneId).eq("role", role).single();
+  if (error) throw error;
+  return data.token as string;
+}
