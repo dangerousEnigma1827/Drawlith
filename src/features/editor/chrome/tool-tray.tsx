@@ -18,7 +18,8 @@ export const TOOLS = {
   line: { type: "line", icon: "line", label: "Line", key: "L", hint: "Drag to draw a line. Click point by point for a path." },
   freedraw: { type: "freedraw", icon: "draw", label: "Draw", key: "P", hint: "Draw freehand. A pen's pressure is kept." },
   text: { type: "text", icon: "text", label: "Text", key: "T", hint: "Click anywhere to type. Double-click a shape to label it." },
-  sticky: { type: "sticky", icon: "note", label: "Note", key: "N", hint: "Adds a sticky note in the middle of your view." },
+  textbox: { type: "textbox", icon: "textbox", label: "Text box", key: "B", hint: "A box to write in. It grows as you type; drag its sides for width." },
+  sticky: { type: "sticky", icon: "note", label: "Note", key: "N", hint: "A sticky note in the middle of your view, ready to type on. Double-click a note to edit it." },
   frame: { type: "frame", icon: "frame", label: "Frame", key: "F", hint: "Draw a named area. Each frame becomes a page when you export a PDF." },
   image: { type: "image", icon: "image", label: "Image", key: "9", hint: "Insert a picture from your device. You can also paste or drop one." },
   eraser: { type: "eraser", icon: "eraser", label: "Eraser", key: "E", hint: "Drag across anything to erase it." },
@@ -27,6 +28,7 @@ export const TOOLS = {
 
 const SHAPES = [TOOLS.rectangle, TOOLS.diamond, TOOLS.ellipse];
 const LINES = [TOOLS.arrow, TOOLS.line];
+const TEXTS = [TOOLS.text, TOOLS.textbox];
 
 /**
  * The tool tray: a labelled instrument along the bottom of the board. Shape and line families
@@ -62,11 +64,14 @@ export function ToolTray({
 }) {
   const [shape, setShape] = useState<Tool>(TOOLS.rectangle);
   const [line, setLine] = useState<Tool>(TOOLS.arrow);
+  const [text, setText] = useState<Tool>(TOOLS.text);
   // The family button shows whichever member was used last, including via its key.
   const currentShape = SHAPES.find((t) => t.type === tool) ?? shape;
   const currentLine = LINES.find((t) => t.type === tool) ?? line;
   if (currentShape !== shape) setShape(currentShape);
   if (currentLine !== line) setLine(currentLine);
+  const currentText = TEXTS.find((t) => t.type === tool) ?? text;
+  if (currentText !== text) setText(currentText);
 
   const labels = !narrow && !compact;
   // Phones: dividers cost the width of a tool, so the tray drops them.
@@ -99,7 +104,10 @@ export function ToolTray({
       <Family tools={SHAPES} current={currentShape} active={tool} locked={locked} labels={labels} label="Shapes" onTool={onTool} />
       <Family tools={LINES} current={currentLine} active={tool} locked={locked} labels={labels} label="Lines and arrows" onTool={onTool} />
       {btn(TOOLS.freedraw)}
-      {btn(TOOLS.text)}
+      <Family tools={TEXTS} current={currentText} active={tool} locked={locked} labels={labels} label="Text tools" onTool={(t, e) => {
+        setText(TOOLS[t as "text" | "textbox"]);
+        onTool(t, e);
+      }} />
       {btn(TOOLS.sticky)}
       {divider}
       {!narrow && btn(TOOLS.frame)}

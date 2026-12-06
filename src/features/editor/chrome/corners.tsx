@@ -167,6 +167,7 @@ export function BoardActions({
   onMenu,
   onUndo,
   onRedo,
+  onPresent,
 }: {
   status: SyncStatus;
   peers: Peer[];
@@ -177,6 +178,7 @@ export function BoardActions({
   onMenu(id: string): void;
   onUndo?: () => void;
   onRedo?: () => void;
+  onPresent?: () => void;
 }) {
   return (
     <Instrument className="shrink-0" label="Board actions">
@@ -209,6 +211,16 @@ export function BoardActions({
           hint="See earlier versions of this board and restore one."
           size={36}
           onPress={onHistory}
+        />
+      )}
+      {onPresent && !narrow && (
+        <IconButton
+          tone="inst"
+          icon="present"
+          label="Present"
+          hint="Show each frame full screen, in order, with the laser pointer ready."
+          size={36}
+          onPress={onPresent}
         />
       )}
       <DropMenu
@@ -250,6 +262,8 @@ export function ViewControls({
   stacked,
   run,
   onShortcuts,
+  outlineOpen,
+  onOutline,
 }: {
   zoom: number;
   canEdit: boolean;
@@ -257,6 +271,8 @@ export function ViewControls({
   stacked: boolean;
   run(action: string): void;
   onShortcuts(): void;
+  outlineOpen: boolean;
+  onOutline(): void;
 }) {
   return (
     <div className={`pointer-events-auto flex gap-2 ${stacked ? "flex-col-reverse items-start" : ""}`}>
@@ -363,6 +379,16 @@ export function ViewControls({
         />
       </Instrument>
       <Instrument label="Help">
+        <IconButton
+          tone="inst"
+          icon="outline"
+          label="Outline"
+          hint="Everything written on the board, in order. Choose an item to go to it."
+          on={outlineOpen}
+          tooltip="top"
+          size={36}
+          onPress={onOutline}
+        />
         <IconButton
           tone="inst"
           icon="help"

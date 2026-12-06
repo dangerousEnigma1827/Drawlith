@@ -22,6 +22,7 @@ export interface EngineApp {
   props: unknown;
   focusContainer(): void;
   togglePenMode(force: boolean | null): void;
+  startTextEditing(opts: { sceneX: number; sceneY: number; container?: unknown; insertAtParentCenter?: boolean }): void;
   toggleLock(source?: "keyboard" | "ui"): void;
   addElementsFromPasteOrLibrary(opts: {
     elements: readonly unknown[];
@@ -38,6 +39,8 @@ export interface Engine {
   run(name: string, value?: unknown, source?: "ui" | "contextMenu"): boolean;
   /** Give the canvas keyboard focus back (after a pointer click on Drawlith chrome). */
   focus(): void;
+  /** Start typing into a shape's label (or a text element), as a double-click would. */
+  editText(id: string): void;
 }
 
 export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLElement): Promise<Engine> {
@@ -76,6 +79,15 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         return true;
       },
       focus: () => a.focusContainer(),
+      editText(id) {
+        // After the engine has applied the selection that usually comes just before this.
+        setTimeout(() => {
+          const el = api.getSceneElements().find((e) => e.id === id);
+          if (!el) return;
+          api.updateScene({ appState: { selectedElementIds: { [id]: true } } as never });
+          setTimeout(() => a.startTextEditing({ sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2, container: el.type === "text" ? undefined : el }), 0);
+        }, 0);
+      },
     });
   });
 }

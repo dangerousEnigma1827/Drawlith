@@ -272,3 +272,8 @@ dialog[open] {
     transform: translateX(300%);
   }
 }
+
+/* Colour chips show colours as the canvas does: Excalidraw inverts the drawing in dark mode. */
+.dark .canvas-ink {
+  filter: invert(93%) hue-rotate(180deg);
+}

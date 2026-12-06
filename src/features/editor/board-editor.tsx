@@ -39,14 +39,20 @@ import { Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { loadLibrary, saveLibrary } from "./library";
-import { insertStickyNote } from "./sticky-note";
+import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, recolorNote } from "./sticky-note";
+import { insertTemplate, TEMPLATES } from "./templates";
+import { installTextShortcuts } from "./text-shortcuts";
+import { OutlinePanel } from "./chrome/outline-panel";
+import { Presenter } from "./chrome/present";
+import { TemplatesDialog } from "./chrome/templates-dialog";
+import { TOOLS } from "./chrome/tool-tray";
 import { uploadThumbnail } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
-import { createViewStore, DEFAULT_PEN, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
+import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
-import { BACKGROUNDS, StyleBar } from "./chrome/style-bar";
+import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
 import { BoardActions, BoardChip, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
@@ -94,7 +100,7 @@ function savedPen(): Pen {
   }
 }
 
-type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
+type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "templates";
 
 export default function BoardEditor(props: BoardEditorProps) {
   const { sceneId, role, isNew, me } = props;
@@ -103,6 +109,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [theme, setTheme] = useTheme();
   const narrow = useMedia("(max-width: 899px)");
   const roomy = useMedia("(min-width: 1280px)");
+  // Wide enough for the labelled tray with the view controls in a row beside it.
+  const wide = useMedia("(min-width: 1480px)");
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
   const [peers, setPeers] = useState<Peer[]>([]);
   const [name, setName] = useState(props.initialName);
@@ -116,6 +124,10 @@ export default function BoardEditor(props: BoardEditorProps) {
   const uiKey = useRef("");
   const [menu, setMenu] = useState<MenuState>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  // The note whose group was entered last; double-clicking a note goes straight to its text.
+  const noteEdit = useRef<string | null>(null);
   const [view] = useState(createViewStore);
   const [libraryItems, setLibraryItems] = useState<LibraryItems>([]);
   const [folderName, setFolderName] = useState<string | null>(null);
@@ -314,7 +326,9 @@ export default function BoardEditor(props: BoardEditorProps) {
             engineRef.current = e;
             setEngine(e);
           },
-          () => (++tries < 30 ? setTimeout(connect, 50) : setEngineFailed(true)),
+          // Excalidraw ignores keys until the board has loaded (library, images), which can take
+          // seconds on a slow connection, so keep trying for a minute before calling it broken.
+          () => (++tries < 600 ? setTimeout(connect, 100) : setEngineFailed(true)),
         );
       };
       setTimeout(connect, 0);
@@ -329,6 +343,15 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (canEdit) void boardFiles.remember(files);
       if (appState.isLoading) return;
       view.set(readView(appState));
+      const group = appState.editingGroupId;
+      if (!group) noteEdit.current = null;
+      else if (group !== noteEdit.current && !appState.editingTextElement) {
+        const sheet = elements.find((e) => !e.isDeleted && e.groupIds[0] === group && isNoteSheet(e));
+        if (sheet) {
+          noteEdit.current = group;
+          engineRef.current?.editText(sheet.id);
+        }
+      }
       const next = readUi(elements, appState);
       if (next.key !== uiKey.current) {
         uiKey.current = next.key;
@@ -385,22 +408,56 @@ export default function BoardEditor(props: BoardEditorProps) {
   );
 
   const run = useCallback((action: string, value?: unknown) => void engine?.run(action, value), [engine]);
+  /**
+   * Styling a selection changes only that selection. Excalidraw would also make it the style of
+   * every shape drawn next; we put the next-shape style back. With nothing selected, a choice is
+   * meant for the next shape, so it stays.
+   */
+  const runStyle = useCallback(
+    (action: string, value?: unknown) => {
+      if (!engine) return;
+      if (action === "drawlith:noteColor") {
+        const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
+        return recolorNote(engine.api, group, color);
+      }
+      const st = engine.api.getAppState();
+      const keep = Object.keys(st.selectedElementIds).length ? penToAppState(penFrom(st)) : null;
+      engine.run(action, value);
+      if (keep) engine.api.updateScene({ appState: keep as never });
+    },
+    [engine],
+  );
+  const [panelOn, setPanelOn] = useState(() => localStorage.getItem("drawlith:panel") !== "off");
+  const showPanel = useCallback((on: boolean) => {
+    setPanelOn(on);
+    localStorage.setItem("drawlith:panel", on ? "on" : "off");
+  }, []);
   /** After a pointer click on Drawlith's chrome, keys go back to the canvas; keyboard users keep their place. */
   const refocus = useCallback((e?: PressEvent) => {
     if (!e || e.pointerType !== "keyboard") engineRef.current?.focus();
   }, []);
   const toggleLibrary = useCallback(() => setLibraryOpen((o) => !o), []);
+  const exitPresenting = useCallback(() => setPresenting(false), []);
   // Stable on purpose: the history panel re-runs its load effect whenever this changes, and every
   // flush updates the sync status (a re-render), so a fresh arrow here looped forever.
   const flushNow = useCallback(() => boardSync.flush(), [boardSync]);
+
+  // Bullets, checkboxes and list continuation while typing on the board.
+  useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
 
   const setTool = useCallback(
     (type: string, e?: PressEvent) => {
       const api = h.api;
       if (!api) return;
       if (type === "sticky") {
+        // Entering the note's group starts typing on it (see onChange).
         insertStickyNote(api);
         api.setActiveTool({ type: "selection" });
+      } else if (type === "textbox") {
+        const box = insertTextBox(api);
+        api.setActiveTool({ type: "selection" });
+        engineRef.current?.editText(box.id);
+        return;
       } else api.setActiveTool({ type } as never);
       if (type !== "image") refocus(e);
     },
@@ -447,6 +504,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else if (mod || e.altKey) handled = false;
       else if (e.key === "?") setDialog("shortcuts");
       else if (key === "n" && canEdit) setTool("sticky");
+      else if (key === "b" && canEdit) setTool("textbox");
       else handled = false;
       if (handled) {
         e.preventDefault();
@@ -472,7 +530,8 @@ export default function BoardEditor(props: BoardEditorProps) {
         ["line", "Line", "line", "L"],
         ["freedraw", "Draw", "draw", "P"],
         ["text", "Text", "text", "T"],
-        ["sticky", "Sticky note", "sticky", "N"],
+        ["sticky", "Sticky note", "note", "N"],
+        ["textbox", "Text box", "textbox", "B"],
         ["frame", "Frame", "frame", "F"],
         ["image", "Insert image", "image", "9"],
         ["eraser", "Eraser", "eraser", "E"],
@@ -487,10 +546,14 @@ export default function BoardEditor(props: BoardEditorProps) {
       add("add-library", "Add selection to library", () => run("addToLibrary"), "library");
       add("delete", "Delete selection", () => run("deleteSelectedElements"), "trash", "Del");
       add("open", "Open a file", () => fileInput.current?.click(), "open", `${MOD}O`);
+      add("templates", "Start from a template…", () => setDialog("templates"), "template");
+      for (const t of TEMPLATES) add(`template-${t.id}`, `Template: ${t.name}`, () => h.api && insertTemplate(h.api, t), t.icon);
     }
     add("pan", "Pan", () => setTool("hand"), "hand", "H");
     add("laser", "Laser pointer", () => setTool("laser"), "laser", "K");
     add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`);
+    add("outline", "Outline: everything written on the board", () => setOutlineOpen(true), "outline");
+    add("present", "Present frames", () => setPresenting(true), "present");
     add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
     add("zoom-in", "Zoom in", () => run("zoomIn"), "plus", `${MOD}+`);
     add("zoom-out", "Zoom out", () => run("zoomOut"), "minus", `${MOD}−`);
@@ -505,7 +568,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards");
     return list;
-  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router]);
+  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, h]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -516,7 +579,10 @@ export default function BoardEditor(props: BoardEditorProps) {
         ] as const)
       : []),
     { id: "export", label: "Export…", icon: "export", shortcut: `${MOD}${SHIFT}E` },
+    ...(canEdit ? ([{ id: "templates", label: "Templates…", icon: "template" }] as const) : []),
     "separator",
+    { id: "outline", label: "Outline", icon: "outline", checked: outlineOpen },
+    { id: "present", label: "Present frames", icon: "present" },
     { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
     { id: "commands", label: "Search commands", icon: "command", shortcut: `${MOD}/` },
     "separator",
@@ -543,6 +609,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "grid") run("gridMode");
     else if (id === "snap") run("objectsSnapMode");
     else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
+    else if (id === "outline") setOutlineOpen((o) => !o);
+    else if (id === "present") setPresenting(true);
     else if (id === "boards") router.push(props.folderId ? `/?folder=${props.folderId}` : "/");
     else if (id !== "background") setDialog(id as DialogName);
   };
@@ -575,7 +643,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           onChange={onChange}
           onPointerUpdate={onPointerUpdate}
           isCollaborating={peers.length > 0}
-          viewModeEnabled={!canEdit}
+          viewModeEnabled={!canEdit || presenting}
           theme={theme}
           name={name}
           autoFocus
@@ -585,13 +653,24 @@ export default function BoardEditor(props: BoardEditorProps) {
           UIOptions={UI_OPTIONS}
         />
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
-        {ready && canEdit && (
-          <StyleBar ui={ui} all={all} run={run} view={view} narrow={narrow} onDone={() => refocus()} onLibrary={() => setLibraryOpen(true)} />
+        {ready && canEdit && !presenting && (
+          <StyleBar
+            ui={ui}
+            all={all}
+            run={runStyle}
+            view={view}
+            narrow={narrow}
+            onDone={() => refocus()}
+            onLibrary={() => setLibraryOpen(true)}
+            onShowPanel={roomy && !panelOn && ui.selected.length > 0 ? () => showPanel(true) : undefined}
+          />
         )}
       </div>
 
-      {ui?.count === 0 && canEdit && <EmptyBoardHint narrow={narrow} />}
+      {ui?.count === 0 && canEdit && !presenting && <EmptyBoardHint narrow={narrow} onTemplates={() => setDialog("templates")} />}
 
+      {/* While presenting, the frames get the whole screen. */}
+      <div className={presenting ? "hidden" : "contents"}>
       {/* Instruments float over the canvas; the layer itself lets pointer events through. */}
       <div className="pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
         <BoardChip
@@ -608,12 +687,19 @@ export default function BoardEditor(props: BoardEditorProps) {
           narrow={narrow}
           onShare={role === "owner" ? () => setDialog("share") : undefined}
           onHistory={canEdit ? () => setDialog("history") : undefined}
+          onPresent={() => setPresenting(true)}
           menu={menuItems}
           onMenu={onMenu}
           onUndo={canEdit ? () => run("undo") : undefined}
           onRedo={canEdit ? () => run("redo") : undefined}
         />
       </div>
+
+      {ready && canEdit && roomy && panelOn && !libraryOpen && ui && ui.selected.length > 0 && (
+        <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
+          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} />
+        </div>
+      )}
 
       {libraryOpen && engine && ui && (
         <div
@@ -626,7 +712,15 @@ export default function BoardEditor(props: BoardEditorProps) {
       <div className="pointer-events-none fixed inset-x-2 bottom-2 z-30 flex items-end justify-center gap-2 sm:inset-x-3 sm:bottom-3">
         {!narrow && ui && (
           <div className="absolute bottom-0 left-0">
-            <ViewControls zoom={ui.zoom} canEdit={canEdit} stacked={!roomy} run={run} onShortcuts={() => setDialog("shortcuts")} />
+            <ViewControls
+              zoom={ui.zoom}
+              canEdit={canEdit}
+              stacked={!wide}
+              run={run}
+              onShortcuts={() => setDialog("shortcuts")}
+              outlineOpen={outlineOpen}
+              onOutline={() => setOutlineOpen((o) => !o)}
+            />
           </div>
         )}
         <ToolTray
@@ -650,6 +744,28 @@ export default function BoardEditor(props: BoardEditorProps) {
           onLibrary={toggleLibrary}
         />
       </div>
+
+      {outlineOpen && ui && h.api && (
+        <div className={`pointer-events-none fixed top-[68px] left-3 z-30 flex items-start ${narrow ? "right-3 bottom-[76px]" : roomy ? "bottom-[84px]" : "bottom-[176px]"}`}>
+          <OutlinePanel
+            elements={[...all.values()]}
+            onGo={(id) => {
+              const api = h.api!;
+              const el = api.getSceneElements().find((e) => e.id === id);
+              if (!el) return;
+              api.updateScene({ appState: { selectedElementIds: { [id]: true }, selectedGroupIds: {} } as never });
+              api.scrollToContent([el], { animate: true, duration: 250 });
+            }}
+            onClose={() => setOutlineOpen(false)}
+          />
+        </div>
+      )}
+      </div>
+
+      {/* Said aloud by screen readers: the tool in hand and what is selected. */}
+      <p aria-live="polite" className="sr-only">
+        {ui ? announce(ui) : ""}
+      </p>
 
       {engineFailed && (
         <p role="alert" className="fixed inset-x-0 top-16 z-40 mx-auto w-fit max-w-[90%] rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
@@ -686,17 +802,36 @@ export default function BoardEditor(props: BoardEditorProps) {
       {(dialog === "commands" || dialog === "find") && h.api && (
         <CommandPalette api={h.api} commands={commands} mode={dialog === "find" ? "find" : "commands"} onClose={() => setDialog(null)} />
       )}
+      {dialog === "templates" && (
+        <TemplatesDialog
+          onClose={() => setDialog(null)}
+          onPick={(t) => {
+            setDialog(null);
+            if (h.api) insertTemplate(h.api, t);
+          }}
+        />
+      )}
+      {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
       <ForbiddenNotice status={status} handles={h} name={name} />
     </div>
   );
 }
 
+/** One short sentence for screen readers about the tool and the selection. */
+function announce(ui: EditorUi) {
+  const tool = (TOOLS as Record<string, { label: string }>)[ui.tool === "selection" ? "" : ui.tool]?.label;
+  if (tool) return `${tool} tool`;
+  const n = ui.selected.length;
+  if (!n) return "";
+  return n === 1 ? `${ui.selected[0].type === "freedraw" ? "drawing" : ui.selected[0].type} selected` : `${n} items selected`;
+}
+
 const UI_OPTIONS = { canvasActions: { toggleTheme: false, saveToActiveFile: false } } as const;
 
 /** A first-board nudge in the middle of the work; it disappears with the first shape. */
-function EmptyBoardHint({ narrow }: { narrow: boolean }) {
+function EmptyBoardHint({ narrow, onTemplates }: { narrow: boolean; onTemplates(): void }) {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10 grid place-items-center px-6">
+    <div className="pointer-events-none fixed inset-0 z-10 grid place-items-center px-6">
       <div className="fade max-w-sm text-center">
         <p className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]">An empty board</p>
         <p className="mt-2 text-[15px] leading-[22px] text-muted">
@@ -718,6 +853,14 @@ function EmptyBoardHint({ narrow }: { narrow: boolean }) {
             </span>
           </p>
         )}
+        <button
+          type="button"
+          onClick={onTemplates}
+          className="pointer-events-auto mt-5 inline-flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-3.5 text-[14px] font-medium outline-none hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+        >
+          <Icon name="template" size={18} />
+          Start from a template
+        </button>
         <p className="mt-4 text-[13px] text-muted">You can also drop or paste images and .excalidraw files here.</p>
       </div>
     </div>

@@ -1,41 +1,41 @@
 "use client";
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
+import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { ALT, MOD, SHIFT } from "./keys";
 
 export type Run = (action: string, value?: unknown) => void;
+type Swatch = readonly [string, string];
 
-/** Inks for strokes and text: clear on white, and they invert sensibly in dark mode. */
-const STROKES = [
-  ["#1b1d23", "Ink"],
-  ["#6b7280", "Slate"],
-  ["#e03131", "Red"],
-  ["#f08c00", "Orange"],
-  ["#2f9e44", "Green"],
-  ["#0c8599", "Teal"],
-  ["#1971c2", "Blue"],
-  ["#7048e8", "Violet"],
-  ["#d6336c", "Pink"],
-  ["#8d5b3e", "Brown"],
-] as const;
+/** Ten hues, each in four shades from a pale fill to a deep ink. */
+const HUES: { name: string; shades: [string, string, string, string] }[] = [
+  { name: "Grey", shades: ["#e9ecef", "#adb5bd", "#495057", "#1b1d23"] },
+  { name: "Red", shades: ["#ffe3e3", "#ffa8a8", "#e03131", "#a61e1e"] },
+  { name: "Orange", shades: ["#ffe8cc", "#ffc078", "#f08c00", "#b35c00"] },
+  { name: "Yellow", shades: ["#fff3bf", "#ffe58a", "#f2b705", "#946c00"] },
+  { name: "Green", shades: ["#d3f9d8", "#8ce99a", "#2f9e44", "#1b6b2c"] },
+  { name: "Teal", shades: ["#c5f6fa", "#66d9e8", "#0c8599", "#095c6b"] },
+  { name: "Blue", shades: ["#d0ebff", "#74c0fc", "#1971c2", "#0b4a8a"] },
+  { name: "Violet", shades: ["#e5dbff", "#b197fc", "#7048e8", "#4a2bb3"] },
+  { name: "Pink", shades: ["#ffdeeb", "#faa2c1", "#d6336c", "#9c1c4a"] },
+  { name: "Brown", shades: ["#f1e4d8", "#d4b296", "#8d5b3e", "#5c3a26"] },
+];
+const SHADE_NAMES = ["pale", "light", "", "deep"];
+const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE_NAMES[i]}` : hue);
 
-const FILLS = [
+/** Inks for lines and text. */
+const STROKES: Swatch[] = HUES.map((h) => [h.name === "Grey" ? h.shades[3] : h.shades[2], h.name === "Grey" ? "Ink" : h.name]);
+/** Fills: pale enough that ink stays readable on them. */
+const FILLS: Swatch[] = [
   ["transparent", "No fill"],
-  ["#ffe58a", "Note yellow"],
-  ["#ffc7bd", "Coral"],
-  ["#ffd9ad", "Apricot"],
-  ["#c4ecc8", "Mint"],
-  ["#bfe9ef", "Aqua"],
-  ["#c6dcff", "Sky"],
-  ["#ddd1ff", "Lavender"],
-  ["#ffd0e2", "Rose"],
-  ["#e6e8ec", "Stone"],
-] as const;
+  ["#ffffff", "White"],
+  ...HUES.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.name === "Yellow" ? h.shades[1] : h.shades[0], `${h.name}, pale`]),
+];
 
 export const BACKGROUNDS = [
   ["#ffffff", "White"],
@@ -50,6 +50,20 @@ const WITH_LINE = new Set(["rectangle", "diamond", "ellipse", "freedraw", "arrow
 const WITH_LINE_STYLE = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "embeddable", "iframe"]);
 const WITH_CORNERS = new Set(["rectangle", "diamond", "line", "image", "embeddable", "iframe"]);
 export const DRAWING_TOOLS = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text"]);
+const TYPE_NAMES: Record<string, string> = {
+  rectangle: "Rectangle",
+  diamond: "Diamond",
+  ellipse: "Ellipse",
+  arrow: "Arrow",
+  line: "Line",
+  freedraw: "Drawing",
+  text: "Text",
+  image: "Image",
+  frame: "Frame",
+  magicframe: "Frame",
+  embeddable: "Embed",
+  iframe: "Embed",
+};
 
 /** Value shared by every element, `null` when they differ, the pen's value when nothing is selected. */
 function common<T>(els: readonly ExcalidrawElement[], get: (e: ExcalidrawElement) => T | undefined, fallback: T): T | null {
@@ -79,6 +93,44 @@ function bounds(els: readonly ExcalidrawElement[]) {
   return { x1, y1, x2, y2 };
 }
 
+/** What the selection (or the next shape) is, and the style values the controls show. */
+function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
+  const sel = ui.selected;
+  const types = new Set(sel.length ? sel.map((e) => e.type) : DRAWING_TOOLS.has(ui.tool) ? [ui.tool] : []);
+  const texts = sel.flatMap((e) => {
+    if (e.type === "text") return [e];
+    const bound = e.boundElements?.find((b) => b.type === "text");
+    const t = bound && all.get(bound.id);
+    return t ? [t] : [];
+  });
+  const pen = ui.current;
+  const shapes = sel.filter((e) => e.type !== "text");
+  const value = <K extends keyof Pen, T>(get: (e: ExcalidrawElement) => T | undefined, key: K, els: readonly ExcalidrawElement[] = sel) =>
+    common(els, get, pen[key] as unknown as T);
+  const has = (set: Set<string>) => [...types].some((t) => set.has(t));
+  const onlyMedia = types.size > 0 && [...types].every((t) => t === "image" || t === "frame" || t === "magicframe");
+  const hasText = types.has("text") || texts.length > 0;
+  return {
+    /** A selected sticky note is styled as a note: paper colour and text, not as its parts. */
+    note: selectedNote(sel),
+    sel,
+    types,
+    texts,
+    textEls: texts.length ? texts : sel,
+    shapes,
+    pen,
+    value,
+    has,
+    onlyMedia,
+    hasText,
+    textOnly: types.size === 1 && types.has("text"),
+    stroke: value((e) => e.strokeColor, "strokeColor"),
+    fill: value((e) => e.backgroundColor, "backgroundColor", shapes),
+    width: value((e) => e.strokeWidth, "strokeWidth"),
+  };
+}
+type Model = ReturnType<typeof styleModel>;
+
 /**
  * Style controls that appear where the work is: under the selection, or above the tray while a
  * drawing tool is active ("next shape"). Each group opens a small labelled panel.
@@ -91,6 +143,7 @@ export function StyleBar({
   narrow,
   onDone,
   onLibrary,
+  onShowPanel,
 }: {
   ui: EditorUi;
   /** Every element by id, to find text bound inside selected shapes. */
@@ -101,6 +154,8 @@ export function StyleBar({
   /** After a pointer choice, give the keyboard back to the canvas. */
   onDone(): void;
   onLibrary(): void;
+  /** Offered when the properties panel can be shown but is hidden. */
+  onShowPanel?: () => void;
 }) {
   const v = useSyncExternalStore(view.subscribe, view.get, view.get);
   const ref = useRef<HTMLDivElement>(null);
@@ -125,30 +180,10 @@ export function StyleBar({
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   });
 
-  const types = new Set(sel.length ? sel.map((e) => e.type) : DRAWING_TOOLS.has(ui.tool) ? [ui.tool] : []);
-  if (!types.size || (v.busy && !docked)) return null;
-
-  const texts = sel.length
-    ? sel.flatMap((e) => {
-        if (e.type === "text") return [e];
-        const bound = e.boundElements?.find((b) => b.type === "text");
-        const t = bound && all.get(bound.id);
-        return t ? [t] : [];
-      })
-    : [];
-  const hasText = types.has("text") || texts.length > 0;
-  const textOnly = types.size === 1 && types.has("text");
-  const pen = ui.current;
-  const has = (set: Set<string>) => [...types].some((t) => set.has(t));
-  const shapes = sel.filter((e) => e.type !== "text");
-  const value = <K extends keyof Pen, T>(get: (e: ExcalidrawElement) => T | undefined, key: K, els = sel) => common(els, get, pen[key] as unknown as T);
-  const textEls = texts.length ? texts : sel;
-
-  const stroke = value((e) => e.strokeColor, "strokeColor");
-  const fill = value((e) => e.backgroundColor, "backgroundColor", shapes);
-  const width = value((e) => e.strokeWidth, "strokeWidth");
-  const pick = (action: string) => (val: unknown) => run(action, val);
-  const onlyMedia = types.size > 0 && [...types].every((t) => t === "image" || t === "frame" || t === "magicframe");
+  const m = styleModel(ui, all);
+  if (!m.types.size || (v.busy && !docked)) return null;
+  const note = m.note;
+  const anyStyle = !m.onlyMedia || m.has(WITH_FILL) || m.has(WITH_LINE) || m.types.has("arrow") || m.hasText;
 
   const position = docked
     ? narrow
@@ -165,179 +200,286 @@ export function StyleBar({
     >
       {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">Next shape</span>}
 
-      {!onlyMedia && (
-        <Pop label={textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={stroke} ring />} onDone={onDone}>
-          <Section title={textOnly ? "Text colour" : "Stroke colour"} value={colorName(stroke, STROKES)}>
-            <Swatches colors={STROKES} value={stroke} onPick={(c) => run("changeStrokeColor", { currentItemStrokeColor: c })} />
-            <Custom value={stroke} onPick={(c) => run("changeStrokeColor", { currentItemStrokeColor: c })} />
-          </Section>
+      {note && (
+        <Pop label="Note colour" face={<Dot color={note.note.backgroundColor} />} onDone={onDone}>
+          <NoteControls m={m} run={run} />
         </Pop>
       )}
-
-      {has(WITH_FILL) && (
-        <Pop label="Fill" face={<Dot color={fill} />} onDone={onDone}>
-          <Section title="Fill" value={colorName(fill, FILLS)}>
-            <Swatches colors={FILLS} value={fill} onPick={(c) => run("changeBackgroundColor", { currentItemBackgroundColor: c })} />
-            <Custom value={fill} onPick={(c) => run("changeBackgroundColor", { currentItemBackgroundColor: c })} />
-          </Section>
-          {fill !== "transparent" && (
-            <Options
-              title="Pattern"
-              value={value((e) => e.fillStyle, "fillStyle", shapes)}
-              options={[
-                ["solid", "Solid", <FillGlyph key="s" kind="solid" />],
-                ["hachure", "Hatched", <FillGlyph key="h" kind="hachure" />],
-                ["cross-hatch", "Cross-hatched", <FillGlyph key="x" kind="cross" />],
-              ]}
-              onPick={pick("changeFillStyle")}
-            />
-          )}
+      {!note && !m.onlyMedia && (
+        <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={m.stroke} ring />} onDone={onDone}>
+          <StrokeControls m={m} run={run} />
         </Pop>
       )}
-
-      {has(WITH_LINE) && (
-        <Pop label="Line" face={<LineGlyph w={width === null ? 2 : Math.min(width, 4) * 1.1} />} onDone={onDone}>
-          <Options
-            title="Weight"
-            value={width}
-            options={[
-              [1, "Fine", <LineGlyph key="1" w={1} />],
-              [2, "Medium", <LineGlyph key="2" w={2.2} />],
-              [4, "Heavy", <LineGlyph key="4" w={4} />],
-            ]}
-            onPick={pick("changeStrokeWidth")}
-          />
-          {has(WITH_LINE_STYLE) && (
-            <Options
-              title="Style"
-              value={value((e) => e.strokeStyle, "strokeStyle")}
-              options={[
-                ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
-                ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
-                ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
-              ]}
-              onPick={pick("changeStrokeStyle")}
-            />
-          )}
-          {has(WITH_LINE_STYLE) && (
-            <Options
-              title="Character"
-              value={value((e) => e.roughness, "roughness")}
-              options={[
-                [0, "Clean", <WaveGlyph key="0" amp={0} />],
-                [1, "Sketched", <WaveGlyph key="1" amp={1.3} />],
-                [2, "Rough", <WaveGlyph key="2" amp={2.6} />],
-              ]}
-              onPick={pick("changeSloppiness")}
-            />
-          )}
-          {has(WITH_CORNERS) && (
-            <Options
-              title="Corners"
-              value={value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
-              options={[
-                ["sharp", "Square", <CornerGlyph key="s" round={false} />],
-                ["round", "Rounded", <CornerGlyph key="r" round />],
-              ]}
-              onPick={pick("changeRoundness")}
-            />
-          )}
+      {!note && m.has(WITH_FILL) && (
+        <Pop label="Fill" face={<Dot color={m.fill} />} onDone={onDone}>
+          <FillControls m={m} run={run} />
         </Pop>
       )}
-
-      {types.has("arrow") && (
+      {!note && m.has(WITH_LINE) && (
+        <Pop label="Line" face={<LineGlyph w={m.width === null ? 2 : Math.min(m.width, 4) * 1.1} />} onDone={onDone}>
+          <LineControls m={m} run={run} />
+        </Pop>
+      )}
+      {!note && m.types.has("arrow") && (
         <Pop label="Arrow" face={<Icon name="arrow" />} onDone={onDone}>
-          <Options
-            title="Path"
-            value={value((e) => (e.type === "arrow" ? ("elbowed" in e && e.elbowed ? "elbow" : e.roundness ? "round" : "sharp") : undefined), "arrowType")}
-            options={[
-              ["sharp", "Straight", <PathGlyph key="s" d="M4 16 16 4" />],
-              ["round", "Curved", <PathGlyph key="r" d="M4 16C5 7 13 13 16 4" />],
-              ["elbow", "Elbow", <PathGlyph key="e" d="M4 16V10h12V4" />],
-            ]}
-            onPick={pick("changeArrowType")}
-          />
-          <Heads
-            title="Start"
-            value={value((e) => (e.type === "arrow" ? e.startArrowhead : undefined), "startArrowhead")}
-            flip
-            onPick={(type) => run("changeArrowhead", { position: "start", type })}
-          />
-          <Heads title="End" value={value((e) => (e.type === "arrow" ? e.endArrowhead : undefined), "endArrowhead")} onPick={(type) => run("changeArrowhead", { position: "end", type })} />
+          <ArrowControls m={m} run={run} />
         </Pop>
       )}
-
-      {hasText && (
+      {m.hasText && (
         <Pop label="Text" face={<span className="text-[15px] leading-none font-semibold">Aa</span>} onDone={onDone}>
-          <Options
-            title="Typeface"
-            value={value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", textEls)}
-            options={[
-              [6, "Sans", <span key="6" className="text-[15px]" style={{ fontFamily: "Nunito" }}>Sans</span>],
-              [5, "Hand", <span key="5" className="text-[15px]" style={{ fontFamily: "Excalifont" }}>Hand</span>],
-              [8, "Mono", <span key="8" className="text-[14px]" style={{ fontFamily: "Comic Shanns, monospace" }}>Mono</span>],
-            ]}
-            onPick={(f) => run("changeFontFamily", { currentItemFontFamily: f })}
-          />
-          <Options
-            title="Size"
-            value={value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", textEls)}
-            options={[
-              [16, "Small", <span key="s" className="text-[12px] font-semibold">S</span>],
-              [20, "Medium", <span key="m" className="text-[14px] font-semibold">M</span>],
-              [28, "Large", <span key="l" className="text-[16px] font-semibold">L</span>],
-              [36, "Extra large", <span key="x" className="text-[18px] font-semibold">XL</span>],
-            ]}
-            onPick={pick("changeFontSize")}
-          />
-          <Options
-            title="Align"
-            value={value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", textEls)}
-            options={[
-              ["left", "Left", <Icon key="l" name="textLeft" size={18} />],
-              ["center", "Centre", <Icon key="c" name="textCenter" size={18} />],
-              ["right", "Right", <Icon key="r" name="textRight" size={18} />],
-            ]}
-            onPick={pick("changeTextAlign")}
-          />
-          {texts.some((t) => t.type === "text" && t.containerId) && (
-            <Options
-              title="Position in shape"
-              value={common(texts, (e) => (e.type === "text" ? e.verticalAlign : undefined), "middle")}
-              options={[
-                ["top", "Top", <Icon key="t" name="valignTop" size={18} />],
-                ["middle", "Middle", <Icon key="m" name="valignMiddle" size={18} />],
-                ["bottom", "Bottom", <Icon key="b" name="valignBottom" size={18} />],
-              ]}
-              onPick={pick("changeVerticalAlign")}
-            />
-          )}
+          <TextControls m={m} run={run} />
         </Pop>
       )}
 
       {sel.length > 0 && (
         <>
-          <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />
+          {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
             <Arrange selected={sel} run={run} onLibrary={onLibrary} />
-            <Opacity value={value((e) => e.opacity, "opacity")} onChange={(o) => run("changeOpacity", o)} />
+            <Opacity value={m.value((e) => e.opacity, "opacity")} onChange={(o) => run("changeOpacity", o)} />
           </Pop>
         </>
       )}
       {!sel.length && (
-        <Pop label="Opacity" face={<span className="text-[13px] font-medium tabular-nums">{pen.opacity}%</span>} onDone={onDone}>
-          <Opacity value={pen.opacity} onChange={(o) => run("changeOpacity", o)} />
+        <Pop label="Opacity" face={<span className="text-[13px] font-medium tabular-nums">{m.pen.opacity}%</span>} onDone={onDone}>
+          <Opacity value={m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />
         </Pop>
       )}
+      {onShowPanel && <Act icon="sliders" label="Show properties" hint="Every property of the selection, in a panel on the right." onPress={onShowPanel} />}
     </div>
   );
 }
 
-function colorName(value: string | null, list: readonly (readonly [string, string])[]) {
-  if (value === null) return "Mixed";
-  return list.find(([c]) => c === value.toLowerCase())?.[1] ?? value.toUpperCase();
+/**
+ * Every property of the selection laid open on the right, so frequent changes are one click away.
+ * The floating bar stays for quick changes near the work.
+ */
+export function PropertiesPanel({
+  ui,
+  all,
+  run,
+  onHide,
+  onLibrary,
+}: {
+  ui: EditorUi;
+  all: ReadonlyMap<string, ExcalidrawElement>;
+  run: Run;
+  onHide(): void;
+  onLibrary(): void;
+}) {
+  const m = styleModel(ui, all);
+  if (!m.types.size) return null;
+  const sel = m.sel;
+  const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
+  const title = m.note
+    ? "Sticky note"
+    : !sel.length
+    ? `Next ${(TYPE_NAMES[ui.tool] ?? "shape").toLowerCase()}`
+    : sel.length === 1
+      ? (sel[0].customData as { drawlithTextBox?: boolean } | undefined)?.drawlithTextBox
+        ? "Text box"
+        : kinds[0]
+      : kinds.length === 1
+        ? `${sel.length} ${kinds[0].toLowerCase()}s`
+        : `${sel.length} items`;
+  return (
+    <aside
+      aria-label="Properties"
+      className="rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
+    >
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
+        {sel.length > 0 && (
+          <>
+            <PanelAct icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
+            <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
+          </>
+        )}
+        <PanelAct icon="close" label="Hide properties" hint="The style bar beside the selection stays. Bring the panel back from its last button." onPress={onHide} />
+      </header>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 [scrollbar-width:thin]">
+        {m.note && <NoteControls m={m} run={run} />}
+        {!m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
+        {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
+        {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
+        {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
+        {m.hasText && <TextControls m={m} run={run} />}
+        <Opacity value={sel.length ? m.value((e) => e.opacity, "opacity") : m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />
+        {sel.length > 0 && <Arrange selected={sel} run={run} onLibrary={onLibrary} />}
+      </div>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Control groups, shared by the bar's popovers and the panel.
+
+function NoteControls({ m, run }: { m: Model; run: Run }) {
+  const note = m.note!;
+  return (
+    <Section title="Note colour" value={note.color?.name ?? "Custom"}>
+      <SwatchRow
+        label="Note colour"
+        cols={6}
+        colors={NOTE_COLORS.map((c): Swatch => [c.paper, c.name])}
+        value={note.note.backgroundColor.toLowerCase()}
+        onPick={(paper) => run("drawlith:noteColor", { group: note.group, color: NOTE_COLORS.find((c) => c.paper === paper) })}
+      />
+    </Section>
+  );
+}
+
+function StrokeControls({ m, run }: { m: Model; run: Run }) {
+  const set = (c: string) => run("changeStrokeColor", { currentItemStrokeColor: c });
+  return <ColorPicker title={m.textOnly ? "Text colour" : "Stroke colour"} colors={STROKES} value={m.stroke} onPick={set} />;
+}
+
+function FillControls({ m, run }: { m: Model; run: Run }) {
+  return (
+    <>
+      <ColorPicker title="Fill" colors={FILLS} value={m.fill} onPick={(c) => run("changeBackgroundColor", { currentItemBackgroundColor: c })} />
+      {m.fill !== "transparent" && (
+        <Options
+          title="Pattern"
+          value={m.value((e) => e.fillStyle, "fillStyle", m.shapes)}
+          options={[
+            ["solid", "Solid", <FillGlyph key="s" kind="solid" />],
+            ["hachure", "Hatched", <FillGlyph key="h" kind="hachure" />],
+            ["cross-hatch", "Cross-hatched", <FillGlyph key="x" kind="cross" />],
+          ]}
+          onPick={(v) => run("changeFillStyle", v)}
+        />
+      )}
+    </>
+  );
+}
+
+function LineControls({ m, run }: { m: Model; run: Run }) {
+  return (
+    <>
+      <Options
+        title="Weight"
+        value={m.width}
+        options={[
+          [1, "Fine", <LineGlyph key="1" w={1} />],
+          [2, "Medium", <LineGlyph key="2" w={2.2} />],
+          [4, "Heavy", <LineGlyph key="4" w={4} />],
+        ]}
+        onPick={(v) => run("changeStrokeWidth", v)}
+      />
+      {m.has(WITH_LINE_STYLE) && (
+        <Options
+          title="Style"
+          value={m.value((e) => e.strokeStyle, "strokeStyle")}
+          options={[
+            ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
+            ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
+            ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
+          ]}
+          onPick={(v) => run("changeStrokeStyle", v)}
+        />
+      )}
+      {m.has(WITH_LINE_STYLE) && (
+        <Options
+          title="Character"
+          value={m.value((e) => e.roughness, "roughness")}
+          options={[
+            [0, "Clean", <WaveGlyph key="0" amp={0} />],
+            [1, "Sketched", <WaveGlyph key="1" amp={1.3} />],
+            [2, "Rough", <WaveGlyph key="2" amp={2.6} />],
+          ]}
+          onPick={(v) => run("changeSloppiness", v)}
+        />
+      )}
+      {m.has(WITH_CORNERS) && (
+        <Options
+          title="Corners"
+          value={m.value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
+          options={[
+            ["sharp", "Square", <CornerGlyph key="s" round={false} />],
+            ["round", "Rounded", <CornerGlyph key="r" round />],
+          ]}
+          onPick={(v) => run("changeRoundness", v)}
+        />
+      )}
+    </>
+  );
+}
+
+function ArrowControls({ m, run }: { m: Model; run: Run }) {
+  return (
+    <>
+      <Options
+        title="Path"
+        value={m.value((e) => (e.type === "arrow" ? ("elbowed" in e && e.elbowed ? "elbow" : e.roundness ? "round" : "sharp") : undefined), "arrowType")}
+        options={[
+          ["sharp", "Straight", <PathGlyph key="s" d="M4 16 16 4" />],
+          ["round", "Curved", <PathGlyph key="r" d="M4 16C5 7 13 13 16 4" />],
+          ["elbow", "Elbow", <PathGlyph key="e" d="M4 16V10h12V4" />],
+        ]}
+        onPick={(v) => run("changeArrowType", v)}
+      />
+      <Heads
+        title="Start"
+        value={m.value((e) => (e.type === "arrow" ? e.startArrowhead : undefined), "startArrowhead")}
+        flip
+        onPick={(type) => run("changeArrowhead", { position: "start", type })}
+      />
+      <Heads title="End" value={m.value((e) => (e.type === "arrow" ? e.endArrowhead : undefined), "endArrowhead")} onPick={(type) => run("changeArrowhead", { position: "end", type })} />
+    </>
+  );
+}
+
+function TextControls({ m, run }: { m: Model; run: Run }) {
+  return (
+    <>
+      <Options
+        title="Typeface"
+        value={m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.textEls)}
+        options={[
+          [6, "Sans", <span key="6" className="text-[15px]" style={{ fontFamily: "Nunito" }}>Sans</span>],
+          [5, "Hand", <span key="5" className="text-[15px]" style={{ fontFamily: "Excalifont" }}>Hand</span>],
+          [8, "Mono", <span key="8" className="text-[14px]" style={{ fontFamily: "Comic Shanns, monospace" }}>Mono</span>],
+        ]}
+        onPick={(f) => run("changeFontFamily", { currentItemFontFamily: f })}
+      />
+      <Options
+        title="Size"
+        value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)}
+        options={[
+          [16, "Small", <span key="s" className="text-[13px] font-semibold">S</span>],
+          [20, "Medium", <span key="m" className="text-[14px] font-semibold">M</span>],
+          [28, "Large", <span key="l" className="text-[16px] font-semibold">L</span>],
+          [36, "Extra large", <span key="x" className="text-[18px] font-semibold">XL</span>],
+        ]}
+        onPick={(v) => run("changeFontSize", v)}
+      />
+      <Options
+        title="Align"
+        value={m.value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", m.textEls)}
+        options={[
+          ["left", "Left", <Icon key="l" name="textLeft" size={18} />],
+          ["center", "Centre", <Icon key="c" name="textCenter" size={18} />],
+          ["right", "Right", <Icon key="r" name="textRight" size={18} />],
+        ]}
+        onPick={(v) => run("changeTextAlign", v)}
+      />
+      {m.texts.some((t) => t.type === "text" && t.containerId) && (
+        <Options
+          title="Position in shape"
+          value={common(m.texts, (e) => (e.type === "text" ? e.verticalAlign : undefined), "middle")}
+          options={[
+            ["top", "Top", <Icon key="t" name="valignTop" size={18} />],
+            ["middle", "Middle", <Icon key="m" name="valignMiddle" size={18} />],
+            ["bottom", "Bottom", <Icon key="b" name="valignBottom" size={18} />],
+          ]}
+          onPick={(v) => run("changeVerticalAlign", v)}
+        />
+      )}
+    </>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +500,7 @@ function Pop({ label, face, children, onDone, wide = false }: { label: string; f
         </AriaButton>
         <Tip placement="top" title={label} />
       </TooltipTrigger>
-      <Popover placement="top" offset={10} className={`rise rounded-[12px] border border-rule bg-paper p-4 text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[264px]"}`}>
+      <Popover placement="top" offset={10} className={`rise rounded-[12px] border border-rule bg-paper p-4 text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[288px]"}`}>
         <Dialog aria-label={label} className="space-y-4 outline-none">
           {children}
         </Dialog>
@@ -367,7 +509,7 @@ function Pop({ label, face, children, onDone, wide = false }: { label: string; f
   );
 }
 
-function Act({ icon, label, shortcut, onPress }: { icon: IconName; label: string; shortcut?: string; onPress(): void }) {
+function Act({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint?: string; shortcut?: string; onPress(): void }) {
   return (
     <TooltipTrigger delay={350} closeDelay={0}>
       <AriaButton
@@ -377,19 +519,35 @@ function Act({ icon, label, shortcut, onPress }: { icon: IconName; label: string
       >
         <Icon name={icon} />
       </AriaButton>
-      <Tip placement="top" title={label} shortcut={shortcut} />
+      <Tip placement="top" title={label} hint={hint} shortcut={shortcut} />
     </TooltipTrigger>
   );
 }
 
+function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint?: string; shortcut?: string; onPress(): void }) {
+  return (
+    <TooltipTrigger delay={350} closeDelay={0}>
+      <AriaButton
+        aria-label={label}
+        onPress={onPress}
+        className="grid size-9 shrink-0 place-items-center rounded-[8px] text-muted outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
+      >
+        <Icon name={icon} size={18} />
+      </AriaButton>
+      <Tip placement="bottom" title={label} hint={hint} shortcut={shortcut} />
+    </TooltipTrigger>
+  );
+}
+
+/** A colour as the board will show it: in dark mode the canvas inverts colours, and so does this chip. */
 function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) {
   const none = color === "transparent";
   return (
-    <span
-      aria-hidden="true"
-      className="relative block size-5 overflow-hidden rounded-full shadow-[0_0_0_1.5px_rgb(255_255_255/0.85)]"
-      style={{ background: color === null ? "conic-gradient(#e03131, #f08c00, #2f9e44, #1971c2, #7048e8, #e03131)" : none ? "transparent" : color }}
-    >
+    <span aria-hidden="true" className="relative block size-5 overflow-hidden rounded-full shadow-[0_0_0_1.5px_rgb(255_255_255/0.85)]">
+      <span
+        className="canvas-ink absolute inset-0"
+        style={{ background: color === null ? "conic-gradient(#e03131, #f08c00, #2f9e44, #1971c2, #7048e8, #e03131)" : none ? "transparent" : color }}
+      />
       {none && <span className="absolute inset-0 m-auto h-[1.5px] w-[140%] -translate-x-[15%] -rotate-45 bg-on-inst" />}
       {ring && !none && color !== null && <span className="absolute inset-[5px] rounded-full bg-inst" />}
     </span>
@@ -402,34 +560,145 @@ function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) 
 function Section({ title, value, children }: { title: string; value?: string; children: ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h3 className="flex items-baseline justify-between text-[13px] font-semibold">
+      <h3 className="flex items-baseline justify-between gap-3 text-[13px] font-semibold">
         {title}
-        {value && <span className="font-normal text-muted">{value}</span>}
+        {value && <span className="truncate font-normal text-muted">{value}</span>}
       </h3>
       {children}
     </section>
   );
 }
 
-function Swatches({ colors, value, onPick }: { colors: readonly (readonly [string, string])[]; value: string | null; onPick(c: string): void }) {
+const RECENT_KEY = "drawlith:recent-colors";
+function readRecent(): string[] {
+  try {
+    return (JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as string[]).slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function nameOf(value: string | null, colors: readonly Swatch[]) {
+  if (value === null) return "Mixed";
+  const v = value.toLowerCase();
+  const own = colors.find(([c]) => c === v)?.[1];
+  if (own) return own;
+  for (const h of HUES) {
+    const i = h.shades.indexOf(v);
+    if (i >= 0) return shadeName(h.name, i);
+  }
+  return v === "transparent" ? "None" : v.toUpperCase();
+}
+
+/**
+ * Colour choice: named swatches, the shades of the chosen hue, colours you mixed recently, and
+ * an exact value (hex, the system picker, or the eyedropper where the browser has one).
+ */
+function ColorPicker({ title, colors, value, onPick }: { title: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void }) {
+  const [recent, setRecent] = useState(readRecent);
+  const [draft, setDraft] = useState<string | null>(null);
+  const v = value?.toLowerCase() ?? null;
+  const hue = v ? HUES.find((h) => h.shades.includes(v)) : undefined;
+  const hex = v && /^#[0-9a-f]{6}$/.test(v) ? v : null;
+  const custom = (c: string) => {
+    const next = c.toLowerCase();
+    onPick(next);
+    if (colors.some(([s]) => s === next) || HUES.some((h) => h.shades.includes(next))) return;
+    const list = [next, ...recent.filter((r) => r !== next)].slice(0, 5);
+    setRecent(list);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  };
+  const commit = () => {
+    if (draft === null) return;
+    const m = draft.trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
+    if (m) custom(`#${m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1]}`);
+    setDraft(null);
+  };
+  const eyedropper = typeof window !== "undefined" && "EyeDropper" in window;
   return (
-    <div className="grid grid-cols-5 gap-2" role="group">
+    <Section title={title} value={nameOf(value, colors)}>
+      <SwatchRow label={title} colors={colors} value={v} onPick={onPick} />
+      {hue && (
+        <div className="space-y-1.5">
+          <p className="text-[13px] text-muted">{hue.name} shades</p>
+          <SwatchRow label={`${hue.name} shades`} colors={hue.shades.map((c, i): Swatch => [c, shadeName(hue.name, i)])} value={v} onPick={onPick} cols={4} />
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[13px] text-muted">Recent</p>
+          <SwatchRow label="Recent colours" colors={recent.map((c): Swatch => [c, c.toUpperCase()])} value={v} onPick={onPick} />
+        </div>
+      )}
+      <div className="flex items-center gap-1.5 pt-1">
+        <label className="relative grid size-9 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-[8px] border border-rule hover:bg-paper-2">
+          <span className="sr-only">Choose any colour</span>
+          <span aria-hidden="true" className="size-5 rounded-full" style={{ background: "conic-gradient(#e03131, #f08c00, #f2b705, #2f9e44, #1971c2, #7048e8, #d6336c, #e03131)" }} />
+          <input type="color" value={hex ?? "#1b1d23"} onChange={(e) => custom(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+        </label>
+        <input
+          aria-label={`${title}, hex value`}
+          value={draft ?? (hex ? hex.toUpperCase() : "")}
+          placeholder="#RRGGBB"
+          spellCheck={false}
+          maxLength={7}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") setDraft(null);
+          }}
+          className="h-9 min-w-0 flex-1 rounded-[8px] border border-rule bg-paper px-2.5 font-mono text-[13px] uppercase outline-none placeholder:text-muted focus:border-cobalt focus:ring-2 focus:ring-cobalt/25"
+        />
+        {eyedropper && (
+          <TooltipTrigger delay={350} closeDelay={0}>
+            <AriaButton
+              aria-label="Pick a colour from the screen"
+              onPress={async () => {
+                try {
+                  const r = await new (window as unknown as { EyeDropper: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper().open();
+                  custom(r.sRGBHex);
+                } catch {
+                  /* cancelled */
+                }
+              }}
+              className="grid size-9 shrink-0 place-items-center rounded-[8px] border border-rule outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+            >
+              <Icon name="eyedropper" size={18} />
+            </AriaButton>
+            <Tip placement="top" title="Pick from the screen" hint="Click anywhere to take its colour." />
+          </TooltipTrigger>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void; cols?: number }) {
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="group" aria-label={label}>
       {colors.map(([c, name]) => {
-        const on = value?.toLowerCase() === c;
+        const on = value === c;
         return (
-          <TooltipTrigger key={c} delay={500} closeDelay={0}>
+          <TooltipTrigger key={c} delay={400} closeDelay={0}>
             <AriaButton
               aria-label={name}
               aria-pressed={on}
               onPress={() => onPick(c)}
-              className={`relative size-9 rounded-full outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt ${
-                on ? "ring-2 ring-cobalt ring-offset-2 ring-offset-paper" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)] data-[hovered]:scale-110"
-              } transition-transform`}
-              style={{ background: c === "transparent" ? "var(--paper)" : c }}
+              className={`relative grid h-9 place-items-center overflow-hidden rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt ${
+                on ? "ring-2 ring-cobalt ring-offset-2 ring-offset-paper" : "data-[hovered]:ring-2 data-[hovered]:ring-rule"
+              }`}
             >
-              {c === "transparent" && (
-                <span aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-full shadow-[inset_0_0_0_1px_var(--rule)]">
-                  <span className="absolute top-1/2 left-1/2 h-[1.5px] w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-danger" />
+              {c === "transparent" ? (
+                <span aria-hidden="true" className="absolute inset-0 rounded-[8px] bg-paper shadow-[inset_0_0_0_1px_var(--rule)]">
+                  <span className="absolute top-1/2 left-1/2 h-[1.5px] w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-[35deg] bg-danger" />
+                </span>
+              ) : (
+                <span aria-hidden="true" className="canvas-ink absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]" style={{ background: c }} />
+              )}
+              {on && (
+                <span aria-hidden="true" className="relative grid size-5 place-items-center rounded-full bg-paper text-cobalt shadow-sm">
+                  <Icon name="check" size={14} strokeWidth={2.6} />
                 </span>
               )}
             </AriaButton>
@@ -438,22 +707,6 @@ function Swatches({ colors, value, onPick }: { colors: readonly (readonly [strin
         );
       })}
     </div>
-  );
-}
-
-function Custom({ value, onPick }: { value: string | null; onPick(c: string): void }) {
-  const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#ffffff";
-  return (
-    <label className="flex h-9 cursor-pointer items-center gap-2.5 rounded-[8px] border border-rule px-2.5 text-[13px] hover:bg-paper-2">
-      <input
-        type="color"
-        value={hex}
-        onChange={(e) => onPick(e.target.value)}
-        className="size-5 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 [&::-moz-color-swatch]:rounded-full [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-      />
-      <span className="flex-1 font-medium">Custom colour</span>
-      <span className="text-muted tabular-nums">{value && value !== "transparent" ? value.toUpperCase() : ""}</span>
-    </label>
   );
 }
 
