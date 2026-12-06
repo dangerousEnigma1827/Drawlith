@@ -12,7 +12,7 @@ function Home() {
   useEffect(() => {
     if (session.status === "signed-out") router.replace("/login");
   }, [session.status, router]);
-  if (session.status !== "signed-in") return <Splash title="Loading your boards…" />;
+  if (session.status !== "signed-in") return <Splash busy title="Loading your boards…" />;
   if (isGuest(session.session)) {
     return (
       <Splash title="You're signed in as a guest" action={{ href: "/login", label: "Sign in to keep your own boards" }}>
@@ -25,7 +25,7 @@ function Home() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<Splash title="Loading your boards…" />}>
+    <Suspense fallback={<Splash busy title="Loading your boards…" />}>
       <Home />
     </Suspense>
   );

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { deleteForever, loadTrash, restoreItems, type FolderItem, type SceneItem } from "@/features/scenes/api";
 import { isGuest, useSession } from "@/lib/session";
 import { Button } from "@/ui/button";
+import { Icon } from "@/ui/icons";
 import { Splash } from "@/ui/splash";
 
 const RETENTION_DAYS = 30;
@@ -70,39 +71,45 @@ export default function TrashPage() {
     setVersion((v) => v + 1);
   };
 
-  if (session.status !== "signed-in") return <Splash title="Loading trash…" />;
+  if (session.status !== "signed-in") return <Splash busy title="Loading trash…" />;
   const allKeys = rows?.map((r) => r.key) ?? [];
 
   return (
-    <main className="mx-auto max-w-3xl px-5 py-8 md:py-12">
-      <Link href="/" className="text-sm text-pencil hover:text-graphite">
-        Back to all boards
+    <main className="mx-auto max-w-3xl px-5 py-6 md:py-10">
+      <Link href="/" className="inline-flex items-center gap-1 rounded-[3px] text-[13px] text-muted hover:text-ink">
+        <Icon name="back" size={16} />
+        All boards
       </Link>
-      <div className="mt-3 mb-2 flex flex-wrap items-end gap-3">
-        <h1 className="flex-1 text-3xl font-semibold tracking-tight">Trash</h1>
+      <div className="mt-4 mb-1 flex flex-wrap items-end gap-3">
+        <h1 className="flex-1 text-[28px] leading-9 font-semibold tracking-[-0.02em]">Trash</h1>
         {allKeys.length > 0 && (
           <Button variant="danger" disabled={busy} onClick={() => act(allKeys, "delete")}>
             Empty trash
           </Button>
         )}
       </div>
-      <p className="mb-6 text-pencil">Items are deleted forever {RETENTION_DAYS} days after you move them here.</p>
+      <p className="mb-6 text-[13px] text-muted">Items are deleted forever {RETENTION_DAYS} days after you move them here.</p>
       {error && (
-        <p role="alert" className="mb-4 text-sm text-danger">
+        <p role="alert" className="mb-4 text-[13px] text-danger">
           {error}
         </p>
       )}
       {rows === null ? (
-        <p className="text-pencil">Loading…</p>
+        <p aria-busy="true" className="text-muted">Loading…</p>
       ) : rows.length === 0 ? (
-        !error && <p className="text-pencil">The trash is empty.</p>
+        !error && (
+          <div className="border-y border-rule py-10 text-center">
+            <p className="text-[15px] font-semibold">The trash is empty.</p>
+            <p className="mt-1 text-[13px] text-muted">Boards and folders you delete wait here for {RETENTION_DAYS} days.</p>
+          </div>
+        )
       ) : (
         <>
-          <div className="mb-2 flex items-center gap-2 text-sm">
+          <div className="mb-2 flex items-center gap-2 text-[13px]">
             <label className="flex items-center gap-2 px-3 py-2">
               <input
                 type="checkbox"
-                className="size-4 accent-[var(--graphite)]"
+                className="size-4 accent-[var(--ink)]"
                 checked={selected.size === rows.length}
                 onChange={(e) => setSelected(new Set(e.target.checked ? allKeys : []))}
               />
@@ -125,7 +132,7 @@ export default function TrashPage() {
                 <input
                   type="checkbox"
                   aria-label={`Select ${r.name}`}
-                  className="size-4 accent-[var(--graphite)]"
+                  className="size-4 accent-[var(--ink)]"
                   checked={selected.has(r.key)}
                   onChange={() =>
                     setSelected((prev) => {
@@ -137,15 +144,15 @@ export default function TrashPage() {
                   }
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">
+                  <p className="truncate text-[14px] font-semibold">
                     {r.name}
-                    {r.kind === "folder" && <span className="ml-2 text-sm font-normal text-pencil">Folder and its contents</span>}
+                    {r.kind === "folder" && <span className="ml-2 text-[13px] font-normal text-muted">Folder and its contents</span>}
                   </p>
-                  <p className="text-sm text-pencil">
+                  <p className="text-[13px] text-muted">
                     Deleted {fmt.format(new Date(r.deletedAt))}, {r.daysLeft} days left
                   </p>
                 </div>
-                <Button disabled={busy} onClick={() => act([r.key], "restore")}>
+                <Button variant="outline" icon="restore" disabled={busy} onClick={() => act([r.key], "restore")}>
                   Restore
                 </Button>
               </li>
