@@ -11,14 +11,20 @@ file storage and realtime.
 - **Drawing:** Excalidraw's drawing engine (shapes, arrows with binding, freehand with pen
   pressure, text, images, frames, grouping, layers, snapping, alignment, libraries, clean or
   sketched lines, undo/redo, light/dark) inside Drawlith's own editor interface: a labelled tool
-  tray, a style bar that appears beside the selection, a library panel, a command palette (`Ctrl+/`), find on board (`Ctrl+F`), an
+  tray, a style bar that appears beside the selection and a properties panel on the right (styles
+  apply to the selection only, never to the next shape), a library panel, a command palette (`Ctrl+/`), find on board (`Ctrl+F`), an
   export dialog and its own context menu. Excalidraw's built-in UI is hidden; Drawlith drives the
   engine through its public API plus a small bridge pinned to `@excalidraw/excalidraw` 0.18.1
-  (`src/features/editor/engine.ts`), so check that file when upgrading. Drawlith adds sticky
-  notes (`N`) and keeps images at full resolution up to 4096px, where Excalidraw would downscale
+  (`src/features/editor/engine.ts`), so check that file when upgrading. Drawlith keeps images at full resolution up to 4096px, where Excalidraw would downscale
   them to 1440px.
-- **Boards:** a keyboard-driven index of boards with a large preview of the focused one, nested
-  folders, drag-to-move, search across board names and the
+- **Notes and teaching:** sticky notes (`N`) in six colours, ready to type on; text boxes (`B`)
+  that grow as you write; list shortcuts while typing (`- ` bullet, `[] ` checkbox, `Alt+Enter`
+  ticks it, `Enter` continues the list); templates (Kanban, meeting notes, Cornell notes, mind map,
+  pros and cons, timeline); an outline of everything written on the board, by frame, to read,
+  filter and jump to; and a present mode that shows each frame full screen with the laser on.
+  Screen readers hear the current tool and selection.
+- **Boards:** a home page with a folder tree (nested folders that open in place), recent boards,
+  cards or a list, drag-to-move onto folders, search across board names and the
   text inside boards, sorting, thumbnails, duplicate, rename, bulk move and bulk trash.
 - **Trash:** restore or permanently delete, individually or in bulk. Items are deleted
   automatically 30 days after you trash them.

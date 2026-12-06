@@ -41,6 +41,20 @@ and you can arrow through boards without opening them.
 - **Progressive disclosure.** Frequent things are one click; rarer things sit one level down
   (shape families, arrowheads, layer order), never more.
 
+## Mark and name
+
+The mark is a standing stone (the "lith") on an ink tile, with one line drawn across its face and
+the pen, in cobalt, still at the end of the stroke. The name is set lowercase, condensed and bold
+(`drawlith`), with the dot of the i replaced by the same cobalt pen. Both live in
+`src/ui/wordmark.tsx`; the favicon (`src/app/icon.svg`, `public/icon.svg`) is the same drawing with
+fixed colours.
+
+## Colour on the canvas
+
+In dark theme the engine inverts the canvas (`invert(93%) hue-rotate(180deg)`). Any swatch that
+stands for a canvas colour carries the `canvas-ink` class, which applies the same filter, so a
+swatch always looks like what it draws.
+
 ## Tokens
 
 | Role | Light | Dark |
