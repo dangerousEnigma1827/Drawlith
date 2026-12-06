@@ -71,12 +71,20 @@ async function resolve(sceneId: string, wantsNew: boolean, folderParam: string |
   }
 }
 
-function Board() {
+/**
+ * Keyed by board: with cacheComponents, Next keeps a visited route mounted (hidden) and reuses it,
+ * so without the key a second board would inherit the first board's state.
+ */
+function BoardRoute() {
   const params = useSearchParams();
+  const sceneId = params.get("id") ?? "";
+  return <Board key={sceneId} sceneId={sceneId} params={params} />;
+}
+
+function Board({ sceneId, params }: { sceneId: string; params: URLSearchParams }) {
   const router = useRouter();
   const session = useSession();
-  const sceneId = params.get("id") ?? "";
-  // Captured once: the URL loses "new=1" after the board opens.
+  // Captured once per board: the URL loses "new=1" after the board opens.
   const [wantsNew] = useState(() => params.get("new") === "1");
   const [folderParam] = useState(() => params.get("folder"));
   const [state, setState] = useState<Resolved>({ kind: "loading" });
@@ -130,7 +138,7 @@ function Board() {
 export default function BoardPage() {
   return (
     <Suspense fallback={<Splash busy title="Opening board…" />}>
-      <Board />
+      <BoardRoute />
     </Suspense>
   );
 }
