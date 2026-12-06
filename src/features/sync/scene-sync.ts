@@ -84,6 +84,7 @@ export class SceneSync {
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = 1000;
+  private firstUnsaved: number | undefined;
   private pushing: Promise<void> | null = null;
   private status: SyncStatus = { kind: "loading" };
   private failure: null | { kind: "offline" } | { kind: "error"; message: string } | { kind: "forbidden"; message: string } =
@@ -310,13 +311,18 @@ export class SceneSync {
     this.pushTimer = setTimeout(() => void this.flush(), this.opts.pushDelayMs ?? 400);
   }
 
+  /** Debounced, but never postponed more than a second by a steady stream of changes. */
   private scheduleSave() {
+    const now = Date.now();
+    this.firstUnsaved ??= now;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.saveNow(), this.opts.saveDelayMs ?? 250);
+    const delay = Math.min(this.opts.saveDelayMs ?? 250, Math.max(0, this.firstUnsaved + 1000 - now));
+    this.saveTimer = setTimeout(() => void this.saveNow(), delay);
   }
 
   private async saveNow() {
     clearTimeout(this.saveTimer);
+    this.firstUnsaved = undefined;
     if (!this.scene) return;
     this.scene.elements = [...this.byId.values()].sort(byIndex);
     this.scene.updatedAt = Date.now();

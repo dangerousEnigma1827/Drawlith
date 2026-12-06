@@ -26,7 +26,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTheme } from "@/lib/theme";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
-import type { SyncElement } from "@/features/sync/merge";
+import { byIndex, type SyncElement } from "@/features/sync/merge";
 import { colorFor, joinScene, type Peer, type PointerMessage, type SceneRoom } from "@/features/sync/realtime";
 import { SceneSync, type SyncStatus } from "@/features/sync/scene-sync";
 import { supabaseTransport } from "@/features/sync/supabase-transport";
@@ -102,7 +102,11 @@ export default function BoardEditor(props: BoardEditorProps) {
       const api = h.api;
       if (!api) return;
       const restored = restoreElements(remote as never, null) as unknown as RemoteExcalidrawElement[];
-      const merged = reconcileElements(api.getSceneElementsIncludingDeleted(), restored, api.getAppState());
+      // Deterministic order for equal fractional indices: every client repairs ties identically,
+      // so concurrent inserts converge instead of re-indexing each other back and forth.
+      const merged = [...reconcileElements(api.getSceneElementsIncludingDeleted(), restored, api.getAppState())].sort(
+        byIndex as never,
+      );
       api.updateScene({
         elements: merged,
         ...(appState ? { appState: appState as Partial<AppState> as never } : {}),
