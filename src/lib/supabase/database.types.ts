@@ -1,0 +1,358 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "folders": {
+                  Row: {
+                    "created_at": string,"deleted_at": string | null,"id": string,"name": string,"owner_id": string,"parent_id": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"deleted_at"?: string | null,"id"?: string,"name": string,"owner_id"?: string,"parent_id"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"deleted_at"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string,"parent_id"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "folders_parent_id_fkey"
+      columns: ["parent_id"]
+isOneToOne: false
+      referencedRelation: "folders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"libraries": {
+                  Row: {
+                    "items": NonNullable<Json>,"owner_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "items"?: NonNullable<Json>,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "items"?: NonNullable<Json>,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"scene_elements": {
+                  Row: {
+                    "data": NonNullable<Json>,"element_id": string,"is_deleted": boolean,"scene_id": string,"seq": number,"version": number,"version_nonce": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "data": NonNullable<Json>,"element_id": string,"is_deleted": boolean,"scene_id": string,"seq": number,"version": number,"version_nonce": number
+                  }
+                  Update: {
+                    "data"?: NonNullable<Json>,"element_id"?: string,"is_deleted"?: boolean,"scene_id"?: string,"seq"?: number,"version"?: number,"version_nonce"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "scene_elements_scene_id_fkey"
+      columns: ["scene_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"scene_members": {
+                  Row: {
+                    "display_name": string | null,"joined_at": string,"link_id": string,"role": Database["public"]['Enums']["share_role"],"scene_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_name"?: string | null,"joined_at"?: string,"link_id": string,"role": Database["public"]['Enums']["share_role"],"scene_id": string,"user_id": string
+                  }
+                  Update: {
+                    "display_name"?: string | null,"joined_at"?: string,"link_id"?: string,"role"?: Database["public"]['Enums']["share_role"],"scene_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "scene_members_link_id_fkey"
+      columns: ["link_id"]
+isOneToOne: false
+      referencedRelation: "share_links"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "scene_members_scene_id_fkey"
+      columns: ["scene_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"scene_snapshots": {
+                  Row: {
+                    "app_state": NonNullable<Json>,"created_at": string,"created_by": string | null,"element_count": number,"elements": NonNullable<Json>,"id": string,"label": string | null,"scene_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "app_state"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"element_count": number,"elements": NonNullable<Json>,"id"?: string,"label"?: string | null,"scene_id": string
+                  }
+                  Update: {
+                    "app_state"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"element_count"?: number,"elements"?: NonNullable<Json>,"id"?: string,"label"?: string | null,"scene_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "scene_snapshots_scene_id_fkey"
+      columns: ["scene_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"scenes": {
+                  Row: {
+                    "app_state": NonNullable<Json>,"created_at": string,"deleted_at": string | null,"folder_id": string | null,"id": string,"name": string,"owner_id": string,"search_text": string,"seq": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "app_state"?: NonNullable<Json>,"created_at"?: string,"deleted_at"?: string | null,"folder_id"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string,"search_text"?: string,"seq"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "app_state"?: NonNullable<Json>,"created_at"?: string,"deleted_at"?: string | null,"folder_id"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string,"search_text"?: string,"seq"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "scenes_folder_id_fkey"
+      columns: ["folder_id"]
+isOneToOne: false
+      referencedRelation: "folders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"share_links": {
+                  Row: {
+                    "created_at": string,"id": string,"role": Database["public"]['Enums']["share_role"],"scene_id": string,"token": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"role": Database["public"]['Enums']["share_role"],"scene_id": string,"token"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"role"?: Database["public"]['Enums']["share_role"],"scene_id"?: string,"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "share_links_scene_id_fkey"
+      columns: ["scene_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "_copy_elements":
+{ Args: { "p_from": string,"p_to": string }; Returns: undefined
+                           },
+"can_edit_scene":
+{ Args: { "p_scene": string }; Returns: boolean
+                           },
+"can_view_scene":
+{ Args: { "p_scene": string }; Returns: boolean
+                           },
+"clean_app_state":
+{ Args: { "p": Json }; Returns: Json
+                           },
+"create_named_version":
+{ Args: { "p_label": string,"p_scene": string }; Returns: string
+                           },
+"duplicate_scene":
+{ Args: { "p_new_id"?: string,"p_scene": string }; Returns: string
+                           },
+"folder_subtree":
+{ Args: { "p_folder": string }; Returns: string[]
+                           },
+"is_anonymous":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"limits":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"path_scene_id":
+{ Args: { "p_name": string }; Returns: string
+                           },
+"pull_elements":
+{ Args: { "p_id": string,"p_limit"?: number,"p_scene": string,"p_seq": number }; Returns: {
+              "data": Json,"seq": number
+            }[]
+                           },
+"push_elements":
+{ Args: { "p_app_state"?: Json,"p_elements": Json,"p_scene": string }; Returns: Json
+                           },
+"redeem_share_link":
+{ Args: { "p_display_name"?: string,"p_token": string }; Returns: {
+              "role": string,"scene_id": string
+            }[]
+                           },
+"restore_items":
+{ Args: { "p_folders": (string)[],"p_scenes": (string)[] }; Returns: undefined
+                           },
+"restore_snapshot":
+{ Args: { "p_snapshot": string }; Returns: number
+                           },
+"scene_role":
+{ Args: { "p_scene": string }; Returns: string
+                           },
+"snapshot_scene":
+{ Args: { "p_label"?: string,"p_scene": string }; Returns: string
+                           },
+"storage_used_by_scene_owner":
+{ Args: { "p_scene": string }; Returns: number
+                           },
+"trash_items":
+{ Args: { "p_folders": (string)[],"p_scenes": (string)[] }; Returns: undefined
+                           }
+          }
+          Enums: {
+            "share_role": "viewer"|"editor"
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            "share_role": ["viewer", "editor"]
+          }
+        }
+} as const
