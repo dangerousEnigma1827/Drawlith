@@ -11,7 +11,7 @@ import { Splash } from "@/ui/splash";
 const RETENTION_DAYS = 30;
 const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-type Row = { key: string; kind: "folder" | "board"; id: string; name: string; deletedAt: string };
+type Row = { key: string; kind: "folder" | "board"; id: string; name: string; deletedAt: string; daysLeft: number };
 
 export default function TrashPage() {
   const session = useSession();
@@ -26,7 +26,6 @@ export default function TrashPage() {
   }, [session, router]);
 
   const [version, setVersion] = useState(0);
-  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     if (session.status !== "signed-in") return;
@@ -40,6 +39,7 @@ export default function TrashPage() {
         id: x.id,
         name: x.name,
         deletedAt: x.deletedAt ?? new Date().toISOString(),
+        daysLeft: Math.max(0, RETENTION_DAYS - Math.floor((Date.now() - new Date(x.deletedAt ?? Date.now()).getTime()) / 86400000)),
       });
         setRows([...t.folders.map(toRow("folder")), ...t.scenes.map(toRow("board"))].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)));
         setError(null);
@@ -72,7 +72,6 @@ export default function TrashPage() {
 
   if (session.status !== "signed-in") return <Splash title="Loading trash…" />;
   const allKeys = rows?.map((r) => r.key) ?? [];
-  const daysLeft = (iso: string) => Math.max(0, RETENTION_DAYS - Math.floor((now - new Date(iso).getTime()) / 86400000));
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-8 md:py-12">
@@ -143,7 +142,7 @@ export default function TrashPage() {
                     {r.kind === "folder" && <span className="ml-2 text-sm font-normal text-pencil">Folder and its contents</span>}
                   </p>
                   <p className="text-sm text-pencil">
-                    Deleted {fmt.format(new Date(r.deletedAt))}, {daysLeft(r.deletedAt)} days left
+                    Deleted {fmt.format(new Date(r.deletedAt))}, {r.daysLeft} days left
                   </p>
                 </div>
                 <Button disabled={busy} onClick={() => act([r.key], "restore")}>
