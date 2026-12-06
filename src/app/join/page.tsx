@@ -76,7 +76,7 @@ export default function JoinPage() {
   return (
     <AuthShell>
       <form onSubmit={join}>
-        <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em]">You're invited to a board</h1>
+        <h1 className="display text-[28px] leading-9 font-semibold">You're invited to a board</h1>
         <p className="mt-2 text-[15px] leading-[22px] text-muted">Pick the name others see next to your cursor. You don't need an account.</p>
         <label className="mt-8 block">
           <span className="mb-1.5 block text-[13px] font-medium">Your name</span>

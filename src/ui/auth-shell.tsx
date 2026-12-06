@@ -1,39 +1,61 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "./wordmark";
 
-/** Sign-in and join: the form on the bed, a print of a board beside it. */
+/**
+ * Sign-in and join happen on a board: the page is the canvas, with a few things already drawn
+ * around the edges, and the form is a sheet of paper laid on top.
+ */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="grid min-h-dvh md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="flex flex-col px-6 py-6 md:px-12">
-        <Wordmark />
-        <div className="flex flex-1 items-center py-10">
-          <div className="w-full max-w-sm">{children}</div>
-        </div>
-        <p className="text-[12px] text-muted">A private whiteboard that syncs and works offline.</p>
+    <main
+      className="relative flex min-h-dvh flex-col overflow-hidden"
+      style={{ backgroundImage: "radial-gradient(var(--rule) 1px, transparent 1px)", backgroundSize: "22px 22px" }}
+    >
+      <Board />
+      <div className="relative z-10 px-5 pt-5 sm:px-8 sm:pt-7">
+        <Wordmark size={28} />
       </div>
-      <div aria-hidden="true" className="hidden items-center justify-center border-l border-rule bg-bed-2 p-12 md:flex">
-        <Plate />
+      <div className="relative z-10 flex flex-1 items-center justify-center px-4 py-10">
+        <div className="settle w-full max-w-[420px] rounded-[12px] border border-rule bg-paper p-7 shadow-doc sm:p-9">{children}</div>
       </div>
+      <p className="relative z-10 px-5 pb-5 text-center text-[13px] text-muted sm:px-8">A private whiteboard that syncs and works offline.</p>
     </main>
   );
 }
 
-/** A small board, drawn once as the page opens. */
-function Plate() {
-  const ink = { fill: "none", stroke: "var(--ink)", strokeWidth: 2, pathLength: 1, className: "draw-on" } as const;
+/** What's already on the board, drawn once as the page opens. Kept to the edges, clear of the form. */
+function Board() {
+  const ink = { fill: "none", stroke: "var(--ink)", strokeWidth: 2, strokeLinecap: "round", pathLength: 1, className: "draw-on" } as const;
+  const at = (ms: number) => ({ animationDelay: `${ms}ms` });
   return (
-    <svg viewBox="0 0 480 360" className="w-full max-w-[520px]">
-      <path d="M8 28h14M28 8v14M472 28h-14M452 8v14M8 332h14M28 352v-14M472 332h-14M452 352v-14" stroke="var(--ink)" strokeWidth="1.5" />
-      <rect x="28" y="28" width="424" height="304" fill="var(--plate)" stroke="var(--rule)" />
-      <rect x="64" y="72" width="124" height="68" {...ink} style={{ animationDelay: "0ms" }} />
-      <path d="M86 98h80M86 116h52" {...ink} strokeWidth={1.5} style={{ animationDelay: "250ms" }} />
-      <path d="M188 106c50 0 62 70 108 70" {...ink} style={{ animationDelay: "450ms" }} />
-      <path d="M284 168l13 8-13 8" {...ink} style={{ animationDelay: "700ms" }} />
-      <ellipse cx="350" cy="176" rx="52" ry="34" {...ink} style={{ animationDelay: "750ms" }} />
-      <rect x="92" y="208" width="120" height="88" fill="#fbe7a1" className="fade-on" style={{ animationDelay: "1000ms" }} />
-      <path d="M106 236h76M106 254h54M106 272h66" stroke="#172033" strokeWidth="1.5" pathLength={1} className="draw-on" style={{ animationDelay: "1150ms" }} />
-      <path d="M268 262l120-26 4 22-120 26z" fill="var(--highlight)" className="fade-on" style={{ animationDelay: "1400ms" }} />
+    <svg aria-hidden="true" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 hidden size-full md:block">
+      {/* Left: a note and a plan. */}
+      <g transform="rotate(-3 210 250)">
+        <rect x="120" y="170" width="170" height="160" rx="4" fill="var(--note)" className="fade-on" style={at(200)} />
+        <path d="M144 214h110M144 240h80M144 266h96" stroke="#1b1d23" strokeWidth="2" strokeLinecap="round" pathLength={1} className="draw-on" style={at(450)} />
+      </g>
+      <rect x="150" y="560" width="200" height="110" rx="10" {...ink} style={at(300)} />
+      <path d="M180 600h120M180 628h76" {...ink} strokeWidth={1.75} style={at(600)} />
+      <path d="M250 670c0 60 40 90 110 96" {...ink} style={at(800)} />
+      <path d="M346 754l16 12-18 8" {...ink} style={at(1000)} />
+      {/* Right: an idea being connected, and you, selecting it. */}
+      <ellipse cx="1220" cy="250" rx="110" ry="64" {...ink} style={at(400)} />
+      <path d="M1180 244h80M1196 266h48" {...ink} strokeWidth={1.75} style={at(650)} />
+      <path d="M1220 314c-10 80-60 120-120 150" {...ink} style={at(850)} />
+      <path d="M1114 446l-16 20 24 2" {...ink} style={at(1050)} />
+      <path d="M1130 560l60 -50 60 50 -60 50z" {...ink} style={at(700)} />
+      <g className="fade-on" style={at(1300)}>
+        <rect x="1060" y="490" width="260" height="140" fill="none" stroke="var(--cobalt)" strokeWidth="1.5" />
+        {[
+          [1060, 490],
+          [1320, 490],
+          [1060, 630],
+          [1320, 630],
+        ].map(([x, y]) => (
+          <rect key={`${x}${y}`} x={x - 5} y={y - 5} width="10" height="10" rx="2" fill="var(--paper)" stroke="var(--cobalt)" strokeWidth="1.5" />
+        ))}
+        <path d="M1328 640l0 26 7-7 6 13 5-2-6-13 10 0z" fill="var(--cobalt)" stroke="var(--paper)" strokeWidth="1.5" strokeLinejoin="round" />
+      </g>
     </svg>
   );
 }

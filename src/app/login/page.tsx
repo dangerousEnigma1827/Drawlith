@@ -51,7 +51,7 @@ export default function LoginPage() {
     <AuthShell>
       {step === "email" ? (
         <form onSubmit={sendCode}>
-          <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em]">Sign in</h1>
+          <h1 className="display text-[28px] leading-9 font-semibold">Sign in</h1>
           <p className="mt-2 text-[15px] leading-[22px] text-muted">New here? The same step creates your account. We email you a one-time code; there's no password.</p>
           <label className="mt-8 block">
             <span className="mb-1.5 block text-[13px] font-medium">Email</span>
@@ -63,7 +63,7 @@ export default function LoginPage() {
         </form>
       ) : (
         <form onSubmit={verify}>
-          <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em]">Check your email</h1>
+          <h1 className="display text-[28px] leading-9 font-semibold">Check your email</h1>
           <p className="mt-2 text-[15px] leading-[22px] text-muted">
             Enter the code sent to <span className="font-medium text-ink [overflow-wrap:anywhere]">{email}</span>.
           </p>
