@@ -1,0 +1,10 @@
+{
+  "name": "Drawlith",
+  "short_name": "Drawlith",
+  "description": "Your whiteboards, synced and offline-ready.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e9eceb",
+  "theme_color": "#22272b",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

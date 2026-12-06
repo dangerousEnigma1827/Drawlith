@@ -48,3 +48,6 @@ supabase/.branches
 # playwright
 /test-results/
 /playwright-report/
+
+# copied from node_modules at build time
+/public/fonts/
