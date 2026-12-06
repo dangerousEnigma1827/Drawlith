@@ -2,6 +2,7 @@
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Keys } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 
 export interface Command {
@@ -75,7 +76,7 @@ export function CommandPalette({
       onClose={onClose}
       onClick={(e) => e.target === dialog.current && onClose()}
       aria-label={mode === "find" ? "Find on board" : "Command palette"}
-      className="pop-in mx-auto mt-[12vh] w-[calc(100vw-2rem)] max-w-[560px] rounded-[6px] border border-rule bg-plate p-0 text-ink shadow-pop"
+      className="mx-auto mt-[12vh] w-[calc(100vw-2rem)] max-w-[600px] overflow-hidden rounded-[12px] border border-rule bg-paper p-0 text-ink shadow-doc"
     >
       <div className="flex items-center gap-2.5 border-b border-rule px-4">
         <Icon name="search" className="text-muted" />
@@ -102,35 +103,35 @@ export function CommandPalette({
               choose(rows[current]);
             }
           }}
-          className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted"
+          className="h-14 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted"
         />
       </div>
-      <ul id={listId} role="listbox" aria-label="Results" className="max-h-[50vh] overflow-auto p-1">
+      <ul id={listId} role="listbox" aria-label="Results" className="max-h-[50vh] overflow-auto p-1.5">
         {rows.map((row, i) => {
           const on = i === current;
           const firstText = row.kind === "text" && (i === 0 || rows[i - 1].kind !== "text");
           return (
             <li key={row.kind === "text" ? `t-${row.id}` : row.command.id} role="presentation">
-              {firstText && <p className="px-2 pt-2 pb-1 text-[12px] font-medium text-muted">On this board</p>}
+              {firstText && <p className="px-2.5 pt-3 pb-1 text-[13px] font-medium text-muted">On this board</p>}
               <div
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={on}
                 onPointerMove={() => setActive(i)}
                 onClick={() => choose(row)}
-                className={`flex h-9 cursor-default items-center gap-2.5 rounded-[4px] px-2 text-[14px] ${on ? "bg-bed-2" : ""}`}
+                className={`flex h-10 cursor-default items-center gap-3 rounded-[8px] px-2.5 text-[14px] ${on ? "bg-cobalt-soft" : ""}`}
               >
-                <span className="grid w-5 place-items-center text-muted">
+                <span className={`grid w-5 place-items-center ${on ? "text-cobalt" : "text-muted"}`}>
                   <Icon name={row.kind === "text" ? "text" : (row.command.icon ?? "command")} size={18} />
                 </span>
                 <span className="flex-1 truncate">{row.kind === "text" ? row.text.replace(/\s+/g, " ") : row.command.label}</span>
-                {row.kind === "command" && row.command.shortcut && <kbd className="text-[11px] text-muted">{row.command.shortcut}</kbd>}
+                {row.kind === "command" && row.command.shortcut && <Keys combo={row.command.shortcut} />}
               </div>
             </li>
           );
         })}
         {!rows.length && (
-          <li className="px-3 py-6 text-center text-[13px] text-muted">
+          <li className="px-3 py-8 text-center text-[14px] text-muted">
             {query.trim() ? "Nothing matches. Text search covers words on this board." : "Start typing to find text on this board."}
           </li>
         )}

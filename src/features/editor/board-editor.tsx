@@ -35,7 +35,8 @@ import { colorFor, joinScene, type Peer, type PointerMessage, type SceneRoom } f
 import { SceneSync, type SyncStatus } from "@/features/sync/scene-sync";
 import { supabaseTransport } from "@/features/sync/supabase-transport";
 import type { Workspace } from "@/features/scenes/api";
-import { Button } from "@/ui/button";
+import { Keys } from "@/ui/button";
+import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { loadLibrary, saveLibrary } from "./library";
 import { insertStickyNote } from "./sticky-note";
@@ -43,17 +44,16 @@ import { uploadThumbnail } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
-import { DEFAULT_PEN, penToAppState, readUi, type EditorUi, type Pen } from "./editor-ui";
-import { ToolRail } from "./chrome/tool-rail";
-import { BACKGROUNDS, Inspector } from "./chrome/inspector";
+import { createViewStore, DEFAULT_PEN, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
+import { ToolTray } from "./chrome/tool-tray";
+import { BACKGROUNDS, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
-import { StatusBar } from "./chrome/status-bar";
-import { TopBar } from "./chrome/top-bar";
+import { BoardActions, BoardChip, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
 import { CommandPalette, type Command } from "./chrome/command-palette";
 import { ExportDialog } from "./chrome/export-dialog";
 import { ShortcutsDialog } from "./chrome/shortcuts-dialog";
-import { MOD, SHIFT } from "./chrome/keys";
+import { ALT, MOD, SHIFT } from "./chrome/keys";
 
 export type SceneRole = "owner" | "editor" | "viewer";
 
@@ -94,8 +94,6 @@ function savedPen(): Pen {
   }
 }
 
-const PANEL_KEY = "drawlith:panel";
-
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
 
 export default function BoardEditor(props: BoardEditorProps) {
@@ -103,7 +101,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const canEdit = role !== "viewer";
   const router = useRouter();
   const [theme, setTheme] = useTheme();
-  const narrow = useMedia("(max-width: 767px)");
+  const narrow = useMedia("(max-width: 899px)");
+  const roomy = useMedia("(min-width: 1280px)");
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
   const [peers, setPeers] = useState<Peer[]>([]);
   const [name, setName] = useState(props.initialName);
@@ -116,9 +115,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [ui, setUi] = useState<EditorUi | null>(null);
   const uiKey = useRef("");
   const [menu, setMenu] = useState<MenuState>(null);
-  const [tab, setTab] = useState<"style" | "library">("style");
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== "0");
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [view] = useState(createViewStore);
   const [libraryItems, setLibraryItems] = useState<LibraryItems>([]);
   const [folderName, setFolderName] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -303,10 +301,6 @@ export default function BoardEditor(props: BoardEditorProps) {
     void kv.get<Workspace>("workspace").then((w) => setFolderName(w?.folders.find((f) => f.id === props.folderId)?.name ?? null));
   }, [props.folderId, me.isGuest]);
 
-  useEffect(() => {
-    localStorage.setItem(PANEL_KEY, panelOpen ? "1" : "0");
-  }, [panelOpen]);
-
   const engineRef = useRef<Engine | null>(null);
   const attach = useCallback(
     (api: ExcalidrawImperativeAPI) => {
@@ -334,6 +328,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       boardSync.localChange(elements as unknown as SyncElement[], pickAppState(appState));
       if (canEdit) void boardFiles.remember(files);
       if (appState.isLoading) return;
+      view.set(readView(appState));
       const next = readUi(elements, appState);
       if (next.key !== uiKey.current) {
         uiKey.current = next.key;
@@ -350,7 +345,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles],
+    [canEdit, boardSync, boardFiles, view],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -394,7 +389,10 @@ export default function BoardEditor(props: BoardEditorProps) {
   const refocus = useCallback((e?: PressEvent) => {
     if (!e || e.pointerType !== "keyboard") engineRef.current?.focus();
   }, []);
-  const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
+  const toggleLibrary = useCallback(() => setLibraryOpen((o) => !o), []);
+  // Stable on purpose: the history panel re-runs its load effect whenever this changes, and every
+  // flush updates the sync status (a re-render), so a fresh arrow here looped forever.
+  const flushNow = useCallback(() => boardSync.flush(), [boardSync]);
 
   const setTool = useCallback(
     (type: string, e?: PressEvent) => {
@@ -444,8 +442,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       else if (mod && e.shiftKey && key === "e") setDialog("export");
       else if (mod && !e.shiftKey && key === "o") {
         if (canEdit) fileInput.current?.click();
-      } else if (mod && key === ".") togglePanel();
-      else if (e.altKey && key === "/") {
+      } else if (e.altKey && key === "/") {
         // The engine's statistics panel is part of its hidden interface.
       } else if (mod || e.altKey) handled = false;
       else if (e.key === "?") setDialog("shortcuts");
@@ -458,7 +455,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool, togglePanel]);
+  }, [canEdit, setTool]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
@@ -502,148 +499,81 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
     add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
     add("theme", theme === "dark" ? "Switch to light theme" : "Switch to dark theme", () => setTheme(theme === "dark" ? "light" : "dark"), theme === "dark" ? "sun" : "moon");
-    if (canEdit) add("panel", "Show or hide the side panel", togglePanel, "sidebar", `${MOD}.`);
+    if (canEdit) add("library", "Show or hide the library", toggleLibrary, "library");
     if (canEdit) add("history", "Version history", () => setDialog("history"), "history");
     if (role === "owner") add("share", "Share board", () => setDialog("share"), "user");
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards");
     return list;
-  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, togglePanel, router]);
+  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
     ...(canEdit
       ? ([
           { id: "open", label: "Open a file…", icon: "open", shortcut: `${MOD}O` },
-          { id: "image", label: "Insert image…", icon: "image", shortcut: "9" },
+          { id: "image", label: "Insert an image…", icon: "image", shortcut: "9" },
         ] as const)
       : []),
     { id: "export", label: "Export…", icon: "export", shortcut: `${MOD}${SHIFT}E` },
     "separator",
     { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
-    { id: "commands", label: "Command palette", icon: "command", shortcut: `${MOD}/` },
-    { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", shortcut: "?" },
+    { id: "commands", label: "Search commands", icon: "command", shortcut: `${MOD}/` },
     "separator",
     ...(canEdit && narrow ? ([{ id: "history", label: "Version history", icon: "history" }] as const) : []),
-    { id: "grid", label: "Show grid", icon: "grid", checked: ui?.gridOn },
-    { id: "snap", label: "Snap to objects", icon: "magnet", checked: ui?.snapOn },
-    { id: "theme", label: theme === "dark" ? "Light theme" : "Dark theme", icon: theme === "dark" ? "sun" : "moon" },
+    ...(canEdit
+      ? ([
+          {
+            id: "background",
+            label: "Background",
+            swatch: ui?.background ?? "#ffffff",
+            submenu: BACKGROUNDS.map(([c, n]) => ({ id: `bg:${c}`, label: n, swatch: c, checked: ui?.background.toLowerCase() === c ? true : undefined })),
+          },
+        ] as const)
+      : []),
+    { id: "grid", label: "Show grid", icon: "grid", shortcut: `${MOD}'`, checked: ui?.gridOn ?? false },
+    { id: "snap", label: "Snap to objects", icon: "magnet", shortcut: `${ALT}S`, checked: ui?.snapOn ?? false },
+    { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
     ...(me.isGuest ? [] : (["separator", { id: "boards", label: "All boards", icon: "boards" }] as const)),
   ];
   const onMenu = (id: string) => {
     if (id === "open") fileInput.current?.click();
     else if (id === "image") setTool("image");
+    else if (id.startsWith("bg:")) run("changeViewBackgroundColor", { viewBackgroundColor: id.slice(3) });
     else if (id === "grid") run("gridMode");
     else if (id === "snap") run("objectsSnapMode");
     else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
     else if (id === "boards") router.push(props.folderId ? `/?folder=${props.folderId}` : "/");
-    else setDialog(id as DialogName);
+    else if (id !== "background") setDialog(id as DialogName);
   };
+
+  const onPointerUpdate = useCallback(
+    ({ pointer, button }: { pointer: { x: number; y: number; tool: "pointer" | "laser" }; button: "down" | "up" }) => {
+      h.room?.sendPointer({
+        x: pointer.x,
+        y: pointer.y,
+        tool: pointer.tool,
+        button,
+        selectedElementIds: h.api?.getAppState().selectedElementIds as Record<string, true> | undefined,
+      });
+    },
+    [h],
+  );
 
   const all = useMemo(() => {
     void ui;
     return new Map<string, ExcalidrawElement>((h.api?.getSceneElementsIncludingDeleted() ?? []).map((e) => [e.id, e]));
   }, [ui, h]);
 
-  const rail = (
-    <ToolRail
-      tool={ui?.tool ?? "selection"}
-      locked={ui?.locked ?? false}
-      canEdit={canEdit}
-      narrow={narrow}
-      penDetected={ui?.penDetected ?? false}
-      penMode={ui?.penMode ?? false}
-      onTool={setTool}
-      onLock={(e) => {
-        engine?.app.toggleLock("ui");
-        refocus(e);
-      }}
-      onPenMode={(e) => {
-        engine?.app.togglePenMode(!ui?.penMode);
-        refocus(e);
-      }}
-    />
-  );
-
-  const panel =
-    engine && ui ? (
-      <>
-        <div role="tablist" aria-label="Side panel" className="flex h-10 shrink-0 items-center gap-1 border-b border-rule px-2">
-          {(["style", "library"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              data-on={tab === t ? "true" : undefined}
-              onClick={() => setTab(t)}
-              style={{ "--swipe-inset": "8px 3px 7px" } as React.CSSProperties}
-              className={`swipe h-8 px-2.5 text-[13px] font-semibold ${tab === t ? "" : "text-muted hover:text-ink"}`}
-            >
-              {t === "style" ? "Style" : "Library"}
-            </button>
-          ))}
-          {narrow && (
-            <button type="button" onClick={() => setSheetOpen(false)} className="ml-auto h-8 px-2 text-[13px] font-medium text-muted">
-              Done
-            </button>
-          )}
-        </div>
-        <div role="tabpanel" aria-label={tab === "style" ? "Style" : "Library"} className="min-h-0 flex-1 overflow-y-auto p-4">
-          {tab === "style" ? (
-            <Inspector ui={ui} all={all} run={run} onPointerDone={refocus} />
-          ) : (
-            <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} />
-          )}
-        </div>
-      </>
-    ) : null;
-
-  const showPanel = canEdit && panelOpen && !narrow;
+  const ready = engine && ui;
   return (
-    <div
-      className="fixed inset-0 grid bg-bed text-ink"
-      style={{
-        gridTemplateRows: narrow ? "auto minmax(0,1fr) auto" : "auto minmax(0,1fr) auto",
-        gridTemplateColumns: narrow ? "minmax(0,1fr)" : `auto minmax(0,1fr) ${showPanel ? "264px" : ""}`,
-      }}
-    >
-      <div style={{ gridColumn: "1 / -1" }}>
-        <TopBar
-          name={name}
-          folder={props.folderId && folderName ? { id: props.folderId, name: folderName } : null}
-          canRename={role === "owner"}
-          onRename={rename}
-          showBack={!me.isGuest}
-          status={status}
-          peers={peers}
-          narrow={narrow}
-          onShare={role === "owner" ? () => setDialog("share") : undefined}
-          onHistory={canEdit ? () => setDialog("history") : undefined}
-          panel={canEdit ? { open: panelOpen, toggle: togglePanel } : undefined}
-          menu={menuItems}
-          onMenu={onMenu}
-          onUndo={canEdit ? () => run("undo") : undefined}
-          onRedo={canEdit ? () => run("redo") : undefined}
-        />
-      </div>
-
-      {!narrow && rail}
-
-      <div ref={stage} className="engine relative min-h-0 min-w-0 overflow-hidden">
+    <div className="fixed inset-0 bg-paper text-ink">
+      <div ref={stage} className="engine absolute inset-0">
         <Excalidraw
           excalidrawAPI={attach}
           initialData={initialData}
           onChange={onChange}
-          onPointerUpdate={({ pointer, button }) => {
-            h.room?.sendPointer({
-              x: pointer.x,
-              y: pointer.y,
-              tool: pointer.tool,
-              button,
-              selectedElementIds: h.api?.getAppState().selectedElementIds as Record<string, true> | undefined,
-            });
-          }}
+          onPointerUpdate={onPointerUpdate}
           isCollaborating={peers.length > 0}
           viewModeEnabled={!canEdit}
           theme={theme}
@@ -652,38 +582,79 @@ export default function BoardEditor(props: BoardEditorProps) {
           aiEnabled={false}
           generateIdForFile={generateIdForFile}
           onLibraryChange={onLibraryChange}
-          UIOptions={{ canvasActions: { toggleTheme: false, saveToActiveFile: false } }}
+          UIOptions={UI_OPTIONS}
         />
-        {menu && engine && ui && (
-          <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />
-        )}
-        {ui?.count === 0 && canEdit && <EmptyBoardHint />}
-        {narrow && canEdit && engine && !sheetOpen && (
-          <Button variant="outline" size="md" icon="sidebar" className="absolute right-3 bottom-3 z-10 shadow-pop" onClick={() => setSheetOpen(true)}>
-            {ui?.selected.length ? "Style" : "Panel"}
-          </Button>
-        )}
-        {engineFailed && (
-          <p role="alert" className="absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-[4px] bg-ink px-3 py-2 text-[13px] text-bed">
-            Some editing controls didn't start. Drawing still works; reload the page to try again.
-          </p>
+        {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
+        {ready && canEdit && (
+          <StyleBar ui={ui} all={all} run={run} view={view} narrow={narrow} onDone={() => refocus()} onLibrary={() => setLibraryOpen(true)} />
         )}
       </div>
 
-      {showPanel && (
-        <aside aria-label="Style and library" className="flex min-h-0 flex-col border-l border-rule bg-bed">
-          {panel}
-        </aside>
+      {ui?.count === 0 && canEdit && <EmptyBoardHint narrow={narrow} />}
+
+      {/* Instruments float over the canvas; the layer itself lets pointer events through. */}
+      <div className="pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
+        <BoardChip
+          name={name}
+          folder={props.folderId && folderName ? { id: props.folderId, name: folderName } : null}
+          canRename={role === "owner"}
+          onRename={rename}
+          showBack={!me.isGuest}
+          narrow={narrow}
+        />
+        <BoardActions
+          status={status}
+          peers={peers}
+          narrow={narrow}
+          onShare={role === "owner" ? () => setDialog("share") : undefined}
+          onHistory={canEdit ? () => setDialog("history") : undefined}
+          menu={menuItems}
+          onMenu={onMenu}
+          onUndo={canEdit ? () => run("undo") : undefined}
+          onRedo={canEdit ? () => run("redo") : undefined}
+        />
+      </div>
+
+      {libraryOpen && engine && ui && (
+        <div
+          className={`pointer-events-none fixed z-30 flex ${narrow ? "inset-x-2 bottom-[68px] max-h-[55dvh] justify-center" : "top-[68px] right-3 bottom-[84px]"}`}
+        >
+          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} onClose={() => setLibraryOpen(false)} />
+        </div>
       )}
 
-      <div style={{ gridColumn: "1 / -1" }}>
-        {narrow ? rail : ui && <StatusBar ui={ui} canEdit={canEdit} run={run} onShortcuts={() => setDialog("shortcuts")} />}
+      <div className="pointer-events-none fixed inset-x-2 bottom-2 z-30 flex items-end justify-center gap-2 sm:inset-x-3 sm:bottom-3">
+        {!narrow && ui && (
+          <div className="absolute bottom-0 left-0">
+            <ViewControls zoom={ui.zoom} canEdit={canEdit} stacked={!roomy} run={run} onShortcuts={() => setDialog("shortcuts")} />
+          </div>
+        )}
+        <ToolTray
+          tool={ui?.tool ?? "selection"}
+          locked={ui?.locked ?? false}
+          canEdit={canEdit}
+          narrow={narrow}
+          compact={!roomy}
+          penDetected={ui?.penDetected ?? false}
+          penMode={ui?.penMode ?? false}
+          libraryOpen={libraryOpen}
+          onTool={setTool}
+          onLock={() => {
+            engine?.app.toggleLock("ui");
+            refocus();
+          }}
+          onPenMode={() => {
+            engine?.app.togglePenMode(!ui?.penMode);
+            refocus();
+          }}
+          onLibrary={toggleLibrary}
+        />
       </div>
 
-      {narrow && sheetOpen && panel && (
-        <aside aria-label="Style and library" className="sheet-in fixed inset-x-0 bottom-0 z-40 flex max-h-[60dvh] flex-col rounded-t-[8px] border-t border-rule bg-bed shadow-pop">
-          {panel}
-        </aside>
+      {engineFailed && (
+        <p role="alert" className="fixed inset-x-0 top-16 z-40 mx-auto w-fit max-w-[90%] rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
+          Some controls didn&apos;t start. Drawing still works; reload the page to try again.
+        </p>
       )}
 
       <input
@@ -707,7 +678,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             await boardSync.pull();
             h.room?.sendPullHint();
           }}
-          flush={() => boardSync.flush()}
+          flush={flushNow}
         />
       )}
       {dialog === "export" && h.api && <ExportDialog api={h.api} name={name} onClose={() => setDialog(null)} />}
@@ -720,16 +691,34 @@ export default function BoardEditor(props: BoardEditorProps) {
   );
 }
 
-/** A first-board nudge drawn where the work goes; it disappears with the first shape. */
-function EmptyBoardHint() {
+const UI_OPTIONS = { canvasActions: { toggleTheme: false, saveToActiveFile: false } } as const;
+
+/** A first-board nudge in the middle of the work; it disappears with the first shape. */
+function EmptyBoardHint({ narrow }: { narrow: boolean }) {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
-      <div className="max-w-xs text-center text-[13px] leading-5 text-muted">
-        <p className="text-[15px] font-semibold text-ink">A blank plate</p>
-        <p className="mt-1">
-          Pick a tool on the left, or press <kbd className="font-semibold text-ink">R</kbd> for a rectangle,{" "}
-          <kbd className="font-semibold text-ink">T</kbd> for text, <kbd className="font-semibold text-ink">N</kbd> for a sticky note.
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10 grid place-items-center px-6">
+      <div className="fade max-w-sm text-center">
+        <p className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]">An empty board</p>
+        <p className="mt-2 text-[15px] leading-[22px] text-muted">
+          {narrow ? "Pick a tool below to start." : "Pick a tool from the tray below, or press a key:"}
         </p>
+        {!narrow && (
+          <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[14px] text-muted">
+            <span className="flex items-center gap-1.5">
+              <Keys combo="R" /> rectangle
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Keys combo="T" /> text
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Keys combo="N" /> note
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Keys combo="P" /> draw
+            </span>
+          </p>
+        )}
+        <p className="mt-4 text-[13px] text-muted">You can also drop or paste images and .excalidraw files here.</p>
       </div>
     </div>
   );
@@ -749,9 +738,10 @@ function ForbiddenNotice({ status, handles, name }: { status: SyncStatus; handle
     URL.revokeObjectURL(a.href);
   };
   return (
-    <div role="alert" className="fixed inset-x-0 top-14 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-[4px] bg-ink py-2 pr-2 pl-3.5 text-[13px] text-bed shadow-pop">
-      <span>Changes here can't be saved anymore. Your access may have been removed.</span>
-      <button type="button" onClick={download} className="h-7 shrink-0 rounded-[3px] bg-highlight px-2.5 font-semibold text-on-highlight">
+    <div role="alert" className="rise fixed inset-x-0 top-16 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-[12px] bg-inst py-2 pr-2 pl-4 text-[14px] text-on-inst shadow-inst">
+      <Icon name="alert" size={18} className="shrink-0 text-[#ff8a80]" />
+      <span>Changes here can&apos;t be saved anymore. Your access may have been removed.</span>
+      <button type="button" onClick={download} className="h-9 shrink-0 rounded-[8px] bg-on-inst px-3 font-semibold text-inst hover:bg-on-inst/90">
         Download a copy
       </button>
     </div>

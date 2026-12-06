@@ -13,11 +13,13 @@ export function LibraryPanel({
   items,
   hasSelection,
   onPointerDone,
+  onClose,
 }: {
   engine: Engine;
   items: LibraryItems;
   hasSelection: boolean;
   onPointerDone(): void;
+  onClose(): void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -36,9 +38,21 @@ export function LibraryPanel({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5">
-        <Button variant="outline" size="sm" icon="plus" disabled={!hasSelection} onClick={() => engine.run("addToLibrary")}>
+    <aside
+      aria-label="Library"
+      className="rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
+    >
+      <header className="flex items-start gap-2 px-4 pt-3.5 pb-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[16px] leading-[22px] font-semibold">Library</h2>
+          <p className="text-[13px] text-muted">Shapes you reuse, on every board.</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close library" className="-mr-1.5 grid size-8 place-items-center rounded-[8px] text-muted hover:bg-paper-2 hover:text-ink">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      <div className="flex gap-1.5 px-4 pb-3">
+        <Button variant="primary" size="sm" icon="plus" disabled={!hasSelection} onClick={() => engine.run("addToLibrary")}>
           Add selection
         </Button>
         <Button variant="quiet" size="sm" icon="upload" onClick={() => fileRef.current?.click()}>
@@ -62,41 +76,53 @@ export function LibraryPanel({
         />
       </div>
 
-      {items.length === 0 ? (
-        <p className="text-[13px] leading-5 text-muted">
-          Keep shapes you reuse here. Select them on the board and choose <span className="font-medium text-ink">Add selection</span>, or
-          import a .excalidrawlib file.
-        </p>
-      ) : (
-        <ul className="grid grid-cols-2 gap-2">
-          {items.map((item) => (
-            <li key={item.id} className="group relative">
-              <button
-                type="button"
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(MIME_TYPES.excalidrawlib, serializeLibraryAsJSON([item]));
-                  e.dataTransfer.effectAllowed = "copy";
-                }}
-                onClick={() => insert(item)}
-                aria-label={`Insert ${item.name || "library item"}`}
-                className="block aspect-square w-full border border-rule bg-plate p-2 hover:border-ink"
-              >
-                <Preview item={item} engine={engine} />
-              </button>
-              <button
-                type="button"
-                onClick={() => remove(item)}
-                aria-label={`Remove ${item.name || "library item"} from library`}
-                className="absolute top-1 right-1 grid size-6 place-items-center rounded-[3px] bg-plate text-muted opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-danger"
-              >
-                <Icon name="close" size={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule p-4">
+        {items.length === 0 ? (
+          <div className="py-4 text-center">
+            <svg width="72" height="56" viewBox="0 0 72 56" aria-hidden="true" className="mx-auto">
+              <rect x="6" y="10" width="26" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)" />
+              <circle cx="52" cy="23" r="13" fill="var(--paper-2)" stroke="var(--rule)" />
+              <path d="M20 44h32" stroke="var(--rule)" strokeWidth="2" strokeLinecap="round" strokeDasharray="1 5" />
+            </svg>
+            <p className="mt-3 text-[14px] font-semibold">Nothing saved yet</p>
+            <p className="mx-auto mt-1 max-w-56 text-[13px] text-muted">
+              Select shapes on the board and choose Add selection. They&apos;ll be here on every board, ready to drag in.
+            </p>
+          </div>
+        ) : (
+          <>
+            <p className="mb-3 text-[13px] text-muted">Click to add to the middle of your view, or drag onto the board.</p>
+            <ul className="grid grid-cols-2 gap-2">
+              {items.map((item) => (
+                <li key={item.id} className="group relative">
+                  <button
+                    type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(MIME_TYPES.excalidrawlib, serializeLibraryAsJSON([item]));
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onClick={() => insert(item)}
+                    aria-label={`Insert ${item.name || "library item"}`}
+                    className="block aspect-square w-full cursor-grab rounded-[8px] border border-rule bg-paper-2 p-3 transition-colors hover:border-cobalt hover:bg-paper"
+                  >
+                    <Preview item={item} engine={engine} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => remove(item)}
+                    aria-label={`Remove ${item.name || "library item"} from library`}
+                    className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-[6px] bg-paper text-muted opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-danger"
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </aside>
   );
 }
 

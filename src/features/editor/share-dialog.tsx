@@ -70,11 +70,11 @@ export function ShareDialog({ sceneId, onClose }: { sceneId: string; onClose(): 
               <Icon name={l.role === "editor" ? "pen" : "eye"} size={18} className="shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold">{ROLE_LABEL[l.role]}</p>
-                <p className="truncate text-[12px] text-muted" title={url(l)}>
+                <p className="truncate text-[13px] text-muted" title={url(l)}>
                   {url(l).replace(/^https?:\/\//, "")}
                 </p>
               </div>
-              <Button variant={copied === l.id ? "quiet" : "outline"} icon={copied === l.id ? "check" : "link"} onClick={() => copy(l)}>
+              <Button variant={copied === l.id ? "quiet" : "secondary"} icon={copied === l.id ? "check" : "link"} onClick={() => copy(l)}>
                 {copied === l.id ? "Copied" : "Copy link"}
               </Button>
               <Button variant="danger" onClick={() => revoke(l.id)}>
@@ -96,7 +96,7 @@ export function ShareDialog({ sceneId, onClose }: { sceneId: string; onClose(): 
               <Icon name="plus" size={18} className="mt-px shrink-0" />
               <span>
                 <span className="block text-[14px] font-semibold">Create {r === "editor" ? "edit" : "view"} link</span>
-                <span className="block text-[12px] text-muted">{ROLE_HINT[r]}</span>
+                <span className="block text-[13px] text-muted">{ROLE_HINT[r]}</span>
               </span>
             </button>
           ))}
@@ -108,7 +108,7 @@ export function ShareDialog({ sceneId, onClose }: { sceneId: string; onClose(): 
           <ul className="divide-y divide-rule border-y border-rule">
             {members.map((m) => (
               <li key={m.user_id} className="flex items-center gap-3 py-2 text-[14px]">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-bed-2 text-[12px] font-semibold">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-paper-3 text-[13px] font-semibold">
                   {(m.display_name || "G").slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{m.display_name || "Guest"}</span>

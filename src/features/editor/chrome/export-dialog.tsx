@@ -11,10 +11,10 @@ import { exportPdf } from "../export-pdf";
 type Format = "png" | "svg" | "pdf" | "file";
 
 const FORMATS: [Format, string, string][] = [
-  ["png", "PNG", "Image for slides, docs and chat"],
-  ["svg", "SVG", "Sharp at any size, editable in vector apps"],
-  ["pdf", "PDF", "One page per frame, or the whole board"],
-  ["file", ".excalidraw", "Full board, opens in Drawlith or Excalidraw"],
+  ["png", "Image (PNG)", "For slides, docs and chat"],
+  ["svg", "Vector (SVG)", "Sharp at any size"],
+  ["pdf", "PDF", "A page per frame"],
+  ["file", "Board file", "Editable .excalidraw"],
 ];
 
 function download(blob: Blob, filename: string) {
@@ -101,52 +101,89 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
     }
   };
 
+  const label = FORMATS.find(([f]) => f === format)![1];
   return (
-    <Dialog title="Export" onClose={onClose} wide>
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_240px]">
-        <div
-          className="grid aspect-[4/3] place-items-center border border-rule p-3"
-          style={{ background: background || !image ? (dark && image ? "#121212" : api.getAppState().viewBackgroundColor) : "repeating-conic-gradient(var(--bed-2) 0 25%, var(--plate) 0 50%) 0 0 / 16px 16px" }}
-        >
-          {empty ? <p className="text-[13px] text-muted">This board is empty.</p> : <div ref={preview} aria-label="Preview" role="img" className="size-full" />}
-        </div>
-        <div className="space-y-4">
-          <fieldset className="space-y-1">
-            <legend className="mb-1.5 text-[12px] font-medium text-muted">Format</legend>
-            {FORMATS.map(([f, label, hint]) => (
-              <label key={f} className={`flex cursor-pointer gap-2.5 rounded-[4px] border px-2.5 py-2 ${format === f ? "border-ink bg-plate" : "border-transparent hover:bg-bed-2"}`}>
-                <input type="radio" name="format" value={f} checked={format === f} onChange={() => setFormat(f)} className="mt-0.5 accent-[var(--ink)]" />
-                <span>
-                  <span className="block text-[13px] font-semibold">{label}</span>
-                  <span className="block text-[12px] leading-4 text-muted">{hint}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <div className="space-y-1.5 text-[13px]">
-            {hasSelection && format !== "pdf" && (
-              <Check label="Selection only" on={selectionOnly} onChange={setSelectionOnly} />
-            )}
-            {image && <Check label="Include background" on={background} onChange={setBackground} />}
-            {image && <Check label="Dark version" on={dark} onChange={setDark} />}
-            {format === "png" && (
-              <label className="flex items-center justify-between gap-2 pt-1">
-                <span>Resolution</span>
-                <select
-                  value={scale}
-                  onChange={(e) => setScale(Number(e.target.value))}
-                  className="h-8 rounded-[4px] border border-rule bg-plate px-2 text-[13px] focus:border-ink focus:outline-none"
-                >
-                  <option value={1}>1×</option>
-                  <option value={2}>2×</option>
-                  <option value={3}>3×</option>
-                </select>
-              </label>
-            )}
-          </div>
-          <Button autoFocus variant="primary" size="lg" icon="download" className="w-full" disabled={busy || empty} onClick={run}>
-            {busy ? "Exporting…" : `Download ${FORMATS.find(([f]) => f === format)![1]}`}
+    <Dialog
+      title="Export"
+      description={format === "pdf" ? "Each frame becomes a page. Without frames, the whole board is one page." : "What you see in the preview is what you get."}
+      size="xl"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
           </Button>
+          <Button autoFocus variant="primary" icon="download" disabled={busy || empty} onClick={run}>
+            {busy ? "Exporting…" : `Download ${format === "file" ? "board file" : format.toUpperCase()}`}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_272px]">
+        <div
+          className="grid aspect-[4/3] place-items-center overflow-hidden rounded-[10px] border border-rule p-4"
+          style={{
+            backgroundColor: "var(--paper-2)",
+            backgroundImage: "radial-gradient(var(--rule) 1px, transparent 1px)",
+            backgroundSize: "14px 14px",
+          }}
+        >
+          {empty ? (
+            <p className="text-[14px] text-muted">This board is empty, so there's nothing to export yet.</p>
+          ) : (
+            <div ref={preview} aria-label={`Preview of the ${label}`} role="img" className="size-full drop-shadow-sm" />
+          )}
+        </div>
+        <div className="space-y-5">
+          <fieldset>
+            <legend className="mb-2 text-[13px] font-semibold">Format</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {FORMATS.map(([f, name, hint]) => (
+                <label
+                  key={f}
+                  className={`relative cursor-pointer rounded-[10px] border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt ${
+                    format === f ? "border-cobalt bg-cobalt-soft shadow-[inset_0_0_0_1px_var(--cobalt)]" : "border-rule hover:bg-paper-2"
+                  }`}
+                >
+                  <input type="radio" name="format" value={f} checked={format === f} onChange={() => setFormat(f)} className="sr-only" />
+                  <span className={`block text-[14px] font-semibold ${format === f ? "text-cobalt" : ""}`}>{name}</span>
+                  <span className="mt-0.5 block text-[13px] leading-[18px] text-muted">{hint}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {format !== "pdf" && format !== "file" && (
+            <fieldset className="space-y-1">
+              <legend className="mb-2 text-[13px] font-semibold">Options</legend>
+              {hasSelection && <Check label="Only the selection" on={selectionOnly} onChange={setSelectionOnly} />}
+              <Check label="Include the background" on={background} onChange={setBackground} />
+              <Check label="Dark version" on={dark} onChange={setDark} />
+              {format === "png" && (
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <span className="text-[14px]">Resolution</span>
+                  <div role="group" aria-label="Resolution" className="flex gap-1 rounded-[8px] bg-paper-2 p-1">
+                    {[1, 2, 3].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={scale === n}
+                        onClick={() => setScale(n)}
+                        className={`h-8 w-11 rounded-[6px] text-[13px] font-semibold ${scale === n ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "hover:bg-paper-3"}`}
+                      >
+                        {n}×
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </fieldset>
+          )}
+          {format === "file" && hasSelection && (
+            <fieldset>
+              <legend className="mb-2 text-[13px] font-semibold">Options</legend>
+              <Check label="Only the selection" on={selectionOnly} onChange={setSelectionOnly} />
+            </fieldset>
+          )}
         </div>
       </div>
     </Dialog>
@@ -155,8 +192,8 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
 
 function Check({ label, on, onChange }: { label: string; on: boolean; onChange(v: boolean): void }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[var(--ink)]" />
+    <label className="flex h-9 cursor-pointer items-center gap-3 text-[14px]">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="size-[18px] accent-[var(--cobalt)]" />
       {label}
     </label>
   );

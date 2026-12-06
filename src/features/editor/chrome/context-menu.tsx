@@ -130,10 +130,10 @@ export function ContextMenu({
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
       style={{ top: state.top, left: state.left }}
-      className="pop-in absolute z-30 min-w-56 rounded-[6px] border border-rule bg-plate p-1 text-ink shadow-pop"
+      className="rise absolute z-30 min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc"
     >
       {state.actions.map((a, n) => {
-        if (a === "separator") return <div key={`s${n}`} role="separator" className="mx-2 my-1 border-t border-rule" />;
+        if (a === "separator") return <div key={`s${n}`} role="separator" className="mx-2 my-1.5 border-t border-rule" />;
         const meta = LABELS[a.name];
         const checked = a.name === "gridMode" ? ui.gridOn : a.name === "objectsSnapMode" ? ui.snapOn : undefined;
         const label = a.name === "toggleElementLock" && allLocked ? "Unlock" : meta.label;
@@ -146,7 +146,7 @@ export function ContextMenu({
             aria-checked={checked}
             tabIndex={-1}
             onClick={() => choose(a)}
-            className={`${menuItemClass(meta.danger)} w-full text-left outline-none hover:bg-bed-2 focus:bg-bed-2 focus-visible:outline-none`}
+            className={`${menuItemClass(meta.danger)} w-full text-left outline-none hover:bg-paper-2 focus:bg-paper-2 focus-visible:outline-none`}
           >
             <MenuRow label={label} icon={meta.icon} shortcut={meta.shortcut} checked={checked} />
           </button>

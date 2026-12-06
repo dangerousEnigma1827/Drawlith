@@ -58,7 +58,7 @@ export function penFrom(s: AppState): Pen {
 
 /** Drawlith's own drawing defaults: clean lines, sharp corners, sans text. Hand-drawn stays one click away. */
 export const DEFAULT_PEN: Pen = {
-  strokeColor: "#172033",
+  strokeColor: "#1b1d23",
   backgroundColor: "transparent",
   fillStyle: "solid",
   strokeWidth: 2,
@@ -123,3 +123,45 @@ export function readUi(elements: readonly ExcalidrawElement[], s: AppState): Edi
   const key = JSON.stringify([ui.tool, ui.locked, ui.zoom, count, selKey, current, ui.gridOn, ui.snapOn, ui.penDetected, ui.penMode, ui.background, ui.editingText, !!ui.contextMenu]);
   return { ...ui, key, selected };
 }
+
+/** Where the canvas is looking, and whether the pointer is busy moving things. Changes every pan frame. */
+export interface View {
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+  width: number;
+  height: number;
+  /** Dragging, resizing, rotating or drawing: floating controls step aside. */
+  busy: boolean;
+}
+
+export function readView(s: AppState): View {
+  return {
+    scrollX: s.scrollX,
+    scrollY: s.scrollY,
+    zoom: s.zoom.value,
+    width: s.width,
+    height: s.height,
+    busy: !!(s.selectedElementsAreBeingDragged || s.isResizing || s.isRotating || s.newElement || s.multiElement || s.selectionElement || s.cursorButton === "down"),
+  };
+}
+
+/** A tiny external store so only the controls that follow the canvas re-render while panning. */
+export function createViewStore() {
+  let view: View = { scrollX: 0, scrollY: 0, zoom: 1, width: 0, height: 0, busy: false };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => view,
+    set(next: View) {
+      const same = (Object.keys(next) as (keyof View)[]).every((k) => next[k] === view[k]);
+      if (same) return;
+      view = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+  };
+}
+export type ViewStore = ReturnType<typeof createViewStore>;

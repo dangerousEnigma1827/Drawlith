@@ -1,79 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import { Keys } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { Icon } from "@/ui/icons";
 import { ALT, MOD, SHIFT } from "./keys";
 
-const GROUPS: [string, [string, string][]][] = [
+/** [what it does, key combos, a note shown after the keys] */
+type Row = [string, string[], string?];
+
+const GROUPS: [string, Row[]][] = [
   [
     "Tools",
     [
-      ["Select", "V"],
-      ["Pan", "H, or hold Space"],
-      ["Rectangle, diamond, ellipse", "R  D  O"],
-      ["Arrow, line", "A  L"],
-      ["Draw", "P"],
-      ["Text", "T, or double-click"],
-      ["Sticky note", "N"],
-      ["Frame", "F"],
-      ["Image", "9"],
-      ["Eraser", "E"],
-      ["Laser pointer", "K"],
-      ["Keep tool after drawing", "Q"],
+      ["Select", ["V"]],
+      ["Hand: move around the board", ["H"], "or hold Space"],
+      ["Rectangle", ["R"]],
+      ["Diamond", ["D"]],
+      ["Ellipse", ["O"]],
+      ["Arrow", ["A"]],
+      ["Line", ["L"]],
+      ["Draw", ["P"]],
+      ["Text", ["T"], "or double-click the board"],
+      ["Sticky note", ["N"]],
+      ["Frame", ["F"]],
+      ["Image", ["9"]],
+      ["Eraser", ["E"]],
+      ["Laser pointer", ["K"]],
+      ["Keep the tool after drawing", ["Q"]],
     ],
   ],
   [
     "Editing",
     [
-      ["Undo, redo", `${MOD}Z  ${MOD}${SHIFT}Z`],
-      ["Duplicate", `${MOD}D`],
-      ["Group, ungroup", `${MOD}G  ${MOD}${SHIFT}G`],
-      ["Copy style, paste style", `${MOD}${ALT}C  ${MOD}${ALT}V`],
-      ["Bring forward, send backward", `${MOD}]  ${MOD}[`],
-      ["Lock in place", `${MOD}${SHIFT}L`],
-      ["Add link", `${MOD}K`],
-      ["Delete", "Del"],
+      ["Undo", [`${MOD}Z`]],
+      ["Redo", [`${MOD}${SHIFT}Z`]],
+      ["Select everything", [`${MOD}A`]],
+      ["Duplicate", [`${MOD}D`]],
+      ["Copy style", [`${MOD}${ALT}C`]],
+      ["Paste style", [`${MOD}${ALT}V`]],
+      ["Add a link", [`${MOD}K`]],
+      ["Lock or unlock in place", [`${MOD}${SHIFT}L`]],
+      ["Delete", ["Del"]],
+    ],
+  ],
+  [
+    "Arranging",
+    [
+      ["Group", [`${MOD}G`]],
+      ["Ungroup", [`${MOD}${SHIFT}G`]],
+      ["Bring forward", [`${MOD}]`]],
+      ["Send backward", [`${MOD}[`]],
+      ["Bring to front", [`${MOD}${SHIFT}]`]],
+      ["Send to back", [`${MOD}${SHIFT}[`]],
+      ["Space evenly across", [`${ALT}H`]],
+      ["Space evenly down", [`${ALT}V`]],
+      ["Flip horizontally", [`${SHIFT}H`]],
+      ["Flip vertically", [`${SHIFT}V`]],
     ],
   ],
   [
     "View",
     [
-      ["Zoom in, out", `${MOD}+  ${MOD}−`],
-      ["Zoom to 100%", `${SHIFT}0`],
-      ["Fit everything", `${SHIFT}1`],
-      ["Fit selection", `${SHIFT}2`],
-      ["Show grid", `${MOD}'`],
-      ["Snap to objects", `${ALT}S`],
+      ["Zoom in", [`${MOD}+`]],
+      ["Zoom out", [`${MOD}-`]],
+      ["Zoom to 100%", [`${SHIFT}0`]],
+      ["Fit everything", [`${SHIFT}1`]],
+      ["Fit the selection", [`${SHIFT}2`]],
+      ["Show or hide the grid", [`${MOD}'`]],
+      ["Snap to objects", [`${ALT}S`]],
     ],
   ],
   [
     "Drawlith",
     [
-      ["Command palette", `${MOD}/`],
-      ["Find on board", `${MOD}F`],
-      ["Export", `${MOD}${SHIFT}E`],
-      ["Open a file", `${MOD}O`],
-      ["Show or hide the side panel", `${MOD}.`],
-      ["This list", "?"],
+      ["Search commands", [`${MOD}/`]],
+      ["Find text on the board", [`${MOD}F`]],
+      ["Export", [`${MOD}${SHIFT}E`]],
+      ["Open a file", [`${MOD}O`]],
+      ["This list", ["?"]],
     ],
   ],
 ];
 
 export function ShortcutsDialog({ onClose }: { onClose(): void }) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const groups = GROUPS.map(([name, rows]) => [name, q ? rows.filter(([what]) => what.toLowerCase().includes(q) || name.toLowerCase().includes(q)) : rows] as const).filter(
+    ([, rows]) => rows.length,
+  );
   return (
-    <Dialog title="Keyboard shortcuts" onClose={onClose} wide>
-      <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
-        {GROUPS.map(([group, rows]) => (
-          <section key={group}>
-            <h3 className="mb-1 text-[12px] font-medium text-muted">{group}</h3>
-            <dl>
-              {rows.map(([what, keys]) => (
-                <div key={what} className="flex items-baseline justify-between gap-4 border-b border-rule/70 py-1.5 text-[13px] last:border-0">
-                  <dt>{what}</dt>
-                  <dd className="text-right font-medium whitespace-pre text-muted">{keys}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
+    <Dialog title="Keyboard shortcuts" description="Press ? on the board to open this list again." size="lg" onClose={onClose}>
+      <div className="sticky top-0 z-10 -mx-6 bg-paper px-6 pb-3">
+        <label className="relative block">
+          <Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search, e.g. group, zoom, arrow"
+            aria-label="Search shortcuts"
+            className="h-10 w-full rounded-[8px] border border-rule bg-paper-2 pr-3 pl-10 text-[15px] placeholder:text-muted focus:border-cobalt focus:bg-paper focus:ring-2 focus:ring-cobalt/25 focus:outline-none"
+          />
+        </label>
       </div>
+      {groups.length === 0 ? (
+        <p className="py-10 text-center text-[14px] text-muted">No shortcut matches “{query.trim()}”.</p>
+      ) : (
+        <div className="space-y-6">
+          {groups.map(([group, rows]) => (
+            <section key={group} aria-labelledby={`sc-${group}`}>
+              <h3 id={`sc-${group}`} className="mb-1 text-[14px] font-semibold">
+                {group}
+              </h3>
+              <dl className="-mx-2">
+                {rows.map(([what, combos, note]) => (
+                  <div key={what} className="flex min-h-10 items-center gap-4 rounded-[6px] px-2 py-1 hover:bg-paper-2">
+                    <dt className="flex-1 text-[14px]">{what}</dt>
+                    <dd className="flex shrink-0 items-center gap-2">
+                      {combos.map((c) => (
+                        <Keys key={c} combo={c} />
+                      ))}
+                      {note && <span className="text-[13px] text-muted">{note}</span>}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      )}
     </Dialog>
   );
 }

@@ -1,0 +1,379 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import {
+  Button as AriaButton,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+  TooltipTrigger,
+} from "react-aria-components";
+import type { Peer } from "@/features/sync/realtime";
+import type { SyncStatus } from "@/features/sync/scene-sync";
+import { IconButton, Tip } from "@/ui/button";
+import { Icon } from "@/ui/icons";
+import { DropMenu, menuItemClass, MenuRow, type MenuEntry } from "@/ui/menu";
+import { Mark } from "@/ui/wordmark";
+import { Presence, SyncState } from "../sync-pill";
+import { MOD, SHIFT } from "./keys";
+
+/** A floating instrument: dark, compact, sitting on the canvas. */
+export function Instrument({
+  children,
+  className = "",
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <div
+      role={label ? "group" : undefined}
+      aria-label={label}
+      className={`rise pointer-events-auto flex h-11 items-center gap-0.5 rounded-[12px] bg-inst p-1 text-on-inst shadow-inst ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Sep() {
+  return (
+    <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />
+  );
+}
+
+/** Top left: back to your boards, where this board lives, and its name. */
+export function BoardChip({
+  name,
+  folder,
+  canRename,
+  onRename,
+  showBack,
+  narrow,
+}: {
+  name: string;
+  folder: { id: string; name: string } | null;
+  canRename: boolean;
+  onRename(name: string): void;
+  showBack: boolean;
+  narrow: boolean;
+}) {
+  const home = folder ? `/?folder=${folder.id}` : "/";
+  return (
+    <Instrument className="min-w-0 pr-1.5" label="Board">
+      {showBack ? (
+        <TooltipTrigger delay={350} closeDelay={0}>
+          <Link
+            href={home}
+            aria-label={
+              folder ? `Back to ${folder.name}` : "Back to all boards"
+            }
+            className="group flex h-9 shrink-0 items-center gap-1 rounded-[8px] pr-1.5 pl-1.5 outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+          >
+            <Icon
+              name="back"
+              size={16}
+              className="text-on-inst-muted group-hover:text-on-inst"
+            />
+            <Mark size={24} />
+          </Link>
+          <Tip
+            placement="bottom"
+            title={folder ? `Back to ${folder.name}` : "All boards"}
+          />
+        </TooltipTrigger>
+      ) : (
+        <span className="grid h-9 place-items-center px-1.5">
+          <Mark size={24} />
+        </span>
+      )}
+      {!narrow && showBack && (
+        <Link
+          href={home}
+          className="ml-1 max-w-40 shrink-0 truncate text-[14px] text-on-inst-muted hover:text-on-inst"
+        >
+          {folder?.name ?? "All boards"}
+        </Link>
+      )}
+      {!narrow && showBack && (
+        <span aria-hidden="true" className="px-1.5 text-on-inst-muted">
+          /
+        </span>
+      )}
+      <BoardName name={name} canRename={canRename} onRename={onRename} />
+    </Instrument>
+  );
+}
+
+/** The board's name, edited in place. Enter or leaving the field saves; Escape cancels. */
+function BoardName({
+  name,
+  canRename,
+  onRename,
+}: {
+  name: string;
+  canRename: boolean;
+  onRename(n: string): void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (!canRename)
+    return (
+      <h1 className="truncate px-1.5 text-[14px] font-semibold">{name}</h1>
+    );
+  return (
+    <input
+      aria-label="Board name"
+      value={draft ?? name}
+      maxLength={200}
+      onFocus={(e) => {
+        setDraft(name);
+        e.target.select();
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => {
+        const cancelled = e.currentTarget.dataset.cancel === "1";
+        delete e.currentTarget.dataset.cancel;
+        if (
+          !cancelled &&
+          draft !== null &&
+          draft.trim() &&
+          draft.trim() !== name
+        )
+          onRename(draft);
+        setDraft(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.currentTarget.dataset.cancel = "1";
+        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+      }}
+      title="Rename board"
+      className="h-9 max-w-[min(360px,50vw)] min-w-12 truncate rounded-[8px] bg-transparent px-1.5 text-[14px] font-semibold text-on-inst outline-none [field-sizing:content] hover:bg-inst-2 focus:bg-paper focus:text-ink focus:ring-2 focus:ring-cobalt"
+    />
+  );
+}
+
+/** Top right: who's here, whether it's saved, history, sharing and the board menu. */
+export function BoardActions({
+  status,
+  peers,
+  narrow,
+  onShare,
+  onHistory,
+  menu,
+  onMenu,
+  onUndo,
+  onRedo,
+}: {
+  status: SyncStatus;
+  peers: Peer[];
+  narrow: boolean;
+  onShare?: () => void;
+  onHistory?: () => void;
+  menu: MenuEntry[];
+  onMenu(id: string): void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+}) {
+  return (
+    <Instrument className="shrink-0" label="Board actions">
+      {narrow && onUndo && (
+        <>
+          <IconButton
+            tone="inst"
+            icon="undo"
+            label="Undo"
+            size={36}
+            onPress={onUndo}
+          />
+          <IconButton
+            tone="inst"
+            icon="redo"
+            label="Redo"
+            size={36}
+            onPress={onRedo}
+          />
+          <Sep />
+        </>
+      )}
+      <Presence peers={peers} />
+      <SyncState status={status} compact={narrow} />
+      {onHistory && !narrow && (
+        <IconButton
+          tone="inst"
+          icon="history"
+          label="Version history"
+          hint="See earlier versions of this board and restore one."
+          size={36}
+          onPress={onHistory}
+        />
+      )}
+      <DropMenu
+        label="Board menu"
+        trigger={
+          <TooltipTrigger delay={350} closeDelay={0}>
+            <AriaButton
+              aria-label="Board menu"
+              className="grid size-9 shrink-0 place-items-center rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule aria-expanded:bg-inst-2"
+            >
+              <Icon name="more" />
+            </AriaButton>
+            <Tip
+              placement="bottom"
+              title="Board menu"
+              hint="Open, export, background, grid and theme."
+            />
+          </TooltipTrigger>
+        }
+        items={menu}
+        onAction={onMenu}
+      />
+      {onShare && (
+        <AriaButton
+          onPress={onShare}
+          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-on-inst px-3.5 text-[14px] font-semibold text-inst outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-on-inst/90"
+        >
+          Share
+        </AriaButton>
+      )}
+    </Instrument>
+  );
+}
+
+/** Bottom left: undo and redo, and how close you are to the board. */
+export function ViewControls({
+  zoom,
+  canEdit,
+  stacked,
+  run,
+  onShortcuts,
+}: {
+  zoom: number;
+  canEdit: boolean;
+  /** Stack vertically when the tray needs the width. */
+  stacked: boolean;
+  run(action: string): void;
+  onShortcuts(): void;
+}) {
+  return (
+    <div className={`pointer-events-auto flex gap-2 ${stacked ? "flex-col-reverse items-start" : ""}`}>
+      {canEdit && (
+        <Instrument label="History">
+          <IconButton
+            tone="inst"
+            icon="undo"
+            label="Undo"
+            shortcut={`${MOD}Z`}
+            tooltip="top"
+            size={36}
+            onPress={() => run("undo")}
+          />
+          <IconButton
+            tone="inst"
+            icon="redo"
+            label="Redo"
+            shortcut={`${MOD}${SHIFT}Z`}
+            tooltip="top"
+            size={36}
+            onPress={() => run("redo")}
+          />
+        </Instrument>
+      )}
+      <Instrument label="Zoom">
+        <IconButton
+          tone="inst"
+          icon="minus"
+          label="Zoom out"
+          shortcut={`${MOD}−`}
+          tooltip="top"
+          size={36}
+          onPress={() => run("zoomOut")}
+        />
+        <MenuTrigger>
+          <TooltipTrigger delay={350} closeDelay={0}>
+            <AriaButton
+              aria-label={`Zoom ${zoom}%`}
+              className="h-9 min-w-14 rounded-[8px] px-1.5 text-[13px] font-semibold tabular-nums outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 aria-expanded:bg-inst-2"
+            >
+              {zoom}%
+            </AriaButton>
+            <Tip
+              placement="top"
+              title="Zoom"
+              hint="Fit everything, fit the selection, or go back to 100%."
+            />
+          </TooltipTrigger>
+          <Popover
+            placement="top start"
+            offset={10}
+            className="rise min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc outline-none"
+          >
+            <Menu
+              aria-label="Zoom"
+              className="outline-none"
+              onAction={(k) => run(String(k))}
+            >
+              <MenuItem
+                id="zoomToFit"
+                textValue="Fit everything"
+                className={menuItemClass()}
+              >
+                <MenuRow
+                  label="Fit everything"
+                  icon="fit"
+                  shortcut={`${SHIFT}1`}
+                />
+              </MenuItem>
+              <MenuItem
+                id="zoomToFitSelection"
+                textValue="Fit selection"
+                className={menuItemClass()}
+              >
+                <MenuRow
+                  label="Fit selection"
+                  icon="select"
+                  shortcut={`${SHIFT}2`}
+                />
+              </MenuItem>
+              <MenuItem
+                id="resetZoom"
+                textValue="Zoom to 100%"
+                className={menuItemClass()}
+              >
+                <MenuRow
+                  label="Zoom to 100%"
+                  icon="search"
+                  shortcut={`${SHIFT}0`}
+                />
+              </MenuItem>
+            </Menu>
+          </Popover>
+        </MenuTrigger>
+        <IconButton
+          tone="inst"
+          icon="plus"
+          label="Zoom in"
+          shortcut={`${MOD}+`}
+          tooltip="top"
+          size={36}
+          onPress={() => run("zoomIn")}
+        />
+      </Instrument>
+      <Instrument label="Help">
+        <IconButton
+          tone="inst"
+          icon="help"
+          label="Keyboard shortcuts"
+          hint="Every key Drawlith knows, searchable."
+          shortcut="?"
+          tooltip="top"
+          size={36}
+          onPress={onShortcuts}
+        />
+      </Instrument>
+    </div>
+  );
+}
