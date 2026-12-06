@@ -35,6 +35,11 @@ repository). The fonts keep the licences their authors publish them under: Virgi
 Nunito, Lilita One, Cascadia Code, Liberation Sans, Xiaolai and Assistant are open-source fonts
 (mostly SIL Open Font License 1.1), and Comic Shanns is MIT-licensed.
 
+### Interface font
+
+The interface is set in Familjen Grotesk (SIL Open Font License 1.1), served through
+`next/font/google`.
+
 ## Other dependencies
 
 All other runtime dependencies (Next.js, React, supabase-js, idb, jsPDF, react-aria-components)
