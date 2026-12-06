@@ -37,7 +37,7 @@ Nunito, Lilita One, Cascadia Code, Liberation Sans, Xiaolai and Assistant are op
 
 ### Interface font
 
-The interface is set in Familjen Grotesk (SIL Open Font License 1.1), served through
+The interface is set in Instrument Sans (SIL Open Font License 1.1), served through
 `next/font/google`.
 
 ## Other dependencies

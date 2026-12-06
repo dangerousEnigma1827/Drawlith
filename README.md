@@ -10,14 +10,15 @@ file storage and realtime.
 
 - **Drawing:** Excalidraw's drawing engine (shapes, arrows with binding, freehand with pen
   pressure, text, images, frames, grouping, layers, snapping, alignment, libraries, clean or
-  sketched lines, undo/redo, light/dark) inside Drawlith's own editor interface: a tool rail, a
-  style inspector, a library panel, a command palette (`Ctrl+/`), find on board (`Ctrl+F`), an
+  sketched lines, undo/redo, light/dark) inside Drawlith's own editor interface: a labelled tool
+  tray, a style bar that appears beside the selection, a library panel, a command palette (`Ctrl+/`), find on board (`Ctrl+F`), an
   export dialog and its own context menu. Excalidraw's built-in UI is hidden; Drawlith drives the
   engine through its public API plus a small bridge pinned to `@excalidraw/excalidraw` 0.18.1
   (`src/features/editor/engine.ts`), so check that file when upgrading. Drawlith adds sticky
   notes (`N`) and keeps images at full resolution up to 4096px, where Excalidraw would downscale
   them to 1440px.
-- **Boards:** a dashboard with nested folders, drag-to-move, search across board names and the
+- **Boards:** a keyboard-driven index of boards with a large preview of the focused one, nested
+  folders, drag-to-move, search across board names and the
   text inside boards, sorting, thumbnails, duplicate, rename, bulk move and bulk trash.
 - **Trash:** restore or permanently delete, individually or in bulk. Items are deleted
   automatically 30 days after you trash them.
