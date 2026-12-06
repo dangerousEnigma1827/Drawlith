@@ -221,6 +221,11 @@ isOneToOne: false
 "scene_role":
 { Args: { "p_scene": string }; Returns: string
                            },
+"search_scenes":
+{ Args: { "p_query": string }; Returns: {
+              "created_at": string,"folder_id": string,"id": string,"name": string,"owner_id": string,"updated_at": string
+            }[]
+                           },
 "snapshot_scene":
 { Args: { "p_label"?: string,"p_scene": string }; Returns: string
                            },
