@@ -6,7 +6,7 @@ import { displayName, useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase/client";
 import { Button, Field } from "@/ui/button";
 import { Splash } from "@/ui/splash";
-import { Wordmark } from "@/ui/wordmark";
+import { AuthShell } from "@/ui/auth-shell";
 
 const NAME_KEY = "drawlith:guest-name";
 
@@ -71,27 +71,26 @@ export default function JoinPage() {
   }
 
   if (token === "") return <Splash title="This share link is incomplete">Ask the owner to send it again.</Splash>;
-  if (token === null || session.status === "loading" || autoJoin) return <Splash title="Opening board…" />;
+  if (token === null || session.status === "loading" || autoJoin) return <Splash busy title="Opening board…" />;
 
   return (
-    <main className="grid min-h-dvh place-items-center px-6">
-      <form onSubmit={join} className="w-full max-w-sm space-y-4">
-        <Wordmark className="mb-8" />
-        <h1 className="text-2xl font-semibold tracking-tight">You've been invited to a board</h1>
-        <p className="text-pencil">Choose the name others will see next to your cursor. No account needed.</p>
-        <label className="block space-y-1.5">
-          <span className="text-sm font-medium">Your name</span>
-          <Field required autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
+    <AuthShell>
+      <form onSubmit={join}>
+        <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.02em]">You're invited to a board</h1>
+        <p className="mt-2 text-[15px] leading-[22px] text-muted">Pick the name others see next to your cursor. You don't need an account.</p>
+        <label className="mt-8 block">
+          <span className="mb-1.5 block text-[13px] font-medium">Your name</span>
+          <Field required autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" className="h-10 text-[15px]" />
         </label>
-        <Button type="submit" variant="primary" className="w-full justify-center" disabled={busy || !name.trim()}>
+        <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" disabled={busy || !name.trim()}>
           {busy ? "Joining…" : "Open board"}
         </Button>
         {error && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="mt-4 text-[13px] text-danger">
             {error}
           </p>
         )}
       </form>
-    </main>
+    </AuthShell>
   );
 }
