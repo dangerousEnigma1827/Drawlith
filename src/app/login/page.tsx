@@ -29,7 +29,11 @@ export default function LoginPage() {
       options: { shouldCreateUser: true, emailRedirectTo: `${location.origin}/` },
     });
     setBusy(false);
-    if (error) return setError(error.message);
+    if (error) {
+      // supabase-js reports an unreachable server as a bare "Failed to fetch".
+      const unreachable = /fetch|network/i.test(error.message);
+      return setError(unreachable ? "Can't reach the Drawlith server. Check your connection and try again." : error.message);
+    }
     setStep("code");
   }
 
