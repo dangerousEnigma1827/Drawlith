@@ -125,7 +125,8 @@ export function splitCombo(combo: string): string[] {
 
 export function Keys({ combo, tone = "paper", className = "" }: { combo: string; tone?: "paper" | "inst"; className?: string }) {
   return (
-    <kbd aria-label={combo} className={`inline-flex shrink-0 gap-1 ${className}`}>
+    <kbd className={`inline-flex shrink-0 gap-1 ${className}`}>
+      <span className="sr-only">{combo}</span>
       {splitCombo(combo).map((k, i) => (
         <span key={i} aria-hidden="true" className={`key ${tone === "inst" ? "key-inst" : ""}`}>
           {k}
