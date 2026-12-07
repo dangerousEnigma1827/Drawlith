@@ -15,12 +15,16 @@ file storage and realtime.
   apply to the selection only, never to the next shape), a library panel, a command palette (`Ctrl+/`), find on board (`Ctrl+F`), an
   export dialog and its own context menu. Excalidraw's built-in UI is hidden; Drawlith drives the
   engine through its public API plus a small bridge pinned to `@excalidraw/excalidraw` 0.18.1
-  (`src/features/editor/engine.ts`), so check that file when upgrading. Drawlith keeps images at full resolution up to 4096px, where Excalidraw would downscale
+  (`src/features/editor/engine.ts`), so check that file when upgrading. `scripts/patch-excalidraw.mjs`
+  (run before `dev` and `build`) raises the engine's 5px padding for text inside shapes to 12px;
+  it stops the build if an engine upgrade moves that constant. Drawlith keeps images at full resolution up to 4096px, where Excalidraw would downscale
   them to 1440px.
-- **Notes and teaching:** sticky notes (`N`) in six colours, ready to type on; text boxes (`B`)
-  that grow as you write; list shortcuts while typing (`- ` bullet, `[] ` checkbox, `Alt+Enter`
-  ticks it, `Enter` continues the list); templates (Kanban, meeting notes, Cornell notes, mind map,
-  pros and cons, timeline); an outline of everything written on the board, by frame, to read,
+- **Notes and teaching:** sticky notes (`N`) in six colours, ready to type on; text boxes (`B`);
+  shapes that fit their text: a rectangle you write in grows wider and then taller as you type,
+  wrapping at 480px, and shrinks back (never below the size you drew), measured with the real
+  font. Dragging a side fixes the width you chose; *Shape size* in the properties panel switches
+  between *Fit text* and *Fixed*. List shortcuts while typing (`- ` bullet, `[] ` checkbox,
+  `Alt+Enter` ticks it, `Enter` continues the list); an outline of everything written on the board, by frame, to read,
   filter and jump to; and a present mode that shows each frame full screen with the laser on.
   Screen readers hear the current tool and selection.
 - **Boards:** a home page with a folder tree (nested folders that open in place), recent boards,

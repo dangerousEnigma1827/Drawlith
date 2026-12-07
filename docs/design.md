@@ -23,10 +23,14 @@ dashboard was a sidebar and a grid of cards. Every secondary surface was an afte
    It keeps the canvas primary, makes every tool readable by name, and still keeps one-key
    shortcuts for experts.
 
-For the dashboard: a card grid (rejected as generic), a desktop-style file tree (heavy for
-tens of boards), and **an index with a live preview** (chosen): a fast, keyboard-driven list of
-boards with a large preview of the focused one. You scan names and recognise drawings at once,
-and you can arrow through boards without opening them.
+For the home page: **a library on a table.** The page is a slightly darker table (`table`), and
+every board is a white sheet lying on it, showing its drawing, with its name written underneath
+rather than boxed into a card. The board you touched last is the way back in: a large sheet with
+its name set in display type and an *Open* action, with the next few recent boards beside it.
+The grid begins with a blank dashed sheet, *New board*, so creating sits where boards live.
+Before the first board there is one large sheet whose strokes draw themselves once, and the
+sheet itself is the button. Folders are a tree in the sidebar; the active place is a small sheet
+on the table too. No statistics, gradients or filler cards: empty table is intentional space.
 
 ## Principles
 
@@ -72,17 +76,25 @@ swatch always looks like what it draws.
 | `cobalt-ink` text on cobalt | `#ffffff` | `#0d1020` |
 | `danger` | `#d1342f` | `#ff8a80` |
 | `ok` | `#1f8a4c` | `#6fd39a` |
-| `note` sticky note paper | `#ffe58a` | same, inverted by the engine |
+| `table` the home page's surface, under sheets | `#f3f4f6` | `#131418` |
+| `rule-strong` hovered borders | `#c4c8d0` | `#474b55` |
+| `focus-edge` / `focus-halo` text field focus | cobalt mixed into the rule / cobalt at 16% | same mix |
+| `note` sticky note paper (yellow) | `#ffec99` | same, inverted by the engine |
 
 The board itself defaults to pure white; in dark mode the engine inverts it to near-black.
 
 ## Type
 
-Instrument Sans (variable, OFL), one family. Contrast comes from weight and width.
+Mona Sans (variable, OFL), one family with a width axis, and the width is the identity: page
+titles and display lines are set **wide** (`wdth` 116, weight 620, tracking −0.03em), the
+interface at normal width, the wordmark **condensed** (`wdth` 78, weight 760). Body text sits at
+weight 430; Tailwind's semibold and medium are pulled to 580 and 520 because the face runs heavy
+at small sizes. Instrument Sans, used before, read as generic at interface sizes.
 
 | Use | Size / line | Weight |
 |---|---|---|
-| Page title | 40 / 44, width 90, tracking −0.02em | 650 |
+| Page title (`display`) | 34 / 40, wide | 620 |
+| Display line (continue, first board) | 26–28 / 32–34, wide | 620 |
 | Dialog and section title | 20 / 26 | 600 |
 | Panel heading, board name | 16 / 22 | 600 |
 | Body and controls | 14 / 20 | 450–500 |
@@ -107,6 +119,27 @@ off.
 ## States
 
 Hover: surface tint. Pressed: one step darker. Active tool or toggled option: cobalt fill.
-Keyboard focus: a 2px cobalt ring offset 2px, on every control. Disabled: 40% opacity and no
+Keyboard focus: a 2px cobalt ring offset 2px, on every button and link. Text fields are
+different, because they take focus on every click: the `field` class warms the border toward
+cobalt and adds a soft 3px halo; `field-inst` does the same on dark instruments and stays dark
+while you type (it no longer flips to a white slab with a hard blue ring). Every pressable
+element shows a pointer and disabled ones don't (global rule in `globals.css`); on the canvas the
+engine's cursors stand (crosshair to draw, move, resize arrows, grab) except the text tool, which
+shows an I-beam. Disabled: 40% opacity and no
 pointer. Loading: skeletons with the shape of the content, never spinners on whole pages.
 Empty: say what this place is for and give the one action that fills it.
+
+## Notes and shapes that fit their text
+
+A sticky note is a 224px square of paper in one of six canvas fills (yellow, pink, blue, green,
+orange, violet: the engine's own palette, so notes sit with everything else), 6px corners, no
+stroke, and a faint contact shadow 3px below: no folded corner or curl. Text is Nunito 20 from
+the top left. The note keeps its width and grows downwards as you write.
+
+Any rectangle you write in fits its text (`src/features/editor/autosize.ts`): it grows wider with
+the longest line up to 480px, then wraps and grows taller, and shrinks back as text goes, never
+below the size you drew. Widths come from canvas text metrics in the real font, the same way the
+engine measures. Dragging a side fixes the width you chose (height still fits); *Shape size* in
+the properties panel switches between *Fit text* and *Fixed*. The setting is stored on the shape
+(`customData.drawlithFit`), so it syncs, exports and undoes with the typing that caused it. Text
+inside shapes has 12px padding (the engine's 5px is raised by `scripts/patch-excalidraw.mjs`).
