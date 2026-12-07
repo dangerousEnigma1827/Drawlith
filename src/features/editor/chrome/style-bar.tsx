@@ -6,6 +6,7 @@ import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger } 
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
+import { canFit, fitOf } from "../autosize";
 import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { ALT, MOD, SHIFT } from "./keys";
 
@@ -466,6 +467,17 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
         ]}
         onPick={(v) => run("changeTextAlign", v)}
       />
+      {m.sel.some(canFit) && (
+        <Options
+          title="Shape size"
+          value={common(m.sel.filter(canFit), (e) => (fitOf(e) ? "fit" : "fixed"), "fixed")}
+          options={[
+            ["fit", "Fits the text", <span key="f" className="text-[13px] font-medium">Fit text</span>],
+            ["fixed", "Stays as drawn", <span key="x" className="text-[13px] font-medium">Fixed</span>],
+          ]}
+          onPick={(v) => run("drawlith:fit", v === "fit")}
+        />
+      )}
       {m.texts.some((t) => t.type === "text" && t.containerId) && (
         <Options
           title="Position in shape"
@@ -648,7 +660,7 @@ function ColorPicker({ title, colors, value, onPick }: { title: string; colors: 
             if (e.key === "Enter") commit();
             if (e.key === "Escape") setDraft(null);
           }}
-          className="h-9 min-w-0 flex-1 rounded-[8px] border border-rule bg-paper px-2.5 font-mono text-[13px] uppercase outline-none placeholder:text-muted focus:border-cobalt focus:ring-2 focus:ring-cobalt/25"
+          className="field h-9 min-w-0 flex-1 rounded-[8px] px-2.5 font-mono text-[13px] uppercase"
         />
         {eyedropper && (
           <TooltipTrigger delay={350} closeDelay={0}>

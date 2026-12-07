@@ -1,0 +1,136 @@
+import { FONT_FAMILY, newElementWith } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState } from "@excalidraw/excalidraw/types";
+
+/**
+ * Shapes that fit their text. A rectangle with a label grows as you type (wider up to `maxW`,
+ * then taller, wrapping), shrinks back as text goes (never below `minW` × `minH`), and keeps its
+ * padding. The setting lives on the shape (`customData.drawlithFit`), so it syncs and exports:
+ * an object means "fit", `false` means the size is fixed, absent means not decided yet.
+ */
+export type Fit = { minW: number; minH: number; maxW: number };
+
+/** The engine's text padding inside shapes; scripts/patch-excalidraw.mjs sets the same value. */
+export const PAD = 12;
+/** How wide a shape grows before its text starts wrapping. */
+export const WRAP_AT = 480;
+/** How far a sticky note's shadow sits below it. */
+export const SHADOW_DROP = 3;
+
+type Custom = { drawlithFit?: Fit | false } | undefined;
+export const fitOf = (e: ExcalidrawElement) => (e.customData as Custom)?.drawlithFit;
+export const canFit = (e: ExcalidrawElement) => e.type === "rectangle" && !!e.boundElements?.some((b) => b.type === "text");
+/** Fit a shape exactly around its text, from its current width up to the wrap width. */
+export const hugging = (e: ExcalidrawElement): Fit => ({ minW: 0, minH: 0, maxW: Math.max(e.width, WRAP_AT) });
+
+// ---------------------------------------------------------------------------
+// Measuring with the real font, the way the engine does (canvas advance widths).
+
+const FAMILY = Object.fromEntries(Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]));
+let ctx: CanvasRenderingContext2D | null = null;
+const fontOf = (t: Pick<ExcalidrawTextElement, "fontSize" | "fontFamily">) => `${t.fontSize}px ${FAMILY[t.fontFamily] ?? "sans-serif"}, Segoe UI Emoji`;
+function widthOf(line: string, font: string) {
+  ctx ??= document.createElement("canvas").getContext("2d")!;
+  ctx.font = font;
+  return ctx.measureText(line).width;
+}
+
+/** Greedy word wrap, breaking long words by character: the same rule the engine uses. */
+export function wrap(text: string, maxWidth: number, measure: (s: string) => number) {
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    if (measure(line) <= maxWidth) {
+      out.push(line);
+      continue;
+    }
+    let cur = "";
+    for (const token of line.split(/(\s+)/).filter(Boolean)) {
+      if (/^\s+$/.test(token) || measure(cur + token) <= maxWidth) {
+        cur += token;
+        continue;
+      }
+      if (cur) out.push(cur.trimEnd());
+      cur = "";
+      for (const ch of Array.from(token)) {
+        if (cur && measure(cur + ch) > maxWidth) {
+          out.push(cur);
+          cur = "";
+        }
+        cur += ch;
+      }
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+/** The size a shape needs for its text, and where the text sits inside it. */
+export function layout(text: Pick<ExcalidrawTextElement, "originalText" | "fontSize" | "fontFamily" | "lineHeight">, fit: Fit, measure?: (s: string) => number) {
+  const font = fontOf(text);
+  const m = measure ?? ((s: string) => widthOf(s, font));
+  const natural = Math.max(0, ...text.originalText.split("\n").map(m));
+  const inner = Math.min(Math.max(natural, fit.minW - 2 * PAD), Math.max(fit.maxW, fit.minW) - 2 * PAD);
+  const w = Math.ceil(inner + 2 * PAD);
+  const lines = wrap(text.originalText, w - 2 * PAD, m);
+  const tw = Math.max(...lines.map(m));
+  const th = lines.length * text.fontSize * text.lineHeight;
+  return { w, h: Math.max(fit.minH, Math.ceil(th + 2 * PAD)), text: lines.join("\n"), tw, th };
+}
+
+// ---------------------------------------------------------------------------
+
+const resized = new Set<string>();
+
+/**
+ * Elements to replace so that every fitting shape you are working on matches its text, or null
+ * if all fit already. Only shapes being edited or selected here are touched, so two people's
+ * slightly different font metrics never fight over a shape.
+ */
+export function fitScene(elements: readonly ExcalidrawElement[], s: AppState): ExcalidrawElement[] | null {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const edited = s.editingTextElement;
+  const editing = edited && "containerId" in edited ? (edited.containerId ?? null) : null;
+  const scope = new Set([...Object.keys(s.selectedElementIds), ...(editing ? [editing] : [])]);
+  const changed: ExcalidrawElement[] = [];
+
+  for (const id of scope) {
+    const c = byId.get(id);
+    // shortcut: rotated shapes keep the engine's own sizing; fitting them would shift their centre.
+    if (!c || c.isDeleted || !canFit(c) || c.angle) continue;
+    let fit = fitOf(c);
+    // Dragging a side sets the size you chose: that width from now on, at least that height.
+    if (s.isResizing) {
+      if (fit) resized.add(c.id);
+      continue;
+    }
+    if (resized.delete(c.id) && fit) fit = { minW: c.width, minH: c.height, maxW: c.width };
+    // A shape starts fitting the first time you write in it, never smaller than you drew it.
+    // Notes (including ones made before fitting existed) keep their width and grow downwards.
+    const isNote = (c.customData as { drawlithNote?: string } | undefined)?.drawlithNote === "note";
+    if (fit === undefined && editing === c.id) fit = { minW: c.width, minH: c.height, maxW: isNote ? c.width : Math.max(c.width, WRAP_AT) };
+    if (!fit) continue;
+
+    const textId = c.boundElements!.find((b) => b.type === "text")!.id;
+    const t = byId.get(textId) as ExcalidrawTextElement | undefined;
+    if (!t || t.isDeleted) continue;
+    const l = layout(t, fit);
+    const x = t.textAlign === "left" ? c.x + PAD : t.textAlign === "right" ? c.x + l.w - PAD - l.tw : c.x + (l.w - l.tw) / 2;
+    const y = t.verticalAlign === "top" ? c.y + PAD : t.verticalAlign === "bottom" ? c.y + l.h - PAD - l.th : c.y + (l.h - l.th) / 2;
+
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+    const sameFit = JSON.stringify(fitOf(c)) === JSON.stringify(fit);
+    if (!sameFit || !near(c.width, l.w) || !near(c.height, l.h)) {
+      changed.push(newElementWith(c, { width: l.w, height: l.h, customData: { ...c.customData, drawlithFit: fit } }));
+    }
+    if (t.text !== l.text || !near(t.x, x) || !near(t.y, y) || !near(t.width, l.tw) || !near(t.height, l.th)) {
+      changed.push(newElementWith(t, { text: l.text, x, y, width: l.tw, height: l.th }));
+    }
+    // A sticky note's shadow follows its sheet.
+    for (const sh of elements) {
+      if (sh.isDeleted || !c.groupIds[0] || sh.groupIds[0] !== c.groupIds[0] || (sh.customData as { drawlithNote?: string } | undefined)?.drawlithNote !== "shadow") continue;
+      const want = { x: c.x, y: c.y + SHADOW_DROP, width: l.w, height: l.h };
+      if (!near(sh.x, want.x) || !near(sh.y, want.y) || !near(sh.width, want.width) || !near(sh.height, want.height)) changed.push(newElementWith(sh, want));
+    }
+  }
+  return changed.length ? changed : null;
+}

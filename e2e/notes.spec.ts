@@ -4,7 +4,7 @@ import { createBoard, drawRectangle, newSignedInPage, serverElements, waitForSav
 type El = { type: string; text?: string; containerId?: string | null; backgroundColor: string; customData?: Record<string, unknown> };
 const els = async (id: string) => (await serverElements(id)).map((r) => r.data as unknown as El);
 
-test("text boxes, notes, list shortcuts, templates and the outline", async ({ browser }) => {
+test("text boxes, notes, list shortcuts and the outline", async ({ browser }) => {
   const { page } = await newSignedInPage(browser, "notes");
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -48,35 +48,13 @@ test("text boxes, notes, list shortcuts, templates and the outline", async ({ br
   const rects = all.filter((e) => e.type === "rectangle" && !e.customData);
   expect(rects.map((r) => r.backgroundColor).sort()).toEqual(["#d0ebff", "transparent"].sort());
 
-  // A template from the board menu, then the outline lists what is written.
-  await page.getByRole("button", { name: "Board menu" }).click();
-  await page.getByRole("menuitem", { name: "Templates…" }).click();
-  await page.getByRole("button", { name: /Cornell notes/ }).click();
+  // The outline lists what is written.
   await page.getByRole("button", { name: "Outline", exact: true }).click();
   const outline = page.getByRole("complementary", { name: "Outline" });
-  await expect(outline.getByRole("button", { name: "Cornell notes" })).toBeVisible();
   await expect(outline.getByRole("button", { name: /Note: Call Sam/ })).toBeVisible();
   await outline.getByRole("textbox", { name: "Filter the outline" }).fill("milk");
   await expect(outline.getByRole("button", { name: /Text box: Groceries/ })).toBeVisible();
   await expect(outline.getByRole("button", { name: /Note: Call Sam/ })).toHaveCount(0);
 
   expect(errors).toEqual([]);
-});
-
-test("mind-map arrows are bound to the idea and its branches", async ({ browser }) => {
-  const { page } = await newSignedInPage(browser, "mindmap");
-  const id = await createBoard(page);
-  await page.getByRole("button", { name: "Board menu" }).click();
-  await page.getByRole("menuitem", { name: "Templates…" }).click();
-  await page.getByRole("button", { name: /Mind map/ }).click();
-  await waitForSaved(page);
-  type Bound = El & { id: string; startBinding?: { elementId: string } | null; endBinding?: { elementId: string } | null; boundElements?: { id: string }[] | null };
-  const all = (await serverElements(id)).map((r) => r.data as unknown as Bound);
-  const arrows = all.filter((e) => e.type === "arrow");
-  expect(arrows).toHaveLength(4);
-  for (const a of arrows) {
-    const ends = [a.startBinding?.elementId, a.endBinding?.elementId];
-    expect(ends.every(Boolean)).toBe(true);
-    for (const end of ends) expect(all.find((e) => e.id === end)?.boundElements?.some((b) => b.id === a.id)).toBe(true);
-  }
 });

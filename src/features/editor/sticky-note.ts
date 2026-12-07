@@ -1,33 +1,40 @@
 import { CaptureUpdateAction, convertToExcalidrawElements, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { SHADOW_DROP, type Fit } from "./autosize";
 
-const SIZE = 200;
-const FOLD = 26;
+const SIZE = 224;
+const INK = "#1e1e1e";
 
-/** Note papers: the sheet and the darker underside shown by its folded corner. */
+/**
+ * Note paper, from the same palette as the canvas's own fills so notes sit with everything else.
+ * `fold` is kept for notes made before the redesign, whose folded corner still recolours.
+ */
 export const NOTE_COLORS = [
-  { name: "Yellow", paper: "#ffe58a", fold: "#f2c94c" },
-  { name: "Pink", paper: "#ffc9de", fold: "#f59ab9" },
-  { name: "Blue", paper: "#c6e2ff", fold: "#8fc1f5" },
-  { name: "Green", paper: "#c9f0cf", fold: "#8fd69b" },
-  { name: "Orange", paper: "#ffd5a8", fold: "#f7b06b" },
-  { name: "Violet", paper: "#e2d6ff", fold: "#bba4f7" },
+  { name: "Yellow", paper: "#ffec99", fold: "#fcc419" },
+  { name: "Pink", paper: "#fcc2d7", fold: "#f06595" },
+  { name: "Blue", paper: "#a5d8ff", fold: "#4dabf7" },
+  { name: "Green", paper: "#b2f2bb", fold: "#51cf66" },
+  { name: "Orange", paper: "#ffd8a8", fold: "#ff922b" },
+  { name: "Violet", paper: "#d0bfff", fold: "#9775fa" },
 ] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 
 type Part = "note" | "fold" | "shadow";
 const partOf = (e: ExcalidrawElement) => (e.customData as { drawlithNote?: Part } | undefined)?.drawlithNote;
 
+/** A note keeps its width and grows downwards as you write; it never gets smaller than a square. */
+export const NOTE_FIT: Fit = { minW: SIZE, minH: SIZE, maxW: SIZE };
+
 /**
- * A sticky note: a sheet of note paper lifted off the board (a soft shadow) with a folded corner,
- * and a text label written from the top left. The three parts are one group.
+ * A sticky note: a square of note paper with a faint contact shadow (no curl, no fold), written
+ * from the top left. Sheet and shadow are one group; the shadow follows the sheet as it grows.
  */
 export function insertStickyNote(api: ExcalidrawImperativeAPI, color: NoteColor = NOTE_COLORS[0]) {
-  const { x, y } = freeSpot(api, SIZE + 6, SIZE + 6);
-  const flat = { strokeColor: "transparent", fillStyle: "solid", strokeWidth: 1, roughness: 0 } as const;
+  const { x, y } = freeSpot(api, SIZE, SIZE + SHADOW_DROP);
+  const flat = { strokeColor: "transparent", fillStyle: "solid", strokeWidth: 1, roughness: 0, roundness: { type: 3, value: 6 } } as const;
   const created = convertToExcalidrawElements([
-    { type: "rectangle", x: x + 3, y: y + 6, width: SIZE, height: SIZE, backgroundColor: "#1b1d23", opacity: 12, roundness: { type: 3 }, ...flat },
+    { type: "rectangle", x, y: y + SHADOW_DROP, width: SIZE, height: SIZE, backgroundColor: INK, opacity: 14, ...flat },
     {
       type: "rectangle",
       x,
@@ -35,30 +42,15 @@ export function insertStickyNote(api: ExcalidrawImperativeAPI, color: NoteColor 
       width: SIZE,
       height: SIZE,
       backgroundColor: color.paper,
-      roundness: { type: 3 },
       ...flat,
-      label: { text: " ", fontSize: 20, fontFamily: 6, textAlign: "left", verticalAlign: "top", strokeColor: "#1b1d23" },
-    },
-    {
-      type: "line",
-      x: x + SIZE - FOLD,
-      y: y + SIZE,
-      backgroundColor: color.fold,
-      ...flat,
-      points: [
-        [0, 0],
-        [FOLD, -FOLD],
-        [0, -FOLD],
-        [0, 0],
-      ],
+      customData: { drawlithFit: NOTE_FIT },
+      label: { text: " ", fontSize: 20, fontFamily: 6, textAlign: "left", verticalAlign: "top", strokeColor: INK },
     },
   ] as never);
   const group = crypto.randomUUID();
-  const part = (e: ExcalidrawElement): Part | undefined =>
-    e.type === "line" ? "fold" : e.type !== "rectangle" ? undefined : e.boundElements?.length ? "note" : "shadow";
   const elements = created.map((e) => {
-    const p = part(e);
-    return { ...e, groupIds: [group], ...(p ? { customData: { drawlithNote: p } } : {}) };
+    const p: Part | undefined = e.type !== "rectangle" ? undefined : e.boundElements?.length ? "note" : "shadow";
+    return { ...e, groupIds: [group], ...(p ? { customData: { ...e.customData, drawlithNote: p } } : {}) };
   }) as ExcalidrawElement[];
   const note = elements.find((e) => partOf(e) === "note")!;
   api.updateScene({
@@ -127,27 +119,27 @@ export function freeSpot(api: ExcalidrawImperativeAPI, w: number, h: number) {
   return { x: cx, y: cy };
 }
 
-/**
- * A text box: a bordered box you write in. Its height follows the text as you type (the engine
- * grows a shape to fit its label); drag its sides to change the width.
- */
+/** A text box hugs what you write: one line tall and 240 wide to start, wrapping at 560. */
+export const TEXT_BOX_FIT: Fit = { minW: 240, minH: 0, maxW: 560 };
+
+/** A text box: a quiet bordered box to write in, which grows and shrinks with its text. */
 export function insertTextBox(api: ExcalidrawImperativeAPI) {
-  const { x, y } = freeSpot(api, 320, 64);
+  const { x, y } = freeSpot(api, 240, 54);
   const [box, ...rest] = convertToExcalidrawElements([
     {
       type: "rectangle",
       x,
       y,
-      width: 320,
-      height: 64,
+      width: 240,
+      height: 54,
       backgroundColor: "#ffffff",
-      strokeColor: "#adb5bd",
+      strokeColor: "#ced4da",
       fillStyle: "solid",
       strokeWidth: 1,
       roughness: 0,
-      roundness: { type: 3 },
-      customData: { drawlithTextBox: true },
-      label: { text: " ", fontSize: 20, fontFamily: 6, textAlign: "left", verticalAlign: "top", strokeColor: "#1b1d23" },
+      roundness: { type: 3, value: 8 },
+      customData: { drawlithTextBox: true, drawlithFit: TEXT_BOX_FIT },
+      label: { text: " ", fontSize: 20, fontFamily: 6, textAlign: "left", verticalAlign: "top", strokeColor: INK },
     },
   ] as never);
   api.updateScene({

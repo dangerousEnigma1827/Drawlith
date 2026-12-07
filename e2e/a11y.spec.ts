@@ -17,11 +17,12 @@ test("login, dashboard and board pass axe", async ({ browser }) => {
   found.dashboard = await audit(page);
   await createBoard(page);
   found.board = await audit(page);
-  // With the properties panel and the outline open, then the templates dialog.
+  // With the properties panel and the outline open, then the shortcuts dialog.
   await drawRectangle(page, 500, 300);
   await page.getByRole("button", { name: "Outline", exact: true }).click();
   const panels = await audit(page);
-  await page.getByRole("button", { name: "Board menu" }).click();
-  await page.getByRole("menuitem", { name: "Templates…" }).click();
-  expect({ ...found, panels, templates: await audit(page) }).toEqual({ login: [], dashboard: [], board: [], panels: [], templates: [] });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect({ ...found, panels, dialog: await audit(page) }).toEqual({ login: [], dashboard: [], board: [], panels: [], dialog: [] });
 });

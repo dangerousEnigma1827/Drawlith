@@ -8,6 +8,7 @@ import {
   CaptureUpdateAction,
   Excalidraw,
   loadFromBlob,
+  newElementWith,
   reconcileElements,
   restoreElements,
   serializeAsJSON,
@@ -39,14 +40,13 @@ import { Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { loadLibrary, saveLibrary } from "./library";
-import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, recolorNote } from "./sticky-note";
-import { insertTemplate, TEMPLATES } from "./templates";
+import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
+import { canFit, fitScene, hugging } from "./autosize";
 import { installTextShortcuts } from "./text-shortcuts";
 import { OutlinePanel } from "./chrome/outline-panel";
 import { Presenter } from "./chrome/present";
-import { TemplatesDialog } from "./chrome/templates-dialog";
 import { TOOLS } from "./chrome/tool-tray";
-import { uploadThumbnail } from "./thumbnail";
+import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
@@ -100,7 +100,7 @@ function savedPen(): Pen {
   }
 }
 
-type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "templates";
+type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
 
 export default function BoardEditor(props: BoardEditorProps) {
   const { sceneId, role, isNew, me } = props;
@@ -298,10 +298,17 @@ export default function BoardEditor(props: BoardEditorProps) {
     if (!canEdit || status.kind !== "synced") return;
     const t = setTimeout(() => {
       const api = h.api;
-      if (api) void uploadThumbnail(sceneId, api).catch(() => {});
-    }, 4000);
+      if (api) void uploadThumbnail(sceneId, { elements: api.getSceneElements(), appState: api.getAppState(), files: api.getFiles() }).catch(() => {});
+    }, 1500);
     return () => clearTimeout(t);
   }, [status, canEdit, sceneId, h]);
+  // And when you leave the board, so the home page shows what you just drew.
+  useEffect(() => {
+    if (!canEdit) return;
+    return () => {
+      if (lastScene.current) void uploadThumbnail(sceneId, lastScene.current).catch(() => {});
+    };
+  }, [canEdit, sceneId, h]);
   // The library panel shows the same items the engine was given.
   useEffect(() => {
     void library.then(setLibraryItems);
@@ -337,9 +344,12 @@ export default function BoardEditor(props: BoardEditorProps) {
   );
 
   const lastPen = useRef("");
+  // The board as last seen, for the preview rendered when you leave.
+  const lastScene = useRef<SceneSnapshot | null>(null);
   const onChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       boardSync.localChange(elements as unknown as SyncElement[], pickAppState(appState));
+      if (!appState.isLoading) lastScene.current = { elements, appState, files };
       if (canEdit) void boardFiles.remember(files);
       if (appState.isLoading) return;
       view.set(readView(appState));
@@ -351,6 +361,15 @@ export default function BoardEditor(props: BoardEditorProps) {
           noteEdit.current = group;
           engineRef.current?.editText(sheet.id);
         }
+      }
+      // Shapes that fit their text follow it as you type; merged into the same undo step.
+      const fitted = canEdit ? fitScene(elements, appState) : null;
+      if (fitted) {
+        const api = h.api;
+        const swap = new Map(fitted.map((e) => [e.id, e]));
+        queueMicrotask(() =>
+          api?.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY }),
+        );
       }
       const next = readUi(elements, appState);
       if (next.key !== uiKey.current) {
@@ -368,7 +387,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles, view],
+    [canEdit, boardSync, boardFiles, view, h],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -419,6 +438,14 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (action === "drawlith:noteColor") {
         const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
         return recolorNote(engine.api, group, color);
+      }
+      if (action === "drawlith:fit") {
+        const api = engine.api;
+        const ids = api.getAppState().selectedElementIds;
+        const elements = api.getSceneElementsIncludingDeleted().map((e) =>
+          ids[e.id] && canFit(e) ? newElementWith(e, { customData: { ...e.customData, drawlithFit: value ? (isNoteSheet(e) ? { ...NOTE_FIT } : hugging(e)) : false } }) : e,
+        );
+        return api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       }
       const st = engine.api.getAppState();
       const keep = Object.keys(st.selectedElementIds).length ? penToAppState(penFrom(st)) : null;
@@ -546,8 +573,6 @@ export default function BoardEditor(props: BoardEditorProps) {
       add("add-library", "Add selection to library", () => run("addToLibrary"), "library");
       add("delete", "Delete selection", () => run("deleteSelectedElements"), "trash", "Del");
       add("open", "Open a file", () => fileInput.current?.click(), "open", `${MOD}O`);
-      add("templates", "Start from a template…", () => setDialog("templates"), "template");
-      for (const t of TEMPLATES) add(`template-${t.id}`, `Template: ${t.name}`, () => h.api && insertTemplate(h.api, t), t.icon);
     }
     add("pan", "Pan", () => setTool("hand"), "hand", "H");
     add("laser", "Laser pointer", () => setTool("laser"), "laser", "K");
@@ -568,7 +593,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards");
     return list;
-  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, h]);
+  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -579,7 +604,6 @@ export default function BoardEditor(props: BoardEditorProps) {
         ] as const)
       : []),
     { id: "export", label: "Export…", icon: "export", shortcut: `${MOD}${SHIFT}E` },
-    ...(canEdit ? ([{ id: "templates", label: "Templates…", icon: "template" }] as const) : []),
     "separator",
     { id: "outline", label: "Outline", icon: "outline", checked: outlineOpen },
     { id: "present", label: "Present frames", icon: "present" },
@@ -636,7 +660,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const ready = engine && ui;
   return (
     <div className="fixed inset-0 bg-paper text-ink">
-      <div ref={stage} className="engine absolute inset-0">
+      <div ref={stage} className={`engine absolute inset-0 ${ui?.tool === "text" ? "tool-text" : ""}`}>
         <Excalidraw
           excalidrawAPI={attach}
           initialData={initialData}
@@ -667,7 +691,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         )}
       </div>
 
-      {ui?.count === 0 && canEdit && !presenting && <EmptyBoardHint narrow={narrow} onTemplates={() => setDialog("templates")} />}
+      {ui?.count === 0 && canEdit && !presenting && <EmptyBoardHint narrow={narrow} />}
 
       {/* While presenting, the frames get the whole screen. */}
       <div className={presenting ? "hidden" : "contents"}>
@@ -802,15 +826,6 @@ export default function BoardEditor(props: BoardEditorProps) {
       {(dialog === "commands" || dialog === "find") && h.api && (
         <CommandPalette api={h.api} commands={commands} mode={dialog === "find" ? "find" : "commands"} onClose={() => setDialog(null)} />
       )}
-      {dialog === "templates" && (
-        <TemplatesDialog
-          onClose={() => setDialog(null)}
-          onPick={(t) => {
-            setDialog(null);
-            if (h.api) insertTemplate(h.api, t);
-          }}
-        />
-      )}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
       <ForbiddenNotice status={status} handles={h} name={name} />
     </div>
@@ -829,7 +844,7 @@ function announce(ui: EditorUi) {
 const UI_OPTIONS = { canvasActions: { toggleTheme: false, saveToActiveFile: false } } as const;
 
 /** A first-board nudge in the middle of the work; it disappears with the first shape. */
-function EmptyBoardHint({ narrow, onTemplates }: { narrow: boolean; onTemplates(): void }) {
+function EmptyBoardHint({ narrow }: { narrow: boolean }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-10 grid place-items-center px-6">
       <div className="fade max-w-sm text-center">
@@ -853,14 +868,6 @@ function EmptyBoardHint({ narrow, onTemplates }: { narrow: boolean; onTemplates(
             </span>
           </p>
         )}
-        <button
-          type="button"
-          onClick={onTemplates}
-          className="pointer-events-auto mt-5 inline-flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-3.5 text-[14px] font-medium outline-none hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-cobalt"
-        >
-          <Icon name="template" size={18} />
-          Start from a template
-        </button>
         <p className="mt-4 text-[13px] text-muted">You can also drop or paste images and .excalidraw files here.</p>
       </div>
     </div>
