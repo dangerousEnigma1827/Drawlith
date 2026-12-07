@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { supabase } from "@/lib/supabase/client";
 import { useTheme } from "@/lib/theme";
+import { useMedia } from "@/lib/use-media";
 import { Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { DropMenu } from "@/ui/menu";
@@ -84,28 +85,29 @@ export function BandSearch({
   onChange(v: string): void;
   inputRef?: React.Ref<HTMLInputElement>;
 }) {
+  const wide = useMedia("(min-width: 640px)");
   return (
     <form role="search" className="group relative w-full max-w-[560px]" onSubmit={(e) => e.preventDefault()}>
       <Icon
         name="search"
         size={18}
-        className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-on-inst-muted group-focus-within:text-muted"
+        className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-on-inst-muted group-focus-within:text-on-inst"
       />
       <input
         ref={inputRef}
         type="search"
-        placeholder="Search boards and the words in them"
+        placeholder={wide ? "Search boards and the words in them" : "Search boards"}
         aria-label="Search boards"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full rounded-[10px] bg-inst-2 pr-10 pl-11 text-[15px] text-on-inst outline-none placeholder:text-on-inst-muted focus:bg-paper focus:text-ink focus:ring-2 focus:ring-cobalt focus:placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+        className="field-inst h-11 w-full rounded-[10px] pr-10 pl-11 text-[15px] [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button
           type="button"
           aria-label="Clear search"
           onClick={() => onChange("")}
-          className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-[6px] text-muted hover:bg-paper-2 hover:text-ink"
+          className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-[6px] text-on-inst-muted hover:bg-inst-2 hover:text-on-inst"
         >
           <Icon name="close" size={16} />
         </button>

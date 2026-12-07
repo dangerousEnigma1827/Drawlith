@@ -151,7 +151,7 @@ function BoardName({
         if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
       }}
       title="Rename board"
-      className="h-9 max-w-[min(360px,50vw)] min-w-12 truncate rounded-[8px] bg-transparent px-1.5 text-[14px] font-semibold text-on-inst outline-none [field-sizing:content] hover:bg-inst-2 focus:bg-paper focus:text-ink focus:ring-2 focus:ring-cobalt"
+      className="field-inst h-9 max-w-[min(360px,50vw)] min-w-12 truncate rounded-[8px] bg-transparent! px-1.5 text-[14px] font-semibold [field-sizing:content] hover:bg-inst-2! focus:bg-inst-3!"
     />
   );
 }

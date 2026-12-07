@@ -32,8 +32,8 @@ export function Name({ className = "" }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`text-[21px] leading-none font-bold tracking-[-0.035em] lowercase ${className}`}
-      style={{ fontVariationSettings: '"wdth" 82' }}
+      className={`text-[22px] leading-none tracking-[-0.04em] lowercase ${className}`}
+      style={{ fontVariationSettings: '"wdth" 78', fontWeight: 760 }}
     >
       drawl
       <span className="relative">

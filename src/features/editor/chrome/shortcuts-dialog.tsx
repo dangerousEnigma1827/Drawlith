@@ -101,7 +101,7 @@ export function ShortcutsDialog({ onClose }: { onClose(): void }) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search, e.g. group, zoom, arrow"
             aria-label="Search shortcuts"
-            className="h-10 w-full rounded-[8px] border border-rule bg-paper-2 pr-3 pl-10 text-[15px] placeholder:text-muted focus:border-cobalt focus:bg-paper focus:ring-2 focus:ring-cobalt/25 focus:outline-none"
+            className="field h-10 w-full rounded-[8px] pr-3 pl-10 text-[15px]"
           />
         </label>
       </div>

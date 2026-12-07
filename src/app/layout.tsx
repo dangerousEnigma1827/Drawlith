@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 import { ServiceWorker } from "@/ui/service-worker";
 import "./globals.css";
 
-// One family; hierarchy comes from weight and the width axis.
-const ui = Instrument_Sans({ variable: "--font-ui", subsets: ["latin"], axes: ["wdth"] });
+// One family, Mona Sans (OFL). Hierarchy comes from weight and the width axis: headings are set
+// wide, the interface at normal width, the wordmark condensed.
+const ui = Mona_Sans({ variable: "--font-ui", subsets: ["latin"], axes: ["wdth"] });
 
 export const metadata: Metadata = {
   title: { default: "Drawlith", template: "%s · Drawlith" },

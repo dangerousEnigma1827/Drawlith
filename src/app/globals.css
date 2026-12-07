@@ -12,12 +12,17 @@
   --paper: #ffffff;
   --paper-2: #f2f3f5;
   --paper-3: #e7e9ed;
+  --table: #f3f4f6;
   --rule: #dfe1e6;
+  --rule-strong: #c4c8d0;
   --ink: #16181d;
   --muted: #5b616e;
   --inst: #16181d;
   --inst-2: #2b2e36;
   --inst-rule: #34373f;
+  --inst-3: #23262d;
+  --inst-edge: #8a909c;
+  --inst-halo: rgb(124 147 255 / 0.32);
   --on-inst: #f3f4f6;
   --on-inst-muted: #a7adb8;
   --cobalt: #2b50ff;
@@ -25,7 +30,9 @@
   --cobalt-soft: #e8ecff;
   --danger: #d1342f;
   --ok: #1f8a4c;
-  --note: #ffe58a;
+  --note: #ffec99;
+  --focus-edge: color-mix(in srgb, var(--cobalt) 60%, var(--rule));
+  --focus-halo: color-mix(in srgb, var(--cobalt) 16%, transparent);
   --shadow-inst: 0 1px 2px rgb(10 12 20 / 0.18), 0 8px 24px -4px rgb(10 12 20 / 0.28);
   --shadow-doc: 0 1px 2px rgb(10 12 20 / 0.06), 0 12px 32px -8px rgb(10 12 20 / 0.18);
   color-scheme: light;
@@ -35,12 +42,17 @@
   --paper: #1a1b20;
   --paper-2: #24262c;
   --paper-3: #2e3037;
+  --table: #131418;
   --rule: #33363e;
+  --rule-strong: #474b55;
   --ink: #eceef2;
   --muted: #a2a8b4;
   --inst: #26282f;
   --inst-2: #33363e;
   --inst-rule: #3d4049;
+  --inst-3: #2e3138;
+  --inst-edge: #7d8390;
+  --inst-halo: rgb(124 147 255 / 0.3);
   --on-inst: #eceef2;
   --on-inst-muted: #a2a8b4;
   --cobalt: #7c93ff;
@@ -57,7 +69,9 @@
   --color-paper: var(--paper);
   --color-paper-2: var(--paper-2);
   --color-paper-3: var(--paper-3);
+  --color-table: var(--table);
   --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-inst: var(--inst);
@@ -72,6 +86,9 @@
   --color-ok: var(--ok);
   --color-note: var(--note);
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  /* Mona Sans runs heavy at small sizes: semibold and medium sit a little lighter than usual. */
+  --font-weight-semibold: 580;
+  --font-weight-medium: 520;
   --shadow-inst: var(--shadow-inst);
   --shadow-doc: var(--shadow-doc);
 }
@@ -86,17 +103,115 @@ body {
 body {
   font-size: 14px;
   line-height: 20px;
+  font-weight: 430;
+  font-feature-settings: "kern", "calt";
+  text-rendering: optimizeLegibility;
+}
+/* A board's preview: a sheet lying on the table. */
+.sheet {
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 1px 2px rgb(10 12 20 / 0.04);
+  transition: box-shadow 160ms ease;
+}
+/* Previews are drawn light; inside a sheet they sit on white and take the canvas-ink filter, so
+   in dark mode they look the way the board does. */
+.sheet-face {
+  background: #ffffff;
+}
+a:hover > .sheet,
+a:focus-visible > .sheet {
+  box-shadow:
+    0 0 0 1px var(--rule-strong),
+    0 10px 28px -10px rgb(10 12 20 / 0.28);
 }
 
-/* Display type: a little narrower and tighter than text. */
+/* Display type: Mona Sans set wide and tight. The width is the brand's voice; size carries the rest. */
 .display {
-  font-variation-settings: "wdth" 88;
-  letter-spacing: -0.02em;
+  font-variation-settings: "wdth" 116;
+  font-weight: 620;
+  letter-spacing: -0.03em;
 }
 
 :focus-visible {
   outline: 2px solid var(--cobalt);
   outline-offset: 2px;
+}
+
+/* Anything you can press shows a hand; anything you can't, doesn't. The canvas sets its own
+   cursors (crosshair to draw, arrows to resize, I-beam over text) and is left alone. */
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select,
+  label:has(> input:is([type="checkbox"], [type="radio"], [type="color"])),
+  input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: default;
+  }
+}
+
+/* Text fields. Focus warms the edge toward cobalt and adds a soft halo: clearly "you are typing
+   here", without the hard ring buttons use for keyboard focus. */
+.field {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+.field::placeholder {
+  color: var(--muted);
+}
+.field:hover {
+  border-color: var(--rule-strong);
+}
+.field:focus,
+.field:focus-visible {
+  outline: none;
+  border-color: var(--focus-edge);
+  box-shadow: 0 0 0 3px var(--focus-halo);
+}
+/* The same, on an instrument (the home page's search band): it stays dark while you type. */
+.field-inst {
+  border: 1px solid transparent;
+  background: var(--inst-2);
+  color: var(--on-inst);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+.field-inst::placeholder {
+  color: var(--on-inst-muted);
+}
+.field-inst:hover {
+  border-color: var(--inst-rule);
+}
+.field-inst:focus,
+.field-inst:focus-visible {
+  outline: none;
+  background: var(--inst-3);
+  border-color: var(--inst-edge);
+  box-shadow: 0 0 0 3px var(--inst-halo);
 }
 
 ::selection {
@@ -276,4 +391,9 @@ dialog[open] {
 /* Colour chips show colours as the canvas does: Excalidraw inverts the drawing in dark mode. */
 .dark .canvas-ink {
   filter: invert(93%) hue-rotate(180deg);
+}
+
+/* The engine shows a crosshair for the text tool; an I-beam says "click to write". */
+.engine.tool-text canvas.interactive {
+  cursor: text !important;
 }

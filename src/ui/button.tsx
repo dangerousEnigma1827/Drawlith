@@ -140,7 +140,7 @@ export function Field({ className = "", ...props }: React.ComponentProps<"input"
   return (
     <input
       {...props}
-      className={`h-10 w-full rounded-[8px] border border-rule bg-paper px-3 text-[15px] text-ink placeholder:text-muted hover:border-muted/60 focus:border-cobalt focus:ring-2 focus:ring-cobalt/25 focus:outline-none ${className}`}
+      className={`field h-10 w-full rounded-[8px] px-3 text-[15px] ${className}`}
     />
   );
 }

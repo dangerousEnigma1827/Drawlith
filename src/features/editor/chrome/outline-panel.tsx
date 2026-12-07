@@ -69,7 +69,7 @@ export function OutlinePanel({ elements, onGo, onClose }: { elements: readonly E
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Filter"
-            className="h-9 w-full rounded-[8px] border border-rule bg-paper pr-2 pl-8 text-[14px] outline-none placeholder:text-muted focus:border-cobalt focus:ring-2 focus:ring-cobalt/25"
+            className="field h-9 w-full rounded-[8px] pr-2 pl-8 text-[14px]"
           />
         </label>
       </div>
