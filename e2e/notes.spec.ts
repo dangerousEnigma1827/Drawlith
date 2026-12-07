@@ -62,3 +62,21 @@ test("text boxes, notes, list shortcuts, templates and the outline", async ({ br
 
   expect(errors).toEqual([]);
 });
+
+test("mind-map arrows are bound to the idea and its branches", async ({ browser }) => {
+  const { page } = await newSignedInPage(browser, "mindmap");
+  const id = await createBoard(page);
+  await page.getByRole("button", { name: "Board menu" }).click();
+  await page.getByRole("menuitem", { name: "Templates…" }).click();
+  await page.getByRole("button", { name: /Mind map/ }).click();
+  await waitForSaved(page);
+  type Bound = El & { id: string; startBinding?: { elementId: string } | null; endBinding?: { elementId: string } | null; boundElements?: { id: string }[] | null };
+  const all = (await serverElements(id)).map((r) => r.data as unknown as Bound);
+  const arrows = all.filter((e) => e.type === "arrow");
+  expect(arrows).toHaveLength(4);
+  for (const a of arrows) {
+    const ends = [a.startBinding?.elementId, a.endBinding?.elementId];
+    expect(ends.every(Boolean)).toBe(true);
+    for (const end of ends) expect(all.find((e) => e.id === end)?.boundElements?.some((b) => b.id === a.id)).toBe(true);
+  }
+});
