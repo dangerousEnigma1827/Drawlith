@@ -12,8 +12,8 @@
     "e2e": "playwright test",
     "db:test": "supabase test db",
     "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
-    "predev": "node scripts/copy-excalidraw-assets.mjs",
-    "prebuild": "node scripts/copy-excalidraw-assets.mjs"
+    "predev": "node scripts/copy-excalidraw-assets.mjs && node scripts/patch-excalidraw.mjs",
+    "prebuild": "node scripts/copy-excalidraw-assets.mjs && node scripts/patch-excalidraw.mjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
