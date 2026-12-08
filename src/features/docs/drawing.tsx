@@ -4,6 +4,7 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/ui/icons";
+import { flattenRichBlocks } from "./rich-flatten";
 import { loadDrawing, mergeDelta, watchDrawing, type DrawingState } from "./drawing-source";
 
 export interface DrawingOptions {
@@ -104,7 +105,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
         return;
       }
       const svg = await exportToSvg({
-        elements: state.elements as never,
+        elements: flattenRichBlocks(state.elements as never),
         files: Object.fromEntries(state.files.map((f) => [f.id, f])),
         appState: { viewBackgroundColor: (state.appState.viewBackgroundColor as string) ?? "#ffffff", exportBackground: false, exportWithDarkMode: false },
         exportPadding: 24,

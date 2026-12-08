@@ -23,6 +23,8 @@ const GROUPS: [string, Row[]][] = [
       ["Draw", ["P"]],
       ["Text", ["T"], "or double-click the board"],
       ["Sticky note", ["N"]],
+      ["Text box", ["B"]],
+      ["Rich text block", ["M"]],
       ["Frame", ["F"]],
       ["Image", ["9"]],
       ["Eraser", ["E"]],

@@ -9,6 +9,7 @@ import type { EditorUi, Pen, ViewStore } from "../editor-ui";
 import { canFit, fitOf } from "../autosize";
 import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { ALT, MOD, SHIFT } from "./keys";
+import { isRichBlock } from "@/features/docs/rich-flatten";
 
 export type Run = (action: string, value?: unknown) => void;
 type Swatch = readonly [string, string];
@@ -281,7 +282,9 @@ export function PropertiesPanel({
     : sel.length === 1
       ? (sel[0].customData as { drawlithTextBox?: boolean } | undefined)?.drawlithTextBox
         ? "Text box"
-        : kinds[0]
+        : isRichBlock(sel[0])
+          ? "Rich text"
+          : kinds[0]
       : kinds.length === 1
         ? `${sel.length} ${kinds[0].toLowerCase()}s`
         : `${sel.length} items`;

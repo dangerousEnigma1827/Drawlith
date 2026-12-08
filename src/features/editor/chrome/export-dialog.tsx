@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { exportPdf } from "../export-pdf";
+import { flattenRichBlocks } from "@/features/docs/rich-flatten";
 
 type Format = "png" | "svg" | "pdf" | "file";
 
@@ -54,7 +55,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
       return;
     }
     void exportToSvg({
-      elements,
+      elements: flattenRichBlocks(elements),
       appState: { ...api.getAppState(), exportBackground: background || !image, exportWithDarkMode: dark && image },
       files: api.getFiles(),
       exportPadding: 16,
@@ -78,7 +79,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
       const files = api.getFiles();
       if (format === "png") {
         const blob = await exportToBlob({
-          elements,
+          elements: flattenRichBlocks(elements),
           appState,
           files,
           mimeType: "image/png",
@@ -87,7 +88,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
         });
         download(blob, `${filename}.png`);
       } else if (format === "svg") {
-        const svg = await exportToSvg({ elements, appState, files, exportPadding: 16 });
+        const svg = await exportToSvg({ elements: flattenRichBlocks(elements), appState, files, exportPadding: 16 });
         download(new Blob([svg.outerHTML], { type: "image/svg+xml" }), `${filename}.svg`);
       } else if (format === "pdf") {
         await exportPdf(api, filename);

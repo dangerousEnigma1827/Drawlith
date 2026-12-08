@@ -1,6 +1,7 @@
 import { exportToCanvas } from "@excalidraw/excalidraw";
 import type { ExcalidrawFrameLikeElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { flattenRichBlocks } from "@/features/docs/rich-flatten";
 
 /** Longest page side in pixels. High enough to print sharply at A3. */
 const MAX_SIDE = 4000;
@@ -12,7 +13,7 @@ const MAX_SIDE = 4000;
  */
 export async function exportPdf(api: ExcalidrawImperativeAPI, name: string) {
   const { jsPDF } = await import("jspdf");
-  const elements = api.getSceneElements();
+  const elements = flattenRichBlocks(api.getSceneElements());
   if (!elements.length) return;
   const appState = { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false };
   const files = api.getFiles();

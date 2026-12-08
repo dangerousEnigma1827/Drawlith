@@ -40,6 +40,8 @@ import { Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { loadLibrary, saveLibrary } from "./library";
+import { insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
+import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
 import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
 import { canFit, fitScene, hugging } from "./autosize";
 import { installTextShortcuts } from "./text-shortcuts";
@@ -107,6 +109,9 @@ function savedPen(): Pen {
 }
 
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
+
+// Rich text blocks are ours; any other link keeps the engine's own allowlist.
+const validateEmbeddable = (link: string) => (link === BLOCK_LINK ? true : undefined);
 
 export default function BoardEditor(props: BoardEditorProps) {
   const { sceneId, role, isNew, me } = props;
@@ -499,6 +504,10 @@ export default function BoardEditor(props: BoardEditorProps) {
         // Entering the note's group starts typing on it (see onChange).
         insertStickyNote(api);
         api.setActiveTool({ type: "selection" });
+      } else if (type === "richtext") {
+        insertRichBlock(api);
+        api.setActiveTool({ type: "selection" });
+        return;
       } else if (type === "textbox") {
         const box = insertTextBox(api);
         api.setActiveTool({ type: "selection" });
@@ -551,6 +560,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       else if (e.key === "?") setDialog("shortcuts");
       else if (key === "n" && canEdit) setTool("sticky");
       else if (key === "b" && canEdit) setTool("textbox");
+      else if (key === "m" && canEdit) setTool("richtext");
       else handled = false;
       if (handled) {
         e.preventDefault();
@@ -578,6 +588,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         ["text", "Text", "text", "T"],
         ["sticky", "Sticky note", "note", "N"],
         ["textbox", "Text box", "textbox", "B"],
+        ["richtext", "Rich text", "docPage", "M"],
         ["frame", "Frame", "frame", "F"],
         ["image", "Insert image", "image", "9"],
         ["eraser", "Eraser", "eraser", "E"],
@@ -696,6 +707,10 @@ export default function BoardEditor(props: BoardEditorProps) {
           generateIdForFile={generateIdForFile}
           onLibraryChange={onLibraryChange}
           UIOptions={UI_OPTIONS}
+          validateEmbeddable={validateEmbeddable}
+          renderEmbeddable={(element, appState) =>
+            isRichBlock(element) ? <RichBlock element={element} appState={appState} api={h.api} canEdit={canEdit && !presenting} /> : null
+          }
         />
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
         {ready && canEdit && !presenting && (

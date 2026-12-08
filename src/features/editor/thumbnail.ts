@@ -2,6 +2,7 @@ import { exportToBlob } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { supabase } from "@/lib/supabase/client";
+import { flattenRichBlocks } from "@/features/docs/rich-flatten";
 
 let lastSignature = new Map<string, string>();
 
@@ -18,7 +19,7 @@ export async function uploadThumbnail(sceneId: string, scene: SceneSnapshot) {
   if (lastSignature.get(sceneId) === signature) return;
   const blob = elements.length
     ? await exportToBlob({
-        elements,
+        elements: flattenRichBlocks(elements),
         files: scene.files,
         appState: { ...appState, exportBackground: true, exportWithDarkMode: false },
         mimeType: "image/webp",
