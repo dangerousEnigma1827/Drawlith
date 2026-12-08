@@ -52,7 +52,7 @@ import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
-import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
+import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
@@ -98,15 +98,9 @@ function pickAppState(appState: AppState) {
   return out;
 }
 
-/** The style you last drew with follows you across boards on this device. */
-const PEN_KEY = "drawlith:pen";
-function savedPen(): Pen {
-  try {
-    return { ...DEFAULT_PEN, ...(JSON.parse(localStorage.getItem(PEN_KEY) ?? "{}") as Partial<Pen>) };
-  } catch {
-    return DEFAULT_PEN;
-  }
-}
+// Every board opens with Drawlith's defaults (solid, medium, opaque). The style once carried
+// across boards here made one dotted choice the "default" everywhere; forget what it stored.
+if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:pen");
 
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
 
@@ -216,7 +210,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         elements,
         appState: {
           viewBackgroundColor: BACKGROUNDS[0][0],
-          ...penToAppState(savedPen()),
+          ...penToAppState(DEFAULT_PEN),
           ...(props.remoteAppState ?? {}),
           ...local.appState,
         } as never,
@@ -359,7 +353,6 @@ export default function BoardEditor(props: BoardEditorProps) {
     [h],
   );
 
-  const lastPen = useRef("");
   // The board as last seen, for the preview rendered when you leave.
   const lastScene = useRef<SceneSnapshot | null>(null);
   const fitQueued = useRef(false);
@@ -399,11 +392,6 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (next.key !== uiKey.current) {
         uiKey.current = next.key;
         setUi(next);
-        const pen = JSON.stringify(next.current);
-        if (canEdit && pen !== lastPen.current) {
-          lastPen.current = pen;
-          localStorage.setItem(PEN_KEY, pen);
-        }
       }
       const opened = appState.contextMenu;
       if (opened && engineRef.current) {
