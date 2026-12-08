@@ -56,17 +56,17 @@ export function penFrom(s: AppState): Pen {
   };
 }
 
-/** Drawlith's own drawing defaults: clean lines, sharp corners, sans text. Hand-drawn stays one click away. */
+/** Drawlith's drawing defaults: a lightly sketched, solid, medium line and handwritten text. Clean and rough stay one click away. */
 export const DEFAULT_PEN: Pen = {
   strokeColor: "#1b1d23",
   backgroundColor: "transparent",
   fillStyle: "solid",
   strokeWidth: 2,
   strokeStyle: "solid",
-  roughness: 0,
+  roughness: 1,
   opacity: 100,
   roundness: "sharp",
-  fontFamily: 6,
+  fontFamily: 5, // Excalifont, the handwritten face
   fontSize: 20,
   textAlign: "left",
   arrowType: "round",

@@ -2,6 +2,7 @@ import { CaptureUpdateAction, convertToExcalidrawElements, newElementWith } from
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { SHADOW_DROP, type Fit } from "./autosize";
+import { DEFAULT_PEN } from "./editor-ui";
 
 const SIZE = 224;
 const INK = "#1e1e1e";
@@ -44,7 +45,7 @@ export function insertStickyNote(api: ExcalidrawImperativeAPI, color: NoteColor 
       backgroundColor: color.paper,
       ...flat,
       customData: { drawlithFit: NOTE_FIT },
-      label: { text: " ", fontSize: 20, fontFamily: 6, textAlign: "left", verticalAlign: "top", strokeColor: INK },
+      label: { text: " ", fontSize: 20, fontFamily: DEFAULT_PEN.fontFamily, textAlign: "left", verticalAlign: "top", strokeColor: INK },
     },
   ] as never);
   const group = crypto.randomUUID();
@@ -139,7 +140,7 @@ export function insertTextBox(api: ExcalidrawImperativeAPI) {
       roughness: 0,
       roundness: { type: 3, value: 8 },
       customData: { drawlithTextBox: true, drawlithFit: TEXT_BOX_FIT },
-      label: { text: " ", fontSize: 20, fontFamily: 6, textAlign: "left", verticalAlign: "top", strokeColor: INK },
+      label: { text: " ", fontSize: 20, fontFamily: DEFAULT_PEN.fontFamily, textAlign: "left", verticalAlign: "top", strokeColor: INK },
     },
   ] as never);
   api.updateScene({
