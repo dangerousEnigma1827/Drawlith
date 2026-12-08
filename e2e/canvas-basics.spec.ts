@@ -105,8 +105,10 @@ for (const theme of ["light", "dark"] as const) {
     // The board itself is dark in dark mode, and the default ink is light on it.
     expect(await pixel(page, 900, 600)).toBe(theme === "dark" ? "#121212" : "#ffffff");
     const edge = await Promise.all([246, 247, 248, 249, 250, 251, 252, 253, 254].map((y) => pixel(page, 400, y)));
-    const light = (hex: string) => parseInt(hex.slice(1, 3), 16) > 150 && parseInt(hex.slice(1, 3), 16) < 235 && Math.abs(parseInt(hex.slice(1, 3), 16) - parseInt(hex.slice(5, 7), 16)) < 24;
-    expect(edge.some(light)).toBe(theme === "dark");
+    // Anti-aliasing greys the edge either way, so look for the ink's own end: dark on white, light on dark.
+    const red = (hex: string) => parseInt(hex.slice(1, 3), 16);
+    if (theme === "dark") expect(Math.max(...edge.map(red))).toBeGreaterThan(150);
+    else expect(Math.min(...edge.map(red))).toBeLessThan(100);
     // Picking a colour gives the keyboard back to the board: shortcuts still work.
     await page.keyboard.press("o");
     await expect(page.getByRole("button", { name: "Ellipse", exact: true })).toHaveAttribute("aria-pressed", "true");
