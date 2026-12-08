@@ -264,12 +264,15 @@ export function PropertiesPanel({
   run,
   onHide,
   onLibrary,
+  onDone,
 }: {
   ui: EditorUi;
   all: ReadonlyMap<string, ExcalidrawElement>;
   run: Run;
   onHide(): void;
   onLibrary(): void;
+  /** After a pointer choice, give the keyboard back to the canvas (so R, T and the rest work). */
+  onDone(): void;
 }) {
   const m = styleModel(ui, all);
   if (!m.types.size) return null;
@@ -291,6 +294,9 @@ export function PropertiesPanel({
   return (
     <aside
       aria-label="Properties"
+      onPointerUp={(e) => {
+        if (!(e.target as HTMLElement).closest("input, textarea, select")) requestAnimationFrame(onDone);
+      }}
       className="rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">

@@ -761,7 +761,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
       {ready && canEdit && roomy && panelOn && !libraryOpen && ui && ui.selected.length > 0 && (
         <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
-          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} />
+          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} onDone={() => refocus()} />
         </div>
       )}
 
