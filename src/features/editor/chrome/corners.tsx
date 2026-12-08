@@ -54,7 +54,9 @@ export function BoardChip({
   onRename,
   showBack,
   narrow,
+  page,
 }: {
+  page?: ReactNode;
   name: string;
   folder: { id: string; name: string } | null;
   canRename: boolean;
@@ -104,7 +106,13 @@ export function BoardChip({
           /
         </span>
       )}
-      <BoardName name={name} canRename={canRename} onRename={onRename} />
+      {name && <BoardName name={name} canRename={canRename} onRename={onRename} />}
+      {page && (
+        <>
+          {name && <Sep />}
+          {page}
+        </>
+      )}
     </Instrument>
   );
 }

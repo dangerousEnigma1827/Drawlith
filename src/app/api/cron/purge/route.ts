@@ -28,7 +28,11 @@ export async function GET(request: Request) {
   const expired = await sb.from("scenes").select("id").lt("deleted_at", cutoff);
   const inFolders = folderIds.length ? await sb.from("scenes").select("id").in("folder_id", folderIds) : { data: [], error: null };
   if (expired.error || inFolders.error) return new Response("Query failed", { status: 500 });
-  const sceneIds = [...new Set([...(expired.data ?? []), ...(inFolders.data ?? [])].map((s) => s.id))];
+  const boards = [...new Set([...(expired.data ?? []), ...(inFolders.data ?? [])].map((s) => s.id))];
+  // Pages go with their board (by cascade), so their files go too.
+  const pages = boards.length ? await sb.from("scenes").select("id").in("board_id", boards) : { data: [], error: null };
+  if (pages.error) return new Response("Query failed", { status: 500 });
+  const sceneIds = [...new Set([...boards, ...(pages.data ?? []).map((p) => p.id)])];
 
   for (const id of sceneIds) {
     const { data: files, error } = await sb.storage.from(BUCKET).list(id, { limit: 1000 });

@@ -58,6 +58,8 @@ import { BoardActions, BoardChip, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
 import { CommandPalette, type Command } from "./chrome/command-palette";
 import { ExportDialog } from "./chrome/export-dialog";
+import { PageSwitch } from "@/features/pages/page-navigator";
+import { usePages } from "@/features/pages/pages-context";
 import { ShortcutsDialog } from "./chrome/shortcuts-dialog";
 import { ALT, MOD, SHIFT } from "./chrome/keys";
 
@@ -71,7 +73,9 @@ interface Handles {
 }
 
 export interface BoardEditorProps {
+  /** The page shown: a board is its own first page, so this is the board's id on that page. */
   sceneId: string;
+  boardId: string;
   role: SceneRole;
   /** Scene exists only locally so far (created offline or just now). */
   isNew: boolean;
@@ -104,6 +108,10 @@ type DialogName = null | "share" | "history" | "export" | "shortcuts" | "command
 
 export default function BoardEditor(props: BoardEditorProps) {
   const { sceneId, role, isNew, me } = props;
+  const pages = usePages();
+  const onBoardPage = sceneId === props.boardId;
+  // The chip names the board, wherever in it you are; pages live in other rows than the board.
+  const folderId = onBoardPage ? props.folderId : (pages?.board?.folderId ?? null);
   const canEdit = role !== "viewer";
   const router = useRouter();
   const [theme, setTheme] = useTheme();
@@ -113,7 +121,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const wide = useMedia("(min-width: 1480px)");
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
   const [peers, setPeers] = useState<Peer[]>([]);
-  const [name, setName] = useState(props.initialName);
+  const [name, setName] = useState(onBoardPage ? props.initialName : (pages?.board?.name ?? ""));
   const [dialog, setDialog] = useState<DialogName>(null);
   const [sessionId] = useState(() => crypto.randomUUID());
   const collaborators = useRef(new Map<SocketId, Collaborator>());
@@ -316,9 +324,9 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   // Folder name for the location path, from the dashboard's offline copy.
   useEffect(() => {
-    if (!props.folderId || me.isGuest) return;
-    void kv.get<Workspace>("workspace").then((w) => setFolderName(w?.folders.find((f) => f.id === props.folderId)?.name ?? null));
-  }, [props.folderId, me.isGuest]);
+    if (!folderId || me.isGuest) return;
+    void kv.get<Workspace>("workspace").then((w) => setFolderName(w?.folders.find((f) => f.id === folderId)?.name ?? null));
+  }, [folderId, me.isGuest]);
 
   const engineRef = useRef<Engine | null>(null);
   const attach = useCallback(
@@ -428,10 +436,10 @@ export default function BoardEditor(props: BoardEditorProps) {
     (next: string) => {
       const clean = next.trim().slice(0, 200) || "Untitled";
       setName(clean);
-      boardSync.rename(clean);
+      if (onBoardPage) boardSync.rename(clean);
       props.onRename?.(clean);
     },
-    [props, boardSync],
+    [props, boardSync, onBoardPage],
   );
 
   const run = useCallback((action: string, value?: unknown) => void engine?.run(action, value), [engine]);
@@ -643,7 +651,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
     else if (id === "outline") setOutlineOpen((o) => !o);
     else if (id === "present") setPresenting(true);
-    else if (id === "boards") router.push(props.folderId ? `/?folder=${props.folderId}` : "/");
+    else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
     else if (id !== "background") setDialog(id as DialogName);
   };
 
@@ -707,7 +715,8 @@ export default function BoardEditor(props: BoardEditorProps) {
       <div className="pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
         <BoardChip
           name={name}
-          folder={props.folderId && folderName ? { id: props.folderId, name: folderName } : null}
+          folder={folderId && folderName ? { id: folderId, name: folderName } : null}
+          page={<PageSwitch narrow={narrow} />}
           canRename={role === "owner"}
           onRename={rename}
           showBack={!me.isGuest}
@@ -817,7 +826,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         }}
       />
 
-      {dialog === "share" && <ShareDialog sceneId={sceneId} onClose={() => setDialog(null)} />}
+      {dialog === "share" && <ShareDialog boardId={props.boardId} page={onBoardPage || !pages?.current ? null : { id: sceneId, title: pages.current.title }} onClose={() => setDialog(null)} />}
       {dialog === "history" && (
         <HistoryPanel
           sceneId={sceneId}

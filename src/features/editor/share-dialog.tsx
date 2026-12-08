@@ -12,7 +12,13 @@ type Member = { user_id: string; role: "viewer" | "editor"; display_name: string
 const ROLE_LABEL = { viewer: "Can view", editor: "Can edit" } as const;
 const ROLE_HINT = { viewer: "Opens read-only, with live cursors", editor: "Can draw and change everything" } as const;
 
-export function ShareDialog({ sceneId, onClose }: { sceneId: string; onClose(): void }) {
+/**
+ * Links for the whole board, or, from one of its other pages, for that page alone: a page link
+ * opens only that page, and access is enforced by the server either way.
+ */
+export function ShareDialog({ boardId, page, onClose }: { boardId: string; page: { id: string; title: string } | null; onClose(): void }) {
+  const [scope, setScope] = useState<"board" | "page">("board");
+  const sceneId = scope === "page" && page ? page.id : boardId;
   const [links, setLinks] = useState<Link[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
@@ -61,7 +67,30 @@ export function ShareDialog({ sceneId, onClose }: { sceneId: string; onClose(): 
   const url = (l: Link) => `${location.origin}/join#${l.token}`;
   const missing = (["editor", "viewer"] as const).filter((r) => !links.some((l) => l.role === r));
   return (
-    <Dialog title="Share board" description="Anyone with a link can open this board without an account. Deleting a link removes everyone who joined through it." onClose={onClose}>
+    <Dialog
+      title={scope === "page" && page ? `Share “${page.title}”` : "Share board"}
+      description={`Anyone with a link can open ${scope === "page" ? "this page, and nothing else on the board," : "this board and all its pages"} without an account. Deleting a link removes everyone who joined through it.`}
+      onClose={onClose}
+    >
+      {page && (
+        <div role="radiogroup" aria-label="What to share" className="mb-5 grid grid-cols-2 gap-1 rounded-[10px] bg-table p-1">
+          {(["board", "page"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={scope === v}
+              onClick={() => {
+                setScope(v);
+                setError(null);
+              }}
+              className={`h-9 truncate rounded-[8px] px-3 text-[14px] ${scope === v ? "bg-paper font-semibold shadow-[0_0_0_1px_var(--rule)]" : "text-muted hover:text-ink"}`}
+            >
+              {v === "board" ? "Whole board" : `Only ${page.title}`}
+            </button>
+          ))}
+        </div>
+      )}
       <h3 className="mb-2 text-[13px] font-semibold">Links</h3>
       {links.length > 0 && (
         <ul className="mb-2 divide-y divide-rule border-y border-rule">

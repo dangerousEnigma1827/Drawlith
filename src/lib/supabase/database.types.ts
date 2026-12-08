@@ -125,21 +125,39 @@ isOneToOne: false
                   ]
                 },"scenes": {
                   Row: {
-                    "app_state": NonNullable<Json>,"created_at": string,"deleted_at": string | null,"folder_id": string | null,"id": string,"name": string,"owner_id": string,"search_text": string,"seq": number,"updated_at": string
+                    "app_state": NonNullable<Json>,"board_id": string | null,"created_at": string,"deleted_at": string | null,"embedded_in": string | null,"folder_id": string | null,"id": string,"kind": string,"name": string,"owner_id": string,"parent_page_id": string | null,"position": number,"search_text": string,"seq": number,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "app_state"?: NonNullable<Json>,"created_at"?: string,"deleted_at"?: string | null,"folder_id"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string,"search_text"?: string,"seq"?: number,"updated_at"?: string
+                    "app_state"?: NonNullable<Json>,"board_id"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"embedded_in"?: string | null,"folder_id"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"owner_id"?: string,"parent_page_id"?: string | null,"position"?: number,"search_text"?: string,"seq"?: number,"title"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "app_state"?: NonNullable<Json>,"created_at"?: string,"deleted_at"?: string | null,"folder_id"?: string | null,"id"?: string,"name"?: string,"owner_id"?: string,"search_text"?: string,"seq"?: number,"updated_at"?: string
+                    "app_state"?: NonNullable<Json>,"board_id"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"embedded_in"?: string | null,"folder_id"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"owner_id"?: string,"parent_page_id"?: string | null,"position"?: number,"search_text"?: string,"seq"?: number,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "scenes_board_id_fkey"
+      columns: ["board_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "scenes_embedded_in_fkey"
+      columns: ["embedded_in"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "scenes_folder_id_fkey"
       columns: ["folder_id"]
 isOneToOne: false
       referencedRelation: "folders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "scenes_parent_page_id_fkey"
+      columns: ["parent_page_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
       referencedColumns: ["id"]
     }
                   ]
@@ -184,8 +202,11 @@ isOneToOne: false
 "create_named_version":
 { Args: { "p_label": string,"p_scene": string }; Returns: string
                            },
+"create_page":
+{ Args: { "p_board": string,"p_embedded_in"?: string,"p_id"?: string,"p_kind": string,"p_parent"?: string,"p_position"?: number,"p_title"?: string }; Returns: string
+                           },
 "duplicate_scene":
-{ Args: { "p_new_id"?: string,"p_scene": string }; Returns: string
+{ Args: { "p_new_id"?: string,"p_scene": string }; Returns: Json
                            },
 "folder_subtree":
 { Args: { "p_folder": string }; Returns: string[]
@@ -215,6 +236,9 @@ isOneToOne: false
 "restore_items":
 { Args: { "p_folders": (string)[],"p_scenes": (string)[] }; Returns: undefined
                            },
+"restore_page":
+{ Args: { "p_page": string }; Returns: undefined
+                           },
 "restore_snapshot":
 { Args: { "p_snapshot": string }; Returns: number
                            },
@@ -234,6 +258,12 @@ isOneToOne: false
                            },
 "trash_items":
 { Args: { "p_folders": (string)[],"p_scenes": (string)[] }; Returns: undefined
+                           },
+"trash_page":
+{ Args: { "p_page": string }; Returns: undefined
+                           },
+"update_page":
+{ Args: { "p_move"?: boolean,"p_page": string,"p_parent"?: string,"p_position"?: number,"p_title"?: string }; Returns: undefined
                            }
           }
           Enums: {

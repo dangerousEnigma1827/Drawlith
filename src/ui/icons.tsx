@@ -139,6 +139,11 @@ const PATHS = {
   valignMiddle: <path d="M3.5 10h13M10 3v4.5M10 12.5V17M7.5 5l2.5 2.5L12.5 5M7.5 15l2.5-2.5 2.5 2.5" />,
   valignBottom: <path d="M3.5 16.5h13M10 3.5V13M6.8 9.8 10 13l3.2-3.2" />,
   restore: <path d="M3.6 10a6.4 6.4 0 1 0 1.9-4.5M3.5 3.5v2.8h2.8" />,
+  // Pages: a sheet with a drawing on it, and a sheet with writing on it.
+  canvasPage: <path d="M4.5 3h11v14h-11zM7 12.5c1.2-2.4 2.2-4 3.1-4 1 0 .5 3 1.9 3 .8 0 1.3-1.3 1.6-2.3" />,
+  docPage: <path d="M4.5 3h11v14h-11zM7.2 7h5.6M7.2 10h5.6M7.2 13h3.4" />,
+  pages: <path d="M6.5 2.8h9.7v12.4M3.8 5.6h9.7v11.6H3.8z" />,
+  grip: <path d="M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01" strokeWidth={2.6} />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

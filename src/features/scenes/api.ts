@@ -77,11 +77,19 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
   try {
     const [folders, scenes, members] = await Promise.all([
       sb.from("folders").select("id, name, parent_id").is("deleted_at", null).order("name"),
-      sb.from("scenes").select("id, name, folder_id, owner_id, updated_at, created_at").is("deleted_at", null),
+      sb.from("scenes").select("id, name, folder_id, owner_id, updated_at, created_at").is("deleted_at", null).is("board_id", null),
       sb.from("scene_members").select("scene_id, role").eq("user_id", userId),
     ]);
     const err = folders.error ?? scenes.error ?? members.error;
     if (err) throw err;
+    // Pages shared with you on their own (not their whole board) are listed like boards.
+    const boardIds = new Set((scenes.data ?? []).map((s) => s.id));
+    const loose = (members.data ?? []).map((m) => m.scene_id).filter((id) => !boardIds.has(id));
+    if (loose.length) {
+      const pages = await sb.from("scenes").select("id, title, owner_id, updated_at, created_at").in("id", loose).is("deleted_at", null);
+      if (pages.error) throw pages.error;
+      scenes.data!.push(...(pages.data ?? []).map((p) => ({ ...p, name: p.title, folder_id: null })));
+    }
     const roles = new Map((members.data ?? []).map((m) => [m.scene_id, m.role]));
     const all = (scenes.data ?? []).map(toScene);
     const remoteIds = new Set(all.map((s) => s.id));
@@ -158,17 +166,27 @@ export async function moveScenes(ids: string[], folderId: string | null) {
   check(await supabase().from("scenes").update({ folder_id: folderId }).in("id", ids));
 }
 
-/** Copies the board, its elements and its image files. */
+/** Copies the board, all its pages, their elements and their image files. */
 export async function duplicateScene(id: string): Promise<string> {
   const sb = supabase();
   const { data, error } = await sb.rpc("duplicate_scene", { p_scene: id });
   if (error) throw error;
-  const newId = data as string;
-  const { data: files } = await sb.storage.from(BUCKET).list(id, { limit: 1000 });
+  const result = data as { id: string; pages: Record<string, string> };
+  const pairs = [[id, result.id], ...Object.entries(result.pages ?? {})];
   await Promise.all(
-    (files ?? []).map((f) => sb.storage.from(BUCKET).copy(`${id}/${f.name}`, `${newId}/${f.name}`)),
+    pairs.map(async ([from, to]) => {
+      const { data: files } = await sb.storage.from(BUCKET).list(from, { limit: 1000 });
+      await Promise.all((files ?? []).map((f) => sb.storage.from(BUCKET).copy(`${from}/${f.name}`, `${to}/${f.name}`)));
+    }),
   );
-  return newId;
+  return result.id;
+}
+
+/** A board's own id and the ids of all its pages. */
+async function withPages(boardIds: string[]) {
+  if (!boardIds.length) return [];
+  const { data } = await supabase().from("scenes").select("id").in("board_id", boardIds);
+  return [...boardIds, ...(data ?? []).map((p) => p.id)];
 }
 
 export async function trashItems(folderIds: string[], sceneIds: string[]) {
@@ -183,7 +201,7 @@ export async function loadTrash(): Promise<{ folders: FolderItem[]; scenes: Scen
   const sb = supabase();
   const [folders, scenes] = await Promise.all([
     sb.from("folders").select("id, name, parent_id, deleted_at").not("deleted_at", "is", null),
-    sb.from("scenes").select("id, name, folder_id, owner_id, updated_at, created_at, deleted_at").not("deleted_at", "is", null),
+    sb.from("scenes").select("id, name, folder_id, owner_id, updated_at, created_at, deleted_at").not("deleted_at", "is", null).is("board_id", null),
   ]);
   check(folders);
   check(scenes);
@@ -221,7 +239,7 @@ export async function deleteForever(folderIds: string[], sceneIds: string[]) {
       inFolders.push(...(data ?? []).map((s) => s.id));
     }
   }
-  await removeSceneFiles([...sceneIds, ...inFolders]);
+  await removeSceneFiles(await withPages([...sceneIds, ...inFolders]));
   if (sceneIds.length) check(await sb.from("scenes").delete().in("id", sceneIds));
   if (folderIds.length) check(await sb.from("folders").delete().in("id", folderIds));
 }
