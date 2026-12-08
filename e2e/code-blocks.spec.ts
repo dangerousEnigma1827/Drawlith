@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createBoard, localElements, newSignedInPage } from "./helpers";
+import { createBoard, localElements, newSignedInPage, shareToken } from "./helpers";
 
 const doc = (page: Page) => page.getByRole("textbox", { name: "Document" });
 const code = (page: Page, n = 0) => doc(page).locator(".code-block").nth(n);
@@ -139,4 +139,84 @@ test("a code block on the canvas: from the text tools, indenting without leaving
   expect(els.map((e) => e.type)).toEqual(["embeddable"]);
   const rich = (els[0].customData as { drawlithRich: { doc: { content: { type: string; attrs: { language: string } }[] } } }).drawlithRich;
   expect(rich.doc.content[0]).toMatchObject({ type: "codeBlock", attrs: { language: "c" } });
+});
+
+test("a code block on the canvas: resized, duplicated, exported and edited by two people", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { page } = await newSignedInPage(browser, "codeshare");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const boardId = await createBoard(page);
+  const blockCode = (p: Page) => p.locator(".rich-block pre code").allTextContents();
+  const blocks = async () => (await localElements(page, boardId)).filter((e) => e.type === "embeddable");
+  await page.getByRole("button", { name: "More text tools" }).click();
+  await page.getByRole("menuitem", { name: "Code block" }).click();
+  await expect(page.locator(".rich-block [contenteditable=true]")).toBeVisible();
+  await page.keyboard.type("if (ok) {");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("go();");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.type("}");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  const [before] = await blocks();
+
+  // Width is yours to drag; height stays with the code.
+  const b = (await page.locator(".rich-block").first().boundingBox())!;
+  await page.mouse.move(b.x + b.width + 1, b.y + b.height + 1);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width + 120, b.y + b.height + 200, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await blocks())[0].width)).toBeGreaterThan(Math.round(before.width) + 100);
+  await expect.poll(async () => Math.abs((await blocks())[0].height - before.height)).toBeLessThan(2);
+
+  // Exports draw the code panel with its indentation, in the code font.
+  await page.keyboard.press("Control+Shift+e");
+  const dialog = page.getByRole("dialog", { name: /Export/ });
+  await expect(dialog.locator("svg text").filter({ hasText: "go();" })).toHaveText("  go();");
+  expect(await dialog.locator("svg text").filter({ hasText: "go();" }).getAttribute("font-family")).toContain("Cascadia");
+  for (const [format, name] of [["PNG", "Image (PNG)"], ["SVG", "Vector (SVG)"], ["PDF", "PDF"]]) {
+    await dialog.getByText(name, { exact: true }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: `Download ${format}` }).click()]);
+    expect(file.suggestedFilename()).toMatch(new RegExp(`\.${format.toLowerCase()}$`));
+    if (!(await dialog.isVisible())) await page.keyboard.press("Control+Shift+e");
+  }
+  await page.keyboard.press("Escape");
+
+  // Duplicate copies the code.
+  await page.mouse.click(b.x + 60, b.y + 60);
+  await page.keyboard.press("Control+d");
+  await expect.poll(() => blocks().then((x) => x.length)).toBe(2);
+  expect(await blockCode(page)).toEqual(["if (ok) {\n  go();\n}", "if (ok) {\n  go();\n}"]);
+  // Move the copy clear of the original, so each person can open their own.
+  await page.mouse.move(b.x + 70, b.y + 70);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 70, b.y + 320, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+
+  // A second person edits one block while the first edits the other; each sees the other's code as it is typed.
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: "Create edit link" }).click();
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const { page: other } = await newSignedInPage(browser, "codeshare2");
+  await other.setViewportSize({ width: 1280, height: 860 });
+  await other.goto(`/join#${await shareToken(boardId, "editor")}`);
+  await other.waitForURL(/\/board\?id=/);
+  await expect.poll(() => blockCode(other)).toHaveLength(2);
+  const ob = (await other.locator(".rich-block").first().boundingBox())!;
+  await other.mouse.dblclick(ob.x + 120, ob.y + 50);
+  await expect(other.locator(".rich-block [contenteditable=true]")).toBeVisible();
+  await other.keyboard.press("Control+End");
+  await other.keyboard.type(" // theirs");
+  await expect.poll(async () => (await blockCode(page)).join("|")).toContain("// theirs");
+  const untouched = (await blockCode(page)).findIndex((t) => !t.includes("// theirs"));
+  const pb = (await page.locator(".rich-block").nth(untouched).boundingBox())!;
+  await page.mouse.dblclick(pb.x + 120, pb.y + 50);
+  await expect(page.locator(".rich-block [contenteditable=true]")).toBeVisible();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" // mine");
+  await expect.poll(async () => (await blockCode(other)).join("|")).toContain("// mine");
+  expect((await blockCode(other)).join("|")).toContain("// theirs");
 });
