@@ -43,7 +43,7 @@ test("a board holds several canvas pages you can add, nest, rename, trash and sh
   // A page inside it.
   await navigator(page).getByRole("button", { name: "Wireframes actions" }).click();
   await page.getByRole("menuitem", { name: "Add a page inside" }).click();
-  await page.getByRole("menuitem", { name: "Canvas" }).click();
+  await page.getByRole("menuitem", { name: "Canvas", exact: true }).click();
   await page.waitForURL((u) => u.searchParams.get("page") !== second);
   const child = pageId(page)!;
   const rows = await admin().from("scenes").select("id, board_id, parent_page_id, title").eq("board_id", boardId);

@@ -154,10 +154,13 @@ export function pageTree(pages: Page[]): PageNode[] {
   }
   const build = (parent: string | null, depth: number): PageNode[] =>
     (byParent.get(parent) ?? [])
-      .sort((a, b) => a.position - b.position)
+      // Equal positions (two pages made at once) still sort the same way everywhere.
+      .sort(byPosition)
       .map((page) => ({ page, depth, children: build(page.id, depth + 1) }));
   return build(null, 0);
 }
+
+export const byPosition = (a: Page, b: Page) => a.position - b.position || a.id.localeCompare(b.id);
 
 export function flattenTree(nodes: PageNode[]): PageNode[] {
   return nodes.flatMap((n) => [n, ...flattenTree(n.children)]);

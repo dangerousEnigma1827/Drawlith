@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   between,
+  byPosition,
   createPage,
   deletePageForever,
   flattenTree,
@@ -110,7 +111,7 @@ export function PagesProvider({
 
   const api = useMemo<PagesApi>(() => {
     const live = state.pages.filter((p) => !p.deletedAt && !p.embeddedIn);
-    const siblings = (parentId: string | null) => live.filter((p) => p.parentId === parentId).sort((a, b) => a.position - b.position);
+    const siblings = (parentId: string | null) => live.filter((p) => p.parentId === parentId).sort(byPosition);
     return {
       ...state,
       current: state.pages.find((p) => p.id === currentId) ?? null,
@@ -142,7 +143,10 @@ export function PagesProvider({
           parentId = anchor.parentId;
           const sibs = siblings(parentId).filter((p) => p.id !== id);
           const i = sibs.findIndex((p) => p.id === anchorId);
-          position = "before" in target ? between(sibs[i - 1]?.position, anchor.position) : between(anchor.position, sibs[i + 1]?.position);
+          const lo = "before" in target ? sibs[i - 1]?.position : anchor.position;
+          const hi = "before" in target ? anchor.position : sibs[i + 1]?.position;
+          // Neighbours sharing a position leave no room between them: nudge past the anchor instead.
+          position = lo !== undefined && lo === hi ? ("before" in target ? anchor.position - 1e-6 : anchor.position + 1e-6) : between(lo, hi);
         }
         // Optimistic: the tree moves at once, then the server confirms.
         setState((s) => ({ ...s, pages: s.pages.map((p) => (p.id === id ? { ...p, parentId, position } : p)) }));

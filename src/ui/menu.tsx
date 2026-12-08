@@ -14,6 +14,8 @@ export type MenuEntry =
       shortcut?: string;
       danger?: boolean;
       disabled?: boolean;
+      /** A second line, e.g. why the item can't be used right now. */
+      note?: string;
       checked?: boolean;
       /** Opens a submenu; its items report their own ids to onAction. */
       submenu?: MenuEntry[];
@@ -69,7 +71,7 @@ function MenuPopover({ placement, items, onAction, label }: { placement: Placeme
               <MenuPopover placement="end top" items={item.submenu} onAction={onAction} label={item.label} />
             </SubmenuTrigger>
           ) : (
-            <MenuItem key={item.id} id={item.id} textValue={item.label} className={menuItemClass(item.danger)}>
+            <MenuItem key={item.id} id={item.id} textValue={item.note ? `${item.label}. ${item.note}` : item.label} className={`${menuItemClass(item.danger)} ${item.note ? "h-auto! py-1.5" : ""}`}>
               <MenuRow {...item} />
             </MenuItem>
           ),
@@ -83,7 +85,7 @@ export function menuItemClass(danger?: boolean) {
   return `flex h-9 cursor-default items-center gap-3 rounded-[6px] px-2.5 text-[14px] outline-none data-[disabled]:opacity-40 data-[focused]:bg-paper-2 data-[pressed]:bg-paper-3 ${danger ? "text-danger" : ""}`;
 }
 
-export function MenuRow({ label, icon, swatch, shortcut, checked }: { label: string; icon?: IconName; swatch?: string; shortcut?: string; checked?: boolean }) {
+export function MenuRow({ label, note, icon, swatch, shortcut, checked }: { label: string; note?: string; icon?: IconName; swatch?: string; shortcut?: string; checked?: boolean }) {
   return (
     <>
       <span className="grid w-5 shrink-0 place-items-center text-muted">
@@ -93,7 +95,14 @@ export function MenuRow({ label, icon, swatch, shortcut, checked }: { label: str
           <Icon name={icon} size={18} />
         ) : null}
       </span>
-      <span className="flex-1 truncate">{label}</span>
+      {note ? (
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{label}</span>
+          <span className="block text-[12.5px] leading-snug text-muted">{note}</span>
+        </span>
+      ) : (
+        <span className="flex-1 truncate">{label}</span>
+      )}
       {shortcut && <kbd className="pl-4 text-[13px] text-muted">{shortcut}</kbd>}
       {checked !== undefined && (
         <span aria-hidden="true" className={`relative ml-1 h-[18px] w-8 shrink-0 rounded-full transition-colors ${checked ? "bg-cobalt" : "bg-paper-3"}`}>

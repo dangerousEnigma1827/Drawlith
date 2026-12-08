@@ -48,6 +48,7 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
   const [showTrash, setShowTrash] = useState(false);
   const [drop, setDrop] = useState<Drop>(null);
   const dragging = useRef<string | null>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
 
   const tree = useMemo(() => pageTree(pages.pages), [pages.pages]);
   const q = query.trim().toLowerCase();
@@ -84,6 +85,7 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
     e.preventDefault();
     const from = dragging.current;
     dragging.current = null;
+    setDragged(null);
     setDrop(null);
     if (!from || !drop) return;
     // Pages dropped "after" the board's own page go to the top level, first.
@@ -94,12 +96,31 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
     else void pages.move(from, drop.zone === "before" ? { before: drop.id } : { after: drop.id });
   };
 
+  /**
+   * Where Move up / Move down take a page, in the outline as it reads (ignoring search and folded
+   * pages): past its neighbour, or, at either end of a nested list, out beside its parent.
+   * The same `pages.move` as dragging, so both order pages the same way.
+   */
+  const stepFor = (p: Page, dir: "up" | "down") => {
+    const all = flattenTree(tree);
+    const parent = all.find((n) => n.page.id === p.parentId);
+    const sibs = (parent ? parent.children : tree).filter((n) => n.page.id !== pages.boardId);
+    const at = sibs.findIndex((n) => n.page.id === p.id);
+    const next = sibs[dir === "up" ? at - 1 : at + 1];
+    if (next) return { target: dir === "up" ? { before: next.page.id } : { after: next.page.id }, note: undefined };
+    if (parent) return { target: dir === "up" ? { before: parent.page.id } : { after: parent.page.id }, note: undefined };
+    return {
+      target: null,
+      note: dir === "up" ? `Already first. ${tree[0]?.page.title ?? "The board's own page"} always stays on top.` : "Already the last page.",
+    };
+  };
+
   const menuFor = (node: PageNode, index: number): MenuEntry[] => {
     const p = node.page;
     const isBoard = p.id === pages.boardId;
-    const sibs = rows.filter((n) => n.page.parentId === p.parentId && n.page.id !== pages.boardId);
-    const at = sibs.findIndex((n) => n.page.id === p.id);
     const prev = rows.slice(0, index).reverse().find((n) => n.depth === node.depth && n.page.id !== pages.boardId);
+    const up = stepFor(p, "up");
+    const down = stepFor(p, "down");
     return [
       { id: "rename", label: "Rename", icon: "pen" },
       { id: "add", label: "Add a page inside", icon: "plus", disabled: isBoard, submenu: [
@@ -110,8 +131,8 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
         ? []
         : ([
             "separator",
-            { id: "up", label: "Move up", icon: "front", disabled: at <= 0 },
-            { id: "down", label: "Move down", icon: "back", disabled: at === sibs.length - 1 },
+            { id: "up", label: "Move up", icon: "moveUp", disabled: !up.target, note: up.note },
+            { id: "down", label: "Move down", icon: "moveDown", disabled: !down.target, note: down.note },
             { id: "in", label: prev ? `Move into ${prev.page.title}` : "Move into the page above", icon: "next", disabled: !prev || p.parentId === prev.page.id },
             { id: "out", label: "Move out a level", icon: "back", disabled: !p.parentId },
             "separator",
@@ -121,15 +142,14 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
   };
   const act = (node: PageNode, index: number, id: string) => {
     const p = node.page;
-    const sibs = rows.filter((n) => n.page.parentId === p.parentId && n.page.id !== pages.boardId);
-    const at = sibs.findIndex((n) => n.page.id === p.id);
     if (id === "rename") setRenaming(p.id);
     else if (id === "add-canvas" || id === "add-doc") {
       setCollapsed((c) => new Set([...c].filter((x) => x !== p.id)));
       void pages.create(id === "add-doc" ? "doc" : "canvas", { parentId: p.id }).then((nid) => nid && close());
-    } else if (id === "up" && at > 0) void pages.move(p.id, { before: sibs[at - 1].page.id });
-    else if (id === "down" && at < sibs.length - 1) void pages.move(p.id, { after: sibs[at + 1].page.id });
-    else if (id === "in") {
+    } else if (id === "up" || id === "down") {
+      const step = stepFor(p, id);
+      if (step.target) void pages.move(p.id, step.target);
+    } else if (id === "in") {
       const prev = rows.slice(0, index).reverse().find((n) => n.depth === node.depth && n.page.id !== pages.boardId);
       if (prev) void pages.move(p.id, { into: prev.page.id });
     } else if (id === "out" && p.parentId) void pages.move(p.id, { after: p.parentId });
@@ -176,26 +196,46 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
             const isCurrent = p.id === pages.current?.id;
             const isBoard = p.id === pages.boardId;
             const z = drop?.id === p.id ? drop.zone : null;
+            const canDrag = pages.canEdit && !isBoard && !q && renaming !== p.id;
             return (
               <li
                 key={p.id}
-                draggable={pages.canEdit && !isBoard && !q && renaming !== p.id}
+                draggable={canDrag}
+                title={canDrag ? "Drag to move" : undefined}
                 onDragStart={(e) => {
                   dragging.current = p.id;
+                  setDragged(p.id);
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", p.title);
                 }}
                 onDragEnd={() => {
                   dragging.current = null;
+                  setDragged(null);
                   setDrop(null);
                 }}
                 onDragOver={(e) => onDragOver(e, node)}
                 onDrop={onDrop}
-                className={`group relative flex h-9 items-center rounded-[8px] ${isCurrent ? "bg-table" : "hover:bg-table/70"} ${z === "inside" ? "ring-2 ring-cobalt ring-inset" : ""}`}
-                style={{ paddingLeft: 4 + node.depth * 16 }}
+                className={`group relative flex h-9 items-center rounded-[8px] ${isCurrent ? "bg-table" : "hover:bg-table/70"} ${z === "inside" ? "bg-cobalt-soft ring-2 ring-cobalt ring-inset" : ""} ${dragged === p.id ? "opacity-40" : ""}`}
+                style={{ paddingLeft: 16 + node.depth * 16 }}
               >
-                {z === "before" && <span aria-hidden="true" className="absolute inset-x-2 -top-px h-0.5 rounded bg-cobalt" />}
-                {z === "after" && <span aria-hidden="true" className="absolute inset-x-2 -bottom-px h-0.5 rounded bg-cobalt" />}
+                {canDrag && (
+                  <Icon
+                    name="grip"
+                    size={14}
+                    aria-hidden="true"
+                    className="absolute top-1/2 -translate-y-1/2 cursor-grab text-muted opacity-0 group-hover:opacity-100"
+                    style={{ left: 2 + node.depth * 16 }}
+                  />
+                )}
+                {(z === "before" || z === "after") && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute right-2 h-0.5 rounded bg-cobalt ${z === "before" ? "-top-px" : "-bottom-px"}`}
+                    style={{ left: 16 + node.depth * 16 }}
+                  >
+                    <span className="absolute -top-[3px] -left-1 size-2 rounded-full border-2 border-cobalt bg-paper" />
+                  </span>
+                )}
                 {isCurrent && <span aria-hidden="true" className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-ink" />}
                 {node.children.length > 0 && !q ? (
                   <button
