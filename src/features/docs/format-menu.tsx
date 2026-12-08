@@ -19,9 +19,10 @@ const INKS = [
 ] as const;
 const PAPERS = [
   { name: "Yellow", value: "#ffec99" },
+  { name: "Green", value: "#b2f2bb" },
   { name: "Pink", value: "#fcc2d7" },
   { name: "Blue", value: "#a5d8ff" },
-  { name: "Green", value: "#b2f2bb" },
+  { name: "Orange", value: "#ffd8a8" },
   { name: "Violet", value: "#d0bfff" },
 ] as const;
 const TONE: Record<CalloutTone, string> = { yellow: "#fcc419", blue: "#4dabf7", green: "#51cf66", pink: "#f06595", violet: "#9775fa" };
@@ -46,8 +47,10 @@ const bar = "rise flex items-center gap-0.5 rounded-[11px] bg-inst p-1 text-on-i
 const Sep = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-inst-rule" />;
 
 /** On a text selection: block type, marks, link and colour, on the dark instrument of the canvas. */
-export function FormatMenu({ editor }: { editor: Editor }) {
+export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the menu mounts, when the editor sits in a clipped box. */ appendTo?: () => HTMLElement }) {
   const [panel, setPanel] = useState<null | "link" | "colour">(null);
+  // The highlighter button repeats the last highlight colour picked.
+  const [paper, setPaper] = useState<string>(PAPERS[0].value);
   const [href, setHref] = useState("");
   const s = useEditorState({
     editor,
@@ -60,6 +63,7 @@ export function FormatMenu({ editor }: { editor: Editor }) {
       link: e.isActive("link"),
       block: e.isActive("heading", { level: 1 }) ? "Heading 1" : e.isActive("heading", { level: 2 }) ? "Heading 2" : e.isActive("heading", { level: 3 }) ? "Heading 3" : "Text",
       color: (e.getAttributes("textStyle").color as string | undefined) ?? null,
+      highlight: e.isActive("highlight"),
     }),
   });
   const chain = () => editor.chain().focus();
@@ -72,6 +76,7 @@ export function FormatMenu({ editor }: { editor: Editor }) {
     <BubbleMenu
       editor={editor}
       pluginKey={new PluginKey("formatMenu")}
+      appendTo={appendTo}
       options={{ placement: "top", offset: 8 }}
       // Text selections only: a selected block (drawing, image, equation) has its own controls.
       shouldShow={({ editor: e, state, from, to }) => from !== to && e.isEditable && !("node" in state.selection) && !e.isActive("codeBlock")}
@@ -112,10 +117,23 @@ export function FormatMenu({ editor }: { editor: Editor }) {
             ))}
             <Sep />
             {PAPERS.map((c) => (
-              <Tool key={c.name} label={`${c.name} highlight`} active={editor.isActive("highlight", { color: c.value })} onPress={() => chain().toggleHighlight({ color: c.value }).run()}>
+              <Tool
+                key={c.name}
+                label={`${c.name} highlight`}
+                active={editor.isActive("highlight", { color: c.value })}
+                onPress={() => {
+                  setPaper(c.value);
+                  chain().setHighlight({ color: c.value }).run();
+                }}
+              >
                 <span className="size-4 rounded-[4px]" style={{ background: c.value }} />
               </Tool>
             ))}
+            <Tool label="No highlight" active={!s.highlight} onPress={() => chain().unsetHighlight().run()}>
+              <span className="relative size-4 rounded-[4px] shadow-[inset_0_0_0_1.5px_currentColor]">
+                <span className="absolute top-1/2 left-[-1px] h-[1.5px] w-[18px] -translate-y-1/2 -rotate-45 bg-current" />
+              </span>
+            </Tool>
             <Tool label="Back" onPress={() => setPanel(null)}>
               <Icon name="close" size={16} />
             </Tool>
@@ -163,6 +181,12 @@ export function FormatMenu({ editor }: { editor: Editor }) {
               }}
             >
               <Icon name="link" size={17} />
+            </Tool>
+            <Tool label="Highlight (Ctrl Shift H)" active={s.highlight} onPress={() => (s.highlight ? chain().unsetHighlight().run() : chain().setHighlight({ color: paper }).run())}>
+              <span className="flex flex-col items-center leading-none">
+                <Icon name="highlighter" size={16} />
+                <span className="mt-0.5 h-[3px] w-3.5 rounded-full" style={{ background: paper }} />
+              </span>
             </Tool>
             <Tool label="Colour and highlight" onPress={() => setPanel("colour")}>
               <span className="flex flex-col items-center leading-none">

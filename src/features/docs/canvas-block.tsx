@@ -8,6 +8,7 @@ import type { JSONContent } from "@tiptap/core";
 import Highlight from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mathematics from "@tiptap/extension-mathematics";
+import { Color, TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -15,6 +16,7 @@ import { useEffect, useRef } from "react";
 import { BLOCK_LINK, isCodeOnly, isRichBlock, PAD_Y, richOf } from "./rich-flatten";
 import { CodeBlock } from "./code-block";
 import { Callout } from "./extensions";
+import { FormatMenu } from "./format-menu";
 
 /**
  * Rich text on the canvas: an engine "embeddable" element whose content (ProseMirror JSON and its
@@ -103,7 +105,9 @@ export function RichBlock({ element, appState, api, canEdit }: { element: Excali
       StarterKit.configure({ codeBlock: false, heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true } }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      Highlight,
+      TextStyle,
+      Color,
+      Highlight.configure({ multicolor: true }),
       Mathematics.configure({ katexOptions: { throwOnError: false } }),
       CodeBlock,
       Callout,
@@ -166,6 +170,8 @@ export function RichBlock({ element, appState, api, canEdit }: { element: Excali
     >
       <div ref={box}>
         <EditorContent editor={editor} />
+        {/* The block is clipped and scaled with the board: the format menu floats above the page. */}
+        {editor && active && canEdit && <FormatMenu editor={editor} appendTo={() => document.body} />}
       </div>
     </div>
   );

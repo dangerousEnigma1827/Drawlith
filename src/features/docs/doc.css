@@ -79,7 +79,12 @@
 .doc-prose mark {
   border-radius: 3px;
   padding: 0 0.08em;
+  background: #ffec99;
   color: inherit;
+}
+/* Highlights are pale papers in both themes, so on a dark page the words on them turn dark. */
+.dark .doc-prose:not(.rich-block-prose) mark {
+  color: #1b1d23 !important;
 }
 
 /* Lists */
