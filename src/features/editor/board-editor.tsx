@@ -346,6 +346,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const lastPen = useRef("");
   // The board as last seen, for the preview rendered when you leave.
   const lastScene = useRef<SceneSnapshot | null>(null);
+  const fitQueued = useRef(false);
   const onChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
       boardSync.localChange(elements as unknown as SyncElement[], pickAppState(appState));
@@ -362,14 +363,21 @@ export default function BoardEditor(props: BoardEditorProps) {
           engineRef.current?.editText(sheet.id);
         }
       }
-      // Shapes that fit their text follow it as you type; merged into the same undo step.
-      const fitted = canEdit ? fitScene(elements, appState) : null;
-      if (fitted) {
-        const api = h.api;
-        const swap = new Map(fitted.map((e) => [e.id, e]));
-        queueMicrotask(() =>
-          api?.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY }),
-        );
+      // Shapes that fit their text follow it as you type; merged into the same undo step. The fit is
+      // worked out from the board as it is when applied, never from this (possibly older) snapshot,
+      // so it can't overwrite an edit the engine made in between (e.g. finishing text editing).
+      if (canEdit && !fitQueued.current) {
+        fitQueued.current = true;
+        requestAnimationFrame(() => {
+          fitQueued.current = false;
+          const api = h.api;
+          if (!api) return;
+          const now = api.getSceneElementsIncludingDeleted();
+          const fitted = fitScene(now, api.getAppState());
+          if (!fitted) return;
+          const swap = new Map(fitted.map((e) => [e.id, e]));
+          api.updateScene({ elements: now.map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+        });
       }
       const next = readUi(elements, appState);
       if (next.key !== uiKey.current) {
