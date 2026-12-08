@@ -865,7 +865,7 @@ function Check({ label, on, selecting, onToggle, className = "" }: { label: stri
 /** A board's drawing on its sheet, or a quiet note about why there isn't one yet. */
 function Preview({ thumb, compact = false, local = false }: { thumb?: string; compact?: boolean; local?: boolean }) {
   return (
-    <span className="sheet-face canvas-ink relative grid size-full place-items-center">
+    <span className="sheet-face relative grid size-full place-items-center">
       {thumb ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={thumb} alt="" loading="lazy" className={`absolute inset-0 size-full object-contain ${compact ? "p-1" : "p-[7%]"}`} />
@@ -979,7 +979,7 @@ function FolderTile({
               className="sheet absolute top-0 left-0 h-full w-full rounded-[6px]!"
               style={{ transform: `translate(${i * 4}px, ${-i * 3}px)`, opacity: thumbs[i] || i === 0 ? 1 : 0.6 }}
             >
-              {thumbs[i] ? <Preview thumb={thumbs[i]!} compact /> : <span className="sheet-face canvas-ink block size-full" />}
+              {thumbs[i] ? <Preview thumb={thumbs[i]!} compact /> : <span className="sheet-face block size-full" />}
             </span>
           ))}
         </span>
@@ -1142,7 +1142,7 @@ function FirstBoard({ onNew }: { onNew(): void }) {
         aria-label="New board"
         className="group sheet block aspect-[16/10] w-full rounded-[14px]! outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-4 data-[focus-visible]:outline-cobalt data-[hovered]:shadow-[0_0_0_1px_var(--rule-strong),0_14px_36px_-14px_rgb(10_12_20/0.3)]!"
       >
-        <svg viewBox="0 0 320 200" aria-hidden="true" className="sheet-face canvas-ink size-full">
+        <svg viewBox="0 0 320 200" aria-hidden="true" className="sheet-face size-full">
           <rect className="draw-on" pathLength={1} x="48" y="56" width="92" height="56" rx="6" fill="none" stroke="#1e1e1e" strokeWidth="2" />
           <path className="draw-on [animation-delay:380ms]" pathLength={1} d="M146 84c22 0 34-3 50-14" fill="none" stroke="#1e1e1e" strokeWidth="2" strokeLinecap="round" />
           <path className="draw-on [animation-delay:600ms]" pathLength={1} d="M186 64l11 5-4 11" fill="none" stroke="#1e1e1e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

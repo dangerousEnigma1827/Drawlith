@@ -40,13 +40,13 @@ test("text boxes, notes, list shortcuts and the outline", async ({ browser }) =>
   // A fill picked for one shape does not carry over to the next.
   await drawRectangle(page, 700, 420);
   await page.getByRole("button", { name: "Fill" }).first().click();
-  await page.getByRole("button", { name: "Blue, pale" }).last().click();
+  await page.getByRole("button", { name: "Blue", exact: true }).last().click();
   await page.keyboard.press("Escape");
   await drawRectangle(page, 900, 420);
   await waitForSaved(page);
   all = await els(id);
   const rects = all.filter((e) => e.type === "rectangle" && !e.customData);
-  expect(rects.map((r) => r.backgroundColor).sort()).toEqual(["#d0ebff", "transparent"].sort());
+  expect(rects.map((r) => r.backgroundColor).sort()).toEqual(["#1971c2", "transparent"].sort());
 
   // The outline lists what is written.
   await page.getByRole("button", { name: "Outline", exact: true }).click();

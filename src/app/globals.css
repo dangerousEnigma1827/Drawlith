@@ -8,7 +8,9 @@
   inst        floating controls you hold (tray, style bar, toasts), dark in both themes
   cobalt      "you": selection, active tool, focus. Nothing else uses it.
 */
-:root {
+/* .light-surface: content that is always on paper (rich blocks on the canvas) keeps light tokens. */
+:root,
+.light-surface {
   --paper: #ffffff;
   --paper-2: #f2f3f5;
   --paper-3: #e7e9ed;
@@ -117,8 +119,7 @@ body {
     0 1px 2px rgb(10 12 20 / 0.04);
   transition: box-shadow 160ms ease;
 }
-/* Previews are drawn light; inside a sheet they sit on white and take the canvas-ink filter, so
-   in dark mode they look the way the board does. */
+/* Drawings keep their exact colours in dark mode too: the board and its previews stay paper. */
 .sheet-face {
   background: #ffffff;
 }
@@ -389,9 +390,6 @@ dialog[open] {
 }
 
 /* Colour chips show colours as the canvas does: Excalidraw inverts the drawing in dark mode. */
-.dark .canvas-ink {
-  filter: invert(93%) hue-rotate(180deg);
-}
 
 /* The engine shows a crosshair for the text tool; an I-beam says "click to write". */
 .engine.tool-text canvas.interactive {

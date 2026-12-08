@@ -32,11 +32,11 @@ const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE
 
 /** Inks for lines and text. */
 const STROKES: Swatch[] = HUES.map((h) => [h.name === "Grey" ? h.shades[3] : h.shades[2], h.name === "Grey" ? "Ink" : h.name]);
-/** Fills: pale enough that ink stays readable on them. */
+/** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. */
 const FILLS: Swatch[] = [
   ["transparent", "No fill"],
   ["#ffffff", "White"],
-  ...HUES.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.name === "Yellow" ? h.shades[1] : h.shades[0], `${h.name}, pale`]),
+  ...HUES.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name]),
 ];
 
 export const BACKGROUNDS = [
@@ -343,7 +343,16 @@ function StrokeControls({ m, run }: { m: Model; run: Run }) {
 function FillControls({ m, run }: { m: Model; run: Run }) {
   return (
     <>
-      <ColorPicker title="Fill" colors={FILLS} value={m.fill} onPick={(c) => run("changeBackgroundColor", { currentItemBackgroundColor: c })} />
+      <ColorPicker
+        title="Fill"
+        colors={FILLS}
+        value={m.fill}
+        onPick={(c) => {
+          run("changeBackgroundColor", { currentItemBackgroundColor: c });
+          // A shape getting its first fill is filled solid: a pattern is a choice, never a leftover.
+          if (m.fill === "transparent" && c !== "transparent") run("changeFillStyle", "solid");
+        }}
+      />
       {m.fill !== "transparent" && (
         <Options
           title="Pattern"
@@ -560,7 +569,7 @@ function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) 
   return (
     <span aria-hidden="true" className="relative block size-5 overflow-hidden rounded-full shadow-[0_0_0_1.5px_rgb(255_255_255/0.85)]">
       <span
-        className="canvas-ink absolute inset-0"
+        className="absolute inset-0"
         style={{ background: color === null ? "conic-gradient(#e03131, #f08c00, #2f9e44, #1971c2, #7048e8, #e03131)" : none ? "transparent" : color }}
       />
       {none && <span className="absolute inset-0 m-auto h-[1.5px] w-[140%] -translate-x-[15%] -rotate-45 bg-on-inst" />}
@@ -709,7 +718,7 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
                   <span className="absolute top-1/2 left-1/2 h-[1.5px] w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-[35deg] bg-danger" />
                 </span>
               ) : (
-                <span aria-hidden="true" className="canvas-ink absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]" style={{ background: c }} />
+                <span aria-hidden="true" className="absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)]" style={{ background: c }} />
               )}
               {on && (
                 <span aria-hidden="true" className="relative grid size-5 place-items-center rounded-full bg-paper text-cobalt shadow-sm">

@@ -688,7 +688,8 @@ export default function BoardEditor(props: BoardEditorProps) {
           onPointerUpdate={onPointerUpdate}
           isCollaborating={peers.length > 0}
           viewModeEnabled={!canEdit || presenting}
-          theme={theme}
+          // The canvas is always drawn light: dark mode's invert filter would change every colour you pick.
+          theme="light"
           name={name}
           autoFocus
           aiEnabled={false}

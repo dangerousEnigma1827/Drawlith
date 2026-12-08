@@ -205,7 +205,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
       </div>
       <div
         ref={viewport}
-        className="canvas-ink relative cursor-grab touch-none overflow-hidden bg-white active:cursor-grabbing"
+        className="relative cursor-grab touch-none overflow-hidden bg-white active:cursor-grabbing"
         style={{ height: liveH ?? height }}
         onDoubleClick={() => opts.canEdit && state.kind === "ready" && opts.onEdit(pageId)}
         onPointerDown={(e) => {

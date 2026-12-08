@@ -77,6 +77,12 @@ export async function serverElements(sceneId: string) {
 
 /** Elements this browser has stored locally (IndexedDB) for a scene, excluding deletions. */
 export async function localElementCount(page: Page, sceneId: string): Promise<number> {
+  return (await localElements(page, sceneId)).length;
+}
+
+export type LocalElement = Record<string, unknown> & { id: string; type: string; x: number; y: number; width: number; height: number; containerId?: string | null };
+/** The scene as this browser has stored it locally (IndexedDB), excluding deletions. */
+export async function localElements(page: Page, sceneId: string): Promise<LocalElement[]> {
   return page.evaluate(async (id) => {
     const dbs = await indexedDB.databases();
     for (const info of dbs) {
@@ -87,14 +93,14 @@ export async function localElementCount(page: Page, sceneId: string): Promise<nu
         r.onerror = () => rej(r.error);
       });
       if (!db.objectStoreNames.contains("scenes")) continue;
-      const scene = await new Promise<{ elements: { isDeleted?: boolean }[] } | undefined>((res) => {
+      const scene = await new Promise<{ elements: (LocalElement & { isDeleted?: boolean })[] } | undefined>((res) => {
         const req = db.transaction("scenes").objectStore("scenes").get(id);
         req.onsuccess = () => res(req.result);
         req.onerror = () => res(undefined);
       });
-      if (scene) return scene.elements.filter((e) => !e.isDeleted).length;
+      if (scene) return scene.elements.filter((e) => !e.isDeleted);
     }
-    return 0;
+    return [];
   }, sceneId);
 }
 
