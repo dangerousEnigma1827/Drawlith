@@ -219,16 +219,18 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     [live],
   );
   // Enter in the title can come before the document is ready; it then goes on to the text once it is.
+  // Tiptap's focus waits a frame; the view takes focus at once so the next keystroke lands in the text.
   const wantsFocus = useRef(false);
   const focusText = useCallback(() => {
-    if (editor && ready && !editor.isDestroyed) editor.chain().focus("start").run();
-    else wantsFocus.current = true;
+    if (!editor || !ready || editor.isDestroyed) return void (wantsFocus.current = true);
+    editor.view.focus();
+    editor.chain().focus("start").run();
   }, [editor, ready]);
   useEffect(() => {
     if (!wantsFocus.current || !editor || !ready) return;
     wantsFocus.current = false;
-    editor.chain().focus("start").run();
-  }, [editor, ready]);
+    focusText();
+  }, [editor, ready, focusText]);
   const words = useEditorState({ editor, selector: (s) => (s.editor && !s.editor.isDestroyed && s.editor.schema ? s.editor.getText().split(/\s+/).filter(Boolean).length : 0) }) ?? 0;
 
   return (
