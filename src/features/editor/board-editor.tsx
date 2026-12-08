@@ -28,6 +28,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
+import { installDarkCanvas, isLightFill } from "./dark-canvas";
 import { useMedia } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
@@ -101,6 +102,7 @@ function pickAppState(appState: AppState) {
 // Every board opens with Drawlith's defaults (solid, medium, opaque). The style once carried
 // across boards here made one dotted choice the "default" everywhere; forget what it stored.
 if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:pen");
+installDarkCanvas();
 
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
 
@@ -363,6 +365,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (canEdit) void boardFiles.remember(files);
       if (appState.isLoading) return;
       view.set(readView(appState));
+      // In dark mode the text editor shows ink light, except on a light fill (see dark-canvas.ts).
+      const holder = (appState.editingTextElement as { containerId?: string | null } | null)?.containerId;
+      const box = holder ? elements.find((e) => e.id === holder) : undefined;
+      stage.current?.classList.toggle("ink-on-light", isLightFill(box?.backgroundColor));
       const group = appState.editingGroupId;
       if (!group) noteEdit.current = null;
       else if (group !== noteEdit.current && !appState.editingTextElement) {
@@ -689,8 +695,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           onPointerUpdate={onPointerUpdate}
           isCollaborating={peers.length > 0}
           viewModeEnabled={!canEdit || presenting}
-          // The canvas is always drawn light: dark mode's invert filter would change every colour you pick.
-          theme="light"
+          theme={theme}
           name={name}
           autoFocus
           aiEnabled={false}

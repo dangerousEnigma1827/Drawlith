@@ -352,9 +352,15 @@ dialog[open] {
   --input-bg-color: var(--paper);
   --input-border-color: var(--rule);
 }
-/* The engine's dark mode filters its own colours; pin the selection to ours. */
+/* Dark boards are drawn without the engine's invert filter, so picked colours stay exact; the
+   theme's own neutrals are swapped as they are drawn instead (features/editor/dark-canvas.ts). */
 .engine .excalidraw.theme--dark {
+  --theme-filter: none;
   --color-selection: #7c93ff;
+}
+/* The text editor, likewise: default ink reads light on the dark board, dark on a light fill. */
+.engine:not(.ink-on-light) .excalidraw.theme--dark .excalidraw-wysiwyg:is([style*="color: rgb(27, 29, 35)"], [style*="color: rgb(30, 30, 30)"]) {
+  color: #d5d4d0 !important;
 }
 
 /* The engine's toast and link editor still appear on the canvas: make them instruments. */

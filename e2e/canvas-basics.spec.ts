@@ -29,7 +29,7 @@ async function draw(page: Page, tool: "r" | "l", x: number, y: number, w: number
   await page.mouse.up();
 }
 
-test("new shapes are solid, medium and opaque, even after a dotted style was saved before", async ({ browser }) => {
+test("new shapes are sketched, solid, medium and opaque, text handwritten, even after a dotted style was saved before", async ({ browser }) => {
   const { page } = await newSignedInPage(browser, "defaults");
   await page.goto("/");
   // What older versions kept across boards: a dotted, thin, faded pen.
@@ -39,11 +39,18 @@ test("new shapes are solid, medium and opaque, even after a dotted style was sav
   await page.keyboard.press("Escape");
   await draw(page, "l", 600, 250, 150, 80);
   await page.keyboard.press("Escape");
+  await page.keyboard.press("t");
+  await page.mouse.click(300, 500);
+  await page.locator("textarea.excalidraw-wysiwyg").waitFor();
+  await page.keyboard.type("Hello");
+  await page.keyboard.press("Escape");
   const els = await scene(page);
-  expect(els.map((e) => [e.type, e.strokeStyle, e.strokeWidth, e.opacity])).toEqual([
-    ["rectangle", "solid", 2, 100],
-    ["line", "solid", 2, 100],
+  expect(els.map((e) => [e.type, e.strokeStyle, e.strokeWidth, e.opacity, e.roughness])).toEqual([
+    ["rectangle", "solid", 2, 100, 1],
+    ["line", "solid", 2, 100, 1],
+    ["text", "solid", 2, 100, 1],
   ]);
+  expect(els.find((e) => e.type === "text")!.fontFamily).toBe(5); // Excalifont, the handwritten face
 });
 
 test("a drawn rectangle grows and shrinks with its text while typing", async ({ browser }) => {
@@ -95,6 +102,16 @@ for (const theme of ["light", "dark"] as const) {
     let r = rect(await scene(page));
     expect([r.backgroundColor, r.fillStyle, r.opacity]).toEqual(["#e03131", "solid", 100]);
     expect(await pixel(page, 400, 320)).toBe("#e03131");
+    // The board itself is dark in dark mode, and the default ink is light on it.
+    expect(await pixel(page, 900, 600)).toBe(theme === "dark" ? "#121212" : "#ffffff");
+    const edge = await Promise.all([246, 247, 248, 249, 250, 251, 252, 253, 254].map((y) => pixel(page, 400, y)));
+    const light = (hex: string) => parseInt(hex.slice(1, 3), 16) > 150 && parseInt(hex.slice(1, 3), 16) < 235 && Math.abs(parseInt(hex.slice(1, 3), 16) - parseInt(hex.slice(5, 7), 16)) < 24;
+    expect(edge.some(light)).toBe(theme === "dark");
+    // Picking a colour gives the keyboard back to the board: shortcuts still work.
+    await page.keyboard.press("o");
+    await expect(page.getByRole("button", { name: "Ellipse", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await page.mouse.click(400, 320);
 
     // A custom hex is drawn as typed.
     await panel.getByLabel("Fill, hex value").fill("#0000ff");
