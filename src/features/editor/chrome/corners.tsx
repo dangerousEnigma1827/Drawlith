@@ -106,10 +106,11 @@ export function BoardChip({
           /
         </span>
       )}
-      {name && <BoardName name={name} canRename={canRename} onRename={onRename} />}
+      {/* On a phone there's room for one name: the page you are on (its navigator shows the rest). */}
+      {name && !(narrow && page) && <BoardName name={name} canRename={canRename} onRename={onRename} />}
       {page && (
         <>
-          {name && <Sep />}
+          {name && !narrow && <Sep />}
           {page}
         </>
       )}

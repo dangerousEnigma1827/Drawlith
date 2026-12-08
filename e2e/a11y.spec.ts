@@ -26,3 +26,24 @@ test("login, dashboard and board pass axe", async ({ browser }) => {
   await expect(page.getByRole("dialog")).toBeVisible();
   expect({ ...found, panels, dialog: await audit(page) }).toEqual({ login: [], dashboard: [], board: [], panels: [], dialog: [] });
 });
+
+test("the page navigator and a document pass axe", async ({ browser }) => {
+  const { page } = await newSignedInPage(browser, "a11ydoc");
+  await createBoard(page);
+  await page.getByRole("button", { name: /^Page: / }).click();
+  const navigator = await audit(page);
+  await page.getByRole("button", { name: "New document" }).click();
+  await page.waitForURL(/&page=/);
+  await page.getByLabel("Page title").fill("Notes");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("# Heading");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Some words to select");
+  await page.keyboard.press("Shift+Home");
+  await expect(page.getByRole("toolbar", { name: "Format text" })).toBeVisible();
+  const doc = await audit(page);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+f");
+  const find = await audit(page);
+  expect({ navigator, doc, find }).toEqual({ navigator: [], doc: [], find: [] });
+});

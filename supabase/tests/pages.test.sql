@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(26);
 
 insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@pages.local', false),
@@ -26,6 +26,10 @@ select is((select public.scene_role('30000000-0000-0000-0000-000000000003')), 'o
 select is((public.push_elements('30000000-0000-0000-0000-000000000003', '[{"id":"p1","type":"rectangle","version":1,"versionNonce":1}]') ->> 'seq')::int, 1, 'a canvas page syncs elements on its own');
 select throws_ok($$ select public.update_page('30000000-0000-0000-0000-000000000002', null, '30000000-0000-0000-0000-000000000003', null, true) $$, '23514', null, 'a page cannot move inside its own child');
 
+-- Documents keep their content as a log of updates.
+select is(public.push_doc_update('30000000-0000-0000-0000-000000000002', 'AQE=', 'hello'), 1::bigint, 'a document update gets the next seq');
+select throws_ok($$ select public.push_doc_update('30000000-0000-0000-0000-000000000002', 'not base64!') $$, '22023', null, 'malformed updates are refused');
+
 -- Sharing the whole board, and sharing one page.
 insert into public.share_links (id, scene_id, role, token) values
   ('40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'editor', 'tok-board'),
@@ -45,7 +49,11 @@ select is((select public.scene_role('30000000-0000-0000-0000-000000000001')), nu
 select is((select count(*)::int from public.scenes), 1, 'and only that page is visible');
 select throws_ok($$ select public.create_page('30000000-0000-0000-0000-000000000001', 'doc') $$, '42501', null, 'viewers cannot add pages');
 
+select throws_ok($$ select public.push_doc_update('30000000-0000-0000-0000-000000000002', 'AAA=') $$, '42501', null, 'viewers cannot write documents');
+select is((select count(*)::int from public.doc_updates), 1, 'but read them');
+
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+select throws_ok($$ select public.push_doc_update('30000000-0000-0000-0000-000000000002', 'AAA=') $$, '42501', null, 'strangers cannot write documents');
 select is((select count(*)::int from public.scenes), 0, 'strangers see no pages');
 
 -- Duplicating a board copies its pages and their nesting.

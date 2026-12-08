@@ -1,0 +1,246 @@
+"use client";
+
+import { PluginKey } from "@tiptap/pm/state";
+import { useEditorState, type Editor } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
+import { useState, type ReactNode } from "react";
+import { Icon } from "@/ui/icons";
+import { CALLOUT_TONES, type CalloutTone } from "./extensions";
+
+// Text colours and highlights. Highlights are the sticky-note papers of the canvas.
+const INKS = [
+  { name: "Default", value: null },
+  { name: "Grey", value: "#6b7180" },
+  { name: "Red", value: "#e03131" },
+  { name: "Orange", value: "#e8590c" },
+  { name: "Green", value: "#2f9e44" },
+  { name: "Blue", value: "#1971c2" },
+  { name: "Violet", value: "#7048e8" },
+] as const;
+const PAPERS = [
+  { name: "Yellow", value: "#ffec99" },
+  { name: "Pink", value: "#fcc2d7" },
+  { name: "Blue", value: "#a5d8ff" },
+  { name: "Green", value: "#b2f2bb" },
+  { name: "Violet", value: "#d0bfff" },
+] as const;
+const TONE: Record<CalloutTone, string> = { yellow: "#fcc419", blue: "#4dabf7", green: "#51cf66", pink: "#f06595", violet: "#9775fa" };
+
+function Tool({ label, active, onPress, children, wide }: { label: string; active?: boolean; onPress(): void; children: ReactNode; wide?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPress}
+      className={`grid h-8 shrink-0 place-items-center rounded-[7px] text-[14px] ${wide ? "px-2" : "w-8"} ${active ? "bg-on-inst text-inst" : "hover:bg-inst-2"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+const bar = "rise flex items-center gap-0.5 rounded-[11px] bg-inst p-1 text-on-inst shadow-inst";
+const Sep = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-inst-rule" />;
+
+/** On a text selection: block type, marks, link and colour, on the dark instrument of the canvas. */
+export function FormatMenu({ editor }: { editor: Editor }) {
+  const [panel, setPanel] = useState<null | "link" | "colour">(null);
+  const [href, setHref] = useState("");
+  const s = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      bold: e.isActive("bold"),
+      italic: e.isActive("italic"),
+      underline: e.isActive("underline"),
+      strike: e.isActive("strike"),
+      code: e.isActive("code"),
+      link: e.isActive("link"),
+      block: e.isActive("heading", { level: 1 }) ? "Heading 1" : e.isActive("heading", { level: 2 }) ? "Heading 2" : e.isActive("heading", { level: 3 }) ? "Heading 3" : "Text",
+      color: (e.getAttributes("textStyle").color as string | undefined) ?? null,
+    }),
+  });
+  const chain = () => editor.chain().focus();
+  const setBlock = (b: string) => {
+    if (b === "Text") chain().setParagraph().run();
+    else chain().setHeading({ level: Number(b.slice(-1)) as 1 | 2 | 3 }).run();
+  };
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey={new PluginKey("formatMenu")}
+      options={{ placement: "top", offset: 8 }}
+      shouldShow={({ editor: e, from, to }) =>
+        from !== to && e.isEditable && !e.isActive("codeBlock") && !e.isActive("image") && !e.isActive("blockMath") && !e.isActive("inlineMath")
+      }
+      className="z-40"
+    >
+      <div role="toolbar" aria-label="Format text" className={bar} onKeyDown={(e) => e.key === "Escape" && setPanel(null)}>
+        {panel === "link" ? (
+          <form
+            className="flex items-center gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const url = href.trim();
+              if (url) chain().extendMarkRange("link").setLink({ href: /^[a-z]+:/i.test(url) ? url : `https://${url}` }).run();
+              else chain().extendMarkRange("link").unsetLink().run();
+              setPanel(null);
+            }}
+          >
+            <input
+              autoFocus
+              aria-label="Link address"
+              placeholder="Paste or type a link"
+              value={href}
+              onChange={(e) => setHref(e.target.value)}
+              className="field-inst h-8 w-64 rounded-[7px] bg-inst-2! px-2 text-[14px] text-on-inst placeholder:text-on-inst-muted"
+            />
+            <Tool label="Apply link" wide onPress={() => {}}>
+              <span className="text-[13px] font-medium">{href.trim() ? "Link" : "Remove"}</span>
+            </Tool>
+          </form>
+        ) : panel === "colour" ? (
+          <div className="flex items-center gap-0.5" role="group" aria-label="Colour">
+            {INKS.map((c) => (
+              <Tool key={c.name} label={`${c.name} text`} active={s.color === c.value} onPress={() => (c.value ? chain().setColor(c.value).run() : chain().unsetColor().run())}>
+                <span className="text-[15px] font-semibold" style={{ color: c.value ?? undefined }}>
+                  A
+                </span>
+              </Tool>
+            ))}
+            <Sep />
+            {PAPERS.map((c) => (
+              <Tool key={c.name} label={`${c.name} highlight`} active={editor.isActive("highlight", { color: c.value })} onPress={() => chain().toggleHighlight({ color: c.value }).run()}>
+                <span className="size-4 rounded-[4px]" style={{ background: c.value }} />
+              </Tool>
+            ))}
+            <Tool label="Back" onPress={() => setPanel(null)}>
+              <Icon name="close" size={16} />
+            </Tool>
+          </div>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor="doc-block-type">
+              Block type
+            </label>
+            <select
+              id="doc-block-type"
+              value={s.block}
+              onChange={(e) => setBlock(e.target.value)}
+              className="h-8 cursor-pointer rounded-[7px] bg-transparent px-1.5 text-[13.5px] font-medium outline-none hover:bg-inst-2"
+            >
+              {["Text", "Heading 1", "Heading 2", "Heading 3"].map((b) => (
+                <option key={b} className="bg-inst">
+                  {b}
+                </option>
+              ))}
+            </select>
+            <Sep />
+            <Tool label="Bold (Ctrl B)" active={s.bold} onPress={() => chain().toggleBold().run()}>
+              <span className="font-bold">B</span>
+            </Tool>
+            <Tool label="Italic (Ctrl I)" active={s.italic} onPress={() => chain().toggleItalic().run()}>
+              <span className="font-serif italic">I</span>
+            </Tool>
+            <Tool label="Underline (Ctrl U)" active={s.underline} onPress={() => chain().toggleUnderline().run()}>
+              <span className="underline underline-offset-2">U</span>
+            </Tool>
+            <Tool label="Strikethrough" active={s.strike} onPress={() => chain().toggleStrike().run()}>
+              <span className="line-through">S</span>
+            </Tool>
+            <Tool label="Code (Ctrl E)" active={s.code} onPress={() => chain().toggleCode().run()}>
+              <span className="font-mono text-[12.5px]">{"</>"}</span>
+            </Tool>
+            <Sep />
+            <Tool
+              label="Link"
+              active={s.link}
+              onPress={() => {
+                setHref((editor.getAttributes("link").href as string | undefined) ?? "");
+                setPanel("link");
+              }}
+            >
+              <Icon name="link" size={17} />
+            </Tool>
+            <Tool label="Colour and highlight" onPress={() => setPanel("colour")}>
+              <span className="flex flex-col items-center leading-none">
+                <span className="text-[14px] font-semibold">A</span>
+                <span className="mt-0.5 h-[3px] w-3.5 rounded-full" style={{ background: s.color ?? "#ffec99" }} />
+              </span>
+            </Tool>
+          </>
+        )}
+      </div>
+    </BubbleMenu>
+  );
+}
+
+/** With the caret in a table or callout: what you can do to it. */
+export function TableMenu({ editor }: { editor: Editor }) {
+  const where = useEditorState({ editor, selector: ({ editor: e }) => (e.isActive("table") ? "table" : e.isActive("callout") ? "callout" : null) });
+  const chain = () => editor.chain().focus();
+  const tone = editor.getAttributes("callout").tone as CalloutTone | undefined;
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey={new PluginKey("blockMenu")}
+      options={{ placement: "top-start", offset: 10 }}
+      shouldShow={({ editor: e, from, to }) => from === to && e.isEditable && (e.isActive("table") || e.isActive("callout"))}
+      getReferencedVirtualElement={() => {
+        // Anchor to the whole table or callout, not the caret.
+        const { $from } = editor.state.selection;
+        for (let d = $from.depth; d > 0; d--) {
+          const name = $from.node(d).type.name;
+          if (name === "table" || name === "callout") {
+            const dom = editor.view.nodeDOM($from.before(d)) as HTMLElement | null;
+            if (dom) return { getBoundingClientRect: () => dom.getBoundingClientRect(), getClientRects: () => dom.getClientRects() };
+          }
+        }
+        return null;
+      }}
+      className="z-40"
+    >
+      {where === "table" ? (
+        <div role="toolbar" aria-label="Table" className={bar}>
+          <Tool label="Add a row above" wide onPress={() => chain().addRowBefore().run()}>
+            <span className="text-[13px]">Row above</span>
+          </Tool>
+          <Tool label="Add a row below" wide onPress={() => chain().addRowAfter().run()}>
+            <span className="text-[13px]">Row below</span>
+          </Tool>
+          <Sep />
+          <Tool label="Add a column on the left" wide onPress={() => chain().addColumnBefore().run()}>
+            <span className="text-[13px]">Column left</span>
+          </Tool>
+          <Tool label="Add a column on the right" wide onPress={() => chain().addColumnAfter().run()}>
+            <span className="text-[13px]">Column right</span>
+          </Tool>
+          <Sep />
+          <Tool label="Delete row" wide onPress={() => chain().deleteRow().run()}>
+            <span className="text-[13px]">Delete row</span>
+          </Tool>
+          <Tool label="Delete column" wide onPress={() => chain().deleteColumn().run()}>
+            <span className="text-[13px]">Delete column</span>
+          </Tool>
+          <Tool label="Delete table" onPress={() => chain().deleteTable().run()}>
+            <Icon name="trash" size={16} />
+          </Tool>
+        </div>
+      ) : where === "callout" ? (
+        <div role="toolbar" aria-label="Callout" className={bar}>
+          {CALLOUT_TONES.map((t) => (
+            <Tool key={t} label={`${t[0].toUpperCase()}${t.slice(1)} callout`} active={tone === t} onPress={() => chain().setCalloutTone(t).run()}>
+              <span className="size-4 rounded-full" style={{ background: TONE[t] }} />
+            </Tool>
+          ))}
+          <Sep />
+          <Tool label="Remove the callout, keep the text" wide onPress={() => chain().lift("callout").run()}>
+            <span className="text-[13px]">Unwrap</span>
+          </Tool>
+        </div>
+      ) : null}
+    </BubbleMenu>
+  );
+}

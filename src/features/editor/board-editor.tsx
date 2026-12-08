@@ -110,6 +110,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const { sceneId, role, isNew, me } = props;
   const pages = usePages();
   const onBoardPage = sceneId === props.boardId;
+  const severalPages = (pages?.pages.filter((p) => !p.deletedAt && !p.embeddedIn).length ?? 0) > 1;
   // The chip names the board, wherever in it you are; pages live in other rows than the board.
   const folderId = onBoardPage ? props.folderId : (pages?.board?.folderId ?? null);
   const canEdit = role !== "viewer";
@@ -621,6 +622,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       : []),
     { id: "export", label: "Export…", icon: "export", shortcut: `${MOD}${SHIFT}E` },
     "separator",
+    ...(pages ? ([{ id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` }] as const) : []),
     { id: "outline", label: "Outline", icon: "outline", checked: outlineOpen },
     { id: "present", label: "Present frames", icon: "present" },
     { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
@@ -652,6 +654,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "outline") setOutlineOpen((o) => !o);
     else if (id === "present") setPresenting(true);
     else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
+    else if (id === "pages") pages?.setNavigatorOpen(true);
     else if (id !== "background") setDialog(id as DialogName);
   };
 
@@ -716,7 +719,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         <BoardChip
           name={name}
           folder={folderId && folderName ? { id: folderId, name: folderName } : null}
-          page={<PageSwitch narrow={narrow} />}
+          page={!narrow || severalPages ? <PageSwitch narrow={narrow} /> : undefined}
           canRename={role === "owner"}
           onRename={rename}
           showBack={!me.isGuest}

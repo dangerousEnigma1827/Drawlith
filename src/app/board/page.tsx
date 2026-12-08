@@ -18,6 +18,11 @@ const BoardEditor = dynamic(() => import("@/features/editor/board-editor"), {
   loading: () => <Splash busy title="Opening board…" />,
 });
 
+const DocEditor = dynamic(() => import("@/features/docs/doc-editor"), {
+  ssr: false,
+  loading: () => <div aria-busy="true" className="fixed inset-0 bg-table" />,
+});
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type PageProps = Omit<BoardEditorProps, "me" | "boardId">;
@@ -25,9 +30,9 @@ type Resolved =
   | { kind: "loading" }
   | { kind: "missing" }
   | { kind: "offline-unknown" }
-  | { kind: "ready"; props: PageProps };
+  | { kind: "ready"; props: PageProps; doc?: boolean };
 
-type CachedMeta = { role: SceneRole; name: string; folderId: string | null; appState: Record<string, unknown> };
+type CachedMeta = { role: SceneRole; name: string; folderId: string | null; appState: Record<string, unknown>; doc?: boolean };
 
 /** A board that exists only as itself: one canvas page. */
 const single = (boardId: string, name: string, folderId: string | null): BoardPages => ({
@@ -73,20 +78,20 @@ async function resolvePage(sceneId: string, wantsNew: boolean, folderParam: stri
     const sb = supabase();
     const [{ data: r, error: roleErr }, { data: row }] = await Promise.all([
       sb.rpc("scene_role", { p_scene: sceneId }),
-      sb.from("scenes").select("name, folder_id, app_state").eq("id", sceneId).maybeSingle(),
+      sb.from("scenes").select("name, folder_id, app_state, kind").eq("id", sceneId).maybeSingle(),
     ]);
     if (roleErr) throw roleErr;
     if (!r || !row) {
       if (wantsNew) return { kind: "ready", props: { sceneId, role: "owner", isNew: true, initialName: "Untitled", folderId: folderParam } };
       return { kind: "missing" };
     }
-    const meta: CachedMeta = { role: r as SceneRole, name: row.name, folderId: row.folder_id, appState: (row.app_state ?? {}) as Record<string, unknown> };
+    const meta: CachedMeta = { role: r as SceneRole, name: row.name, folderId: row.folder_id, appState: (row.app_state ?? {}) as Record<string, unknown>, doc: row.kind === "doc" };
     await kv.set(`meta:${sceneId}`, meta);
-    return { kind: "ready", props: { sceneId, role: meta.role, isNew: false, initialName: meta.name, folderId: meta.folderId, remoteAppState: meta.appState } };
+    return { kind: "ready", doc: meta.doc, props: { sceneId, role: meta.role, isNew: false, initialName: meta.name, folderId: meta.folderId, remoteAppState: meta.appState } };
   } catch {
     const meta = await kv.get<CachedMeta>(`meta:${sceneId}`);
     if (meta) {
-      return { kind: "ready", props: { sceneId, role: meta.role, isNew: false, initialName: meta.name, folderId: meta.folderId, remoteAppState: meta.appState } };
+      return { kind: "ready", doc: meta.doc, props: { sceneId, role: meta.role, isNew: false, initialName: meta.name, folderId: meta.folderId, remoteAppState: meta.appState } };
     }
     if (wantsNew) return { kind: "ready", props: { sceneId, role: "owner", isNew: true, initialName: "Untitled", folderId: folderParam } };
     return { kind: "offline-unknown" };
@@ -186,6 +191,7 @@ function PageView({ pageId, boardId, wantsNew, folderParam, me }: { pageId: stri
   if (state.kind === "loading") return <div aria-busy="true" className="fixed inset-0 bg-paper" />;
   if (state.kind === "missing") return <Missing guest={me.isGuest} />;
   if (state.kind === "offline-unknown") return <OfflineUnknown />;
+  if (state.doc) return <DocEditor pageId={pageId} boardId={boardId} role={state.props.role} me={me} />;
   return (
     <BoardEditor
       {...state.props}

@@ -23,7 +23,27 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "folders": {
+            "doc_updates": {
+                  Row: {
+                    "created_at": string,"data": string,"scene_id": string,"seq": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"data": string,"scene_id": string,"seq": number
+                  }
+                  Update: {
+                    "created_at"?: string,"data"?: string,"scene_id"?: string,"seq"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "doc_updates_scene_id_fkey"
+      columns: ["scene_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"folders": {
                   Row: {
                     "created_at": string,"deleted_at": string | null,"id": string,"name": string,"owner_id": string,"parent_id": string | null,"updated_at": string
                   }
@@ -105,14 +125,14 @@ isOneToOne: false
                   ]
                 },"scene_snapshots": {
                   Row: {
-                    "app_state": NonNullable<Json>,"created_at": string,"created_by": string | null,"element_count": number,"elements": NonNullable<Json>,"id": string,"label": string | null,"scene_id": string
+                    "app_state": NonNullable<Json>,"created_at": string,"created_by": string | null,"doc_updates": Json | null,"element_count": number,"elements": NonNullable<Json>,"id": string,"label": string | null,"scene_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "app_state"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"element_count": number,"elements": NonNullable<Json>,"id"?: string,"label"?: string | null,"scene_id": string
+                    "app_state"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"doc_updates"?: Json | null,"element_count": number,"elements": NonNullable<Json>,"id"?: string,"label"?: string | null,"scene_id": string
                   }
                   Update: {
-                    "app_state"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"element_count"?: number,"elements"?: NonNullable<Json>,"id"?: string,"label"?: string | null,"scene_id"?: string
+                    "app_state"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"doc_updates"?: Json | null,"element_count"?: number,"elements"?: NonNullable<Json>,"id"?: string,"label"?: string | null,"scene_id"?: string
                   }
                   Relationships: [
                     {
@@ -187,7 +207,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "_copy_elements":
+            "_copy_doc":
+{ Args: { "p_from": string,"p_to": string }; Returns: undefined
+                           },
+"_copy_elements":
 { Args: { "p_from": string,"p_to": string }; Returns: undefined
                            },
 "can_edit_scene":
@@ -198,6 +221,9 @@ isOneToOne: false
                            },
 "clean_app_state":
 { Args: { "p": Json }; Returns: Json
+                           },
+"compact_doc":
+{ Args: { "p_scene": string,"p_state": string,"p_upto": number }; Returns: undefined
                            },
 "create_named_version":
 { Args: { "p_label": string,"p_scene": string }; Returns: string
@@ -224,6 +250,9 @@ isOneToOne: false
 { Args: { "p_id": string,"p_limit"?: number,"p_scene": string,"p_seq": number }; Returns: {
               "data": Json,"seq": number
             }[]
+                           },
+"push_doc_update":
+{ Args: { "p_scene": string,"p_text"?: string,"p_update": string }; Returns: number
                            },
 "push_elements":
 { Args: { "p_app_state"?: Json,"p_elements": Json,"p_scene": string }; Returns: Json

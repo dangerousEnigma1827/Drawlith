@@ -1,0 +1,432 @@
+/*
+ * Documents: a sheet of paper on the table, the same metaphor as the home page.
+ * Callouts are slips in the sticky-note colours of the canvas; code sits on the dark instrument
+ * surface of the canvas chrome. One family (Mona Sans), its width axis doing the hierarchy.
+ */
+
+.doc-sheet {
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgb(10 12 20 / 0.04), 0 18px 48px -24px rgb(10 12 20 / 0.22);
+}
+.dark .doc-sheet {
+  box-shadow: 0 0 0 1px var(--rule), 0 18px 48px -24px rgb(0 0 0 / 0.7);
+}
+
+.doc-title {
+  font-variation-settings: "wdth" 116;
+  font-weight: 640;
+  letter-spacing: -0.032em;
+  line-height: 1.08;
+}
+
+.doc-prose {
+  font-size: 17px;
+  line-height: 1.68;
+  color: var(--ink);
+  outline: none;
+  caret-color: var(--cobalt);
+}
+.doc-prose > * + * {
+  margin-top: 0.7em;
+}
+.doc-prose p {
+  margin: 0;
+}
+.doc-prose h1,
+.doc-prose h2,
+.doc-prose h3 {
+  font-variation-settings: "wdth" 112;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  scroll-margin-top: 88px;
+}
+.doc-prose h1 {
+  font-size: 30px;
+  font-weight: 640;
+  margin-top: 1.5em;
+}
+.doc-prose h2 {
+  font-size: 23px;
+  font-weight: 620;
+  margin-top: 1.4em;
+}
+.doc-prose h3 {
+  font-size: 19px;
+  font-weight: 600;
+  margin-top: 1.2em;
+}
+.doc-prose > :first-child {
+  margin-top: 0;
+}
+.doc-prose a {
+  color: var(--cobalt);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.doc-prose strong {
+  font-weight: 640;
+}
+.doc-prose code {
+  font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--paper-2);
+  box-shadow: 0 0 0 1px var(--rule);
+  border-radius: 5px;
+  padding: 0.08em 0.32em;
+}
+.doc-prose mark {
+  border-radius: 3px;
+  padding: 0 0.08em;
+  color: inherit;
+}
+
+/* Lists */
+.doc-prose ul,
+.doc-prose ol {
+  padding-left: 1.5em;
+}
+.doc-prose ul {
+  list-style: disc;
+}
+.doc-prose ul ul {
+  list-style: circle;
+}
+.doc-prose ol {
+  list-style: decimal;
+}
+.doc-prose li + li,
+.doc-prose li > ul,
+.doc-prose li > ol {
+  margin-top: 0.2em;
+}
+.doc-prose li::marker {
+  color: var(--muted);
+}
+.doc-prose ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.doc-prose ul[data-type="taskList"] li {
+  display: flex;
+  gap: 0.6em;
+  align-items: flex-start;
+}
+.doc-prose ul[data-type="taskList"] li > label {
+  margin-top: 0.3em;
+  user-select: none;
+}
+.doc-prose ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.doc-prose ul[data-type="taskList"] input[type="checkbox"] {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.6px solid var(--rule-strong);
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.doc-prose ul[data-type="taskList"] input[type="checkbox"]:checked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.doc-prose ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid var(--paper);
+  border-bottom: 2px solid var(--paper);
+  transform: translateY(-1px) rotate(-45deg);
+}
+.doc-prose ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--rule-strong);
+}
+
+/* Quote and divider */
+.doc-prose blockquote {
+  border-left: 3px solid var(--ink);
+  padding-left: 1em;
+  font-size: 1.06em;
+}
+.doc-prose hr {
+  border: none;
+  height: 1px;
+  background: var(--rule);
+  margin: 2em 0;
+}
+
+/* Callouts: slips in the sticky-note colours */
+.doc-prose .callout {
+  --slip: #fff3bf;
+  --slip-edge: #fcc419;
+  background: var(--slip);
+  border-left: 4px solid var(--slip-edge);
+  border-radius: 4px 10px 10px 4px;
+  padding: 0.85em 1.1em;
+}
+.doc-prose .callout[data-tone="blue"] {
+  --slip: #e7f5ff;
+  --slip-edge: #4dabf7;
+}
+.doc-prose .callout[data-tone="green"] {
+  --slip: #ebfbee;
+  --slip-edge: #51cf66;
+}
+.doc-prose .callout[data-tone="pink"] {
+  --slip: #fff0f6;
+  --slip-edge: #f06595;
+}
+.doc-prose .callout[data-tone="violet"] {
+  --slip: #f3f0ff;
+  --slip-edge: #9775fa;
+}
+.dark .doc-prose .callout {
+  background: color-mix(in oklab, var(--slip-edge) 14%, var(--paper));
+}
+.doc-prose .callout > * + * {
+  margin-top: 0.5em;
+}
+
+/* Toggles */
+.doc-prose [data-type="details"] {
+  display: flex;
+  gap: 0.35em;
+}
+.doc-prose [data-type="details"] > button {
+  flex: none;
+  width: 1.4em;
+  height: 1.4em;
+  margin-top: 0.15em;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.doc-prose [data-type="details"] > button:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.doc-prose [data-type="details"] > button::before {
+  content: "";
+  border-left: 6px solid currentColor;
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
+  transition: transform 0.15s;
+}
+.doc-prose [data-type="details"].is-open > button::before {
+  transform: rotate(90deg);
+}
+.doc-prose [data-type="details"] > div {
+  flex: 1;
+  min-width: 0;
+}
+.doc-prose [data-type="details"] summary {
+  font-weight: 560;
+  list-style: none;
+}
+.doc-prose [data-type="details"] summary::-webkit-details-marker {
+  display: none;
+}
+.doc-prose [data-type="detailsContent"] {
+  margin-top: 0.3em;
+}
+.doc-prose [data-type="details"]:not(.is-open) [data-type="detailsContent"] {
+  display: none;
+}
+
+/* Code: the dark instrument surface of the canvas chrome */
+.doc-prose pre {
+  background: #17191e;
+  color: #e6e8ee;
+  border-radius: 10px;
+  padding: 1em 1.15em;
+  overflow-x: auto;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.doc-prose pre code {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+.doc-prose .hljs-comment,
+.doc-prose .hljs-quote {
+  color: #7d8390;
+  font-style: italic;
+}
+.doc-prose .hljs-keyword,
+.doc-prose .hljs-selector-tag,
+.doc-prose .hljs-built_in {
+  color: #9db4ff;
+}
+.doc-prose .hljs-string,
+.doc-prose .hljs-attr,
+.doc-prose .hljs-template-tag {
+  color: #b2f2bb;
+}
+.doc-prose .hljs-number,
+.doc-prose .hljs-literal,
+.doc-prose .hljs-symbol {
+  color: #ffd8a8;
+}
+.doc-prose .hljs-title,
+.doc-prose .hljs-section,
+.doc-prose .hljs-function {
+  color: #ffec99;
+}
+.doc-prose .hljs-type,
+.doc-prose .hljs-class,
+.doc-prose .hljs-tag,
+.doc-prose .hljs-name {
+  color: #fcc2d7;
+}
+.doc-prose .hljs-variable,
+.doc-prose .hljs-params {
+  color: #e6e8ee;
+}
+
+/* Tables */
+.doc-prose .tableWrapper {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+.doc-prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  font-size: 15.5px;
+}
+.doc-prose th,
+.doc-prose td {
+  border: 1px solid var(--rule);
+  padding: 0.45em 0.7em;
+  vertical-align: top;
+  position: relative;
+  min-width: 4em;
+}
+.doc-prose th {
+  background: var(--paper-2);
+  font-weight: 600;
+  text-align: left;
+}
+.doc-prose .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--cobalt) 14%, transparent);
+  pointer-events: none;
+}
+.doc-prose .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--cobalt);
+  pointer-events: none;
+}
+.doc-prose.resize-cursor {
+  cursor: col-resize;
+}
+
+/* Images */
+.doc-prose img,
+.doc-prose .doc-image {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.doc-prose .ProseMirror-selectednode img,
+.doc-prose .ProseMirror-selectednode.doc-image {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+/* Maths */
+.doc-prose .tiptap-mathematics-render {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.doc-prose .tiptap-mathematics-render:hover {
+  background: var(--paper-2);
+}
+.doc-prose [data-type="block-math"] {
+  text-align: center;
+  padding: 0.4em 0;
+}
+.doc-prose .inline-math-error,
+.doc-prose .block-math-error {
+  color: var(--danger);
+}
+
+/* Empty lines and the placeholder */
+.doc-prose p.is-empty::before,
+.doc-prose h1.is-empty::before,
+.doc-prose h2.is-empty::before,
+.doc-prose h3.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: color-mix(in oklab, var(--muted) 70%, transparent);
+}
+
+/* Find */
+.doc-prose .find-hit {
+  background: #ffec99;
+  color: #1b1d23;
+  border-radius: 2px;
+}
+.doc-prose .find-current {
+  background: #fcc419;
+  box-shadow: 0 0 0 2px #fcc419;
+}
+
+/* Collaborators' carets */
+.doc-prose .collaboration-carets__caret {
+  border-left: 2px solid;
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  position: relative;
+  word-break: normal;
+}
+.doc-prose .collaboration-carets__label {
+  position: absolute;
+  top: -1.45em;
+  left: -2px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.25em 0.45em;
+  border-radius: 5px 5px 5px 0;
+  color: #fff;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Drag handle */
+.doc-drag-handle {
+  cursor: grab;
+}
+.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.doc-prose .ProseMirror-gapcursor::after {
+  border-top-color: var(--ink);
+}
+
+/* A heading sits close to what it introduces. */
+.doc-prose :is(h1, h2, h3) + * {
+  margin-top: 0.4em;
+}

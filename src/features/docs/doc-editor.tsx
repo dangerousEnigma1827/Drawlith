@@ -1,0 +1,368 @@
+"use client";
+
+import "katex/dist/katex.min.css";
+import "./doc.css";
+import Collaboration from "@tiptap/extension-collaboration";
+import CollaborationCaret from "@tiptap/extension-collaboration-caret";
+import DragHandle from "@tiptap/extension-drag-handle-react";
+import TableOfContents, { type TableOfContentDataItem } from "@tiptap/extension-table-of-contents";
+import { Placeholder } from "@tiptap/extensions";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SceneRole } from "@/features/editor/board-editor";
+import { BoardActions, BoardChip } from "@/features/editor/chrome/corners";
+import { MOD } from "@/features/editor/chrome/keys";
+import { HistoryPanel } from "@/features/editor/history-panel";
+import { ShareDialog } from "@/features/editor/share-dialog";
+import { PageSwitch } from "@/features/pages/page-navigator";
+import { usePages } from "@/features/pages/pages-context";
+import type { Workspace } from "@/features/scenes/api";
+import { colorFor, type Peer } from "@/features/sync/realtime";
+import type { SyncStatus } from "@/features/sync/scene-sync";
+import { kv } from "@/lib/local/db";
+import { useMedia } from "@/lib/use-media";
+import { useTheme } from "@/lib/theme";
+import type { MenuEntry } from "@/ui/menu";
+import { PromptDialog } from "@/ui/prompt-dialog";
+import { DocSync } from "./doc-sync";
+import { uploadDocImage } from "./doc-image";
+import { blockItems, FindReplace, type BlockItem } from "./extensions";
+import { contentExtensions } from "./schema";
+import { FindBar } from "./find-bar";
+import { FormatMenu, TableMenu } from "./format-menu";
+import { previewVersion, restoreVersion } from "./versions";
+import { slashCommand } from "./slash-menu";
+
+export interface DocEditorProps {
+  pageId: string;
+  boardId: string;
+  role: SceneRole;
+  me: { userId: string; name: string; isGuest: boolean };
+}
+
+type Dialog = null | "share" | "history" | "find";
+type MathEdit = { kind: "block" | "inline"; initial: string; apply(latex: string): void } | null;
+
+export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps) {
+  const canEdit = role !== "viewer";
+  const pages = usePages();
+  const router = useRouter();
+  const [theme, setTheme] = useTheme();
+  const narrow = useMedia("(max-width: 899px)");
+  const wide = useMedia("(min-width: 1320px)");
+  const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
+  const [peers, setPeers] = useState<Peer[]>([]);
+  const [ready, setReady] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [math, setMath] = useState<MathEdit>(null);
+  const [toc, setToc] = useState<TableOfContentDataItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [folderName, setFolderName] = useState<string | null>(null);
+  const [sessionId] = useState(() => crypto.randomUUID());
+  // The editor, for callbacks that the editor and the sync engine hold on to (read lazily).
+  const [live] = useState(() => {
+    let current: Editor | null = null;
+    return { set: (e: Editor | null) => void (current = e), get: () => current };
+  });
+
+  const sync = useMemo(
+    () =>
+      new DocSync({
+        pageId,
+        userId: me.userId,
+        canEdit,
+        me: { sessionId, userId: me.userId, name: me.name, color: colorFor(me.userId) },
+        text: () => live.get()?.getText({ blockSeparator: "\n" }) ?? "",
+        onStatus: setStatus,
+        onPeers: setPeers,
+      }),
+    [pageId, me.userId, me.name, canEdit, sessionId, live],
+  );
+  useEffect(() => {
+    let alive = true;
+    void sync.open().then(() => alive && setReady(true));
+    return () => {
+      alive = false;
+      void sync.close();
+    };
+  }, [sync]);
+
+  // Leaving with unsent changes: the browser asks first.
+  useEffect(() => {
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (sync.unsynced) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [sync]);
+
+  const folderId = pages?.board?.folderId ?? null;
+  useEffect(() => {
+    if (!folderId || me.isGuest) return;
+    void kv.get<Workspace>("workspace").then((w) => setFolderName(w?.folders.find((f) => f.id === folderId)?.name ?? null));
+  }, [folderId, me.isGuest]);
+
+  const pickImage = useCallback(() => document.getElementById("doc-image-input")?.click(), []);
+  const editMath = useCallback((kind: "block" | "inline", apply: (latex: string) => void, initial = "") => setMath({ kind, initial, apply }), []);
+  const items = useMemo<BlockItem[]>(() => blockItems({ pickImage, editMath: (k, run) => editMath(k, run) }), [pickImage, editMath]);
+
+  const editor = useEditor(
+    {
+      immediatelyRender: false,
+      editable: canEdit,
+      editorProps: { attributes: { class: "doc-prose", "aria-label": "Document" } },
+      extensions: ready
+        ? [
+            ...contentExtensions({
+              blockOptions: {
+                onClick: (node, pos) =>
+                  editMath("block", (latex) => live.get()?.chain().setNodeSelection(pos).updateBlockMath({ latex }).focus().run(), node.attrs.latex),
+              },
+              inlineOptions: {
+                onClick: (node, pos) =>
+                  editMath("inline", (latex) => live.get()?.chain().setNodeSelection(pos).updateInlineMath({ latex }).focus().run(), node.attrs.latex),
+              },
+            }),
+            TableOfContents.configure({ onUpdate: (anchors) => setToc(anchors) }),
+            Placeholder.configure({
+              placeholder: ({ node }) => (node.type.name === "heading" ? `Heading ${node.attrs.level}` : canEdit ? "Write, or press / for blocks" : ""),
+            }),
+            FindReplace,
+            slashCommand(() => items),
+            Collaboration.configure({ document: sync.doc }),
+            CollaborationCaret.configure({
+              provider: { awareness: sync.awareness },
+              user: { name: me.name, color: colorFor(me.userId), sessionId },
+            }),
+          ]
+        : [StarterKit.configure({ undoRedo: false })],
+    },
+    [ready],
+  );
+  useEffect(() => live.set(editor), [live, editor]);
+
+  const insertImages = useCallback(
+    async (files: File[]) => {
+      if (!editor) return;
+      setError(null);
+      for (const file of files.filter((f) => f.type.startsWith("image/"))) {
+        try {
+          const path = await uploadDocImage(pageId, file);
+          editor.chain().focus().setImage({ src: "", alt: file.name.replace(/\.[^.]+$/, "") }).updateAttributes("image", { path }).run();
+        } catch {
+          setError("That image couldn't be added. Images need a connection, and must be under 25 MB.");
+        }
+      }
+    },
+    [editor, pageId],
+  );
+
+  // Pasted and dropped pictures are uploaded like picked ones.
+  useEffect(() => {
+    if (!editor || !canEdit) return;
+    const dom = editor.view.dom;
+    const take = (e: ClipboardEvent | DragEvent, list: FileList | undefined | null) => {
+      const files = [...(list ?? [])].filter((f) => f.type.startsWith("image/"));
+      if (!files.length) return;
+      e.preventDefault();
+      void insertImages(files);
+    };
+    const onPaste = (e: ClipboardEvent) => take(e, e.clipboardData?.files);
+    const onDrop = (e: DragEvent) => take(e, e.dataTransfer?.files);
+    dom.addEventListener("paste", onPaste);
+    dom.addEventListener("drop", onDrop);
+    return () => {
+      dom.removeEventListener("paste", onPaste);
+      dom.removeEventListener("drop", onDrop);
+    };
+  }, [editor, canEdit, insertImages]);
+
+  // Ctrl+F finds (and replaces) within the document.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && (e.key.toLowerCase() === "f" || (e.key.toLowerCase() === "h" && canEdit))) {
+        e.preventDefault();
+        setDialog("find");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canEdit]);
+
+  const title = pages?.current?.title ?? "";
+  const menu: MenuEntry[] = [
+    { id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` },
+    { id: "find", label: canEdit ? "Find and replace" : "Find", icon: "search", shortcut: `${MOD}F` },
+    "separator",
+    { id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", icon: theme === "dark" ? "sun" : "moon" },
+    ...(me.isGuest ? [] : (["separator", { id: "boards", label: "All boards", icon: "boards" }] as MenuEntry[])),
+  ];
+  const onMenu = (id: string) => {
+    if (id === "find") setDialog("find");
+    else if (id === "pages") pages?.setNavigatorOpen(true);
+    else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
+    else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
+  };
+
+  const flush = useCallback(() => sync.flush(), [sync]);
+  const docHistory = useMemo(
+    () => ({ preview: (id: string) => previewVersion(id), restore: (id: string) => restoreVersion(id, live.get()!) }),
+    [live],
+  );
+  const words = useEditorState({ editor, selector: (s) => (s.editor ? s.editor.getText().split(/\s+/).filter(Boolean).length : 0) }) ?? 0;
+
+  return (
+    <div className="min-h-dvh bg-table">
+      <div className="pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
+        <BoardChip
+          name={pages?.board?.name ?? ""}
+          folder={folderId && folderName ? { id: folderId, name: folderName } : null}
+          page={<PageSwitch narrow={narrow} />}
+          canRename={false}
+          onRename={() => {}}
+          showBack={!me.isGuest}
+          narrow={narrow}
+        />
+        <BoardActions
+          status={status}
+          peers={peers}
+          narrow={narrow}
+          onShare={role === "owner" ? () => setDialog("share") : undefined}
+          onHistory={canEdit && !me.isGuest ? () => setDialog("history") : undefined}
+          menu={menu}
+          onMenu={onMenu}
+        />
+      </div>
+
+      {dialog === "find" && editor && <FindBar editor={editor} canReplace={canEdit} onClose={() => setDialog(null)} />}
+
+      <div className="mx-auto flex max-w-[1240px] justify-center gap-10 px-0 pt-20 pb-24 sm:px-6">
+        <main className="doc-sheet w-full max-w-[820px] rounded-none px-6 pt-14 pb-32 sm:rounded-[14px] sm:px-16 lg:px-[84px]">
+          <PageTitle
+            title={title}
+            canEdit={!!pages?.canEdit && canEdit}
+            onRename={(t) => void pages?.rename(pageId, t)}
+            onEnter={() => editor?.chain().focus("start").run()}
+          />
+          {editor && ready ? (
+            <>
+              <EditorContent editor={editor} />
+              {canEdit && (
+                <>
+                  <DragHandle editor={editor} className="doc-drag-handle">
+                    <span aria-hidden="true" className="grid h-6 w-5 -translate-x-2 place-items-center rounded-[5px] text-muted hover:bg-paper-2 hover:text-ink">
+                      <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                        {[3, 8, 13].flatMap((y) => [<circle key={`a${y}`} cx="2.5" cy={y} r="1.4" />, <circle key={`b${y}`} cx="7.5" cy={y} r="1.4" />])}
+                      </svg>
+                    </span>
+                  </DragHandle>
+                  <FormatMenu editor={editor} />
+                  <TableMenu editor={editor} />
+                </>
+              )}
+            </>
+          ) : (
+            <div aria-busy="true" className="space-y-3 pt-2">
+              {[92, 100, 76, 88].map((w) => (
+                <div key={w} className="h-4 animate-pulse rounded bg-paper-2" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="mt-6 text-[14px] text-danger">
+              {error}
+            </p>
+          )}
+        </main>
+
+        {wide && toc.length > 1 && (
+          <nav aria-label="On this page" className="sticky top-24 hidden h-fit w-56 shrink-0 pt-14 xl:block">
+            <p className="mb-2 text-[13px] font-semibold text-muted">On this page</p>
+            <ul className="space-y-0.5 border-l border-rule-strong">
+              {toc.map((a) => (
+                <li key={a.id}>
+                  <a
+                    href={`#${a.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      (a.dom as HTMLElement).scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className={`-ml-px block truncate border-l-2 py-1 text-[13.5px] ${a.isActive ? "border-ink font-medium text-ink" : "border-transparent text-muted hover:text-ink"}`}
+                    style={{ paddingLeft: 10 + (a.level - 1) * 12 }}
+                  >
+                    {a.textContent || "Untitled heading"}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-5 text-[13px] text-muted">{words === 1 ? "1 word" : `${words.toLocaleString()} words`}</p>
+          </nav>
+        )}
+      </div>
+
+      <input
+        id="doc-image-input"
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          void insertImages(files);
+        }}
+      />
+
+      {math && (
+        <PromptDialog
+          title={math.initial ? "Edit equation" : math.kind === "block" ? "Add an equation" : "Add an inline equation"}
+          label="LaTeX"
+          initial={math.initial}
+          submitLabel={math.initial ? "Save" : "Add"}
+          onSubmit={(v) => {
+            if (v.trim()) math.apply(v.trim());
+            setMath(null);
+          }}
+          onClose={() => setMath(null)}
+        />
+      )}
+      {dialog === "share" && <ShareDialog boardId={boardId} page={{ id: pageId, title }} onClose={() => setDialog(null)} />}
+      {dialog === "history" && (
+        <HistoryPanel sceneId={pageId} doc={docHistory} flush={flush} onRestored={async () => {}} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  );
+}
+
+/** The page's name, as the document's title. Enter goes on to the text. */
+function PageTitle({ title, canEdit, onRename, onEnter }: { title: string; canEdit: boolean; onRename(t: string): void; onEnter(): void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const cls = "doc-title block w-full resize-none bg-transparent text-[40px] text-ink outline-none sm:text-[46px] [field-sizing:content] placeholder:text-muted/60";
+  if (!canEdit) return <h1 className={`${cls} mb-8`}>{title}</h1>;
+  return (
+    <textarea
+      aria-label="Page title"
+      rows={1}
+      value={draft ?? title}
+      placeholder="Untitled"
+      maxLength={200}
+      onFocus={() => setDraft(title)}
+      onChange={(e) => setDraft(e.target.value.replace(/\n/g, ""))}
+      onBlur={() => {
+        if (draft !== null && draft.trim() && draft.trim() !== title) onRename(draft.trim());
+        setDraft(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || (e.key === "ArrowDown" && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
+          e.preventDefault();
+          e.currentTarget.blur();
+          onEnter();
+        }
+      }}
+      className={`${cls} mb-8`}
+    />
+  );
+}

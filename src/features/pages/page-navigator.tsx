@@ -9,8 +9,7 @@ import { DropMenu, type MenuEntry } from "@/ui/menu";
 import { flattenTree, pageHref, pageTree, type Page, type PageNode } from "./api";
 import { usePages, type PagesApi } from "./pages-context";
 
-/** Documents arrive with the document editor. */
-const DOCS = false;
+const DOCS = true;
 
 export const kindIcon = (p: Pick<Page, "kind">) => (p.kind === "doc" ? "docPage" : "canvasPage");
 
