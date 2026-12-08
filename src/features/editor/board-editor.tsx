@@ -29,6 +29,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
 import { installDarkCanvas, isLightFill } from "./dark-canvas";
+import { ShapeOverlay } from "./chrome/shape-overlay";
+import { isShapeLabel, keepBoxesHidden, shapeById, withSides } from "./shapes";
 import { highlighterAppState, readHighlighter, resizeHighlights, saveHighlighter, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { useMedia } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
@@ -356,6 +358,19 @@ export default function BoardEditor(props: BoardEditorProps) {
     [h],
   );
 
+  // A library shape waiting to be drawn: the overlay takes the next drag (or click) on the board.
+  const armed = useRef<string | null>(null);
+  const [armedShape, setArmedShape] = useState<string | null>(null);
+  const arm = useCallback((id: string) => {
+    armed.current = id;
+    setArmedShape(id);
+  }, []);
+  const disarm = useCallback(() => {
+    if (!armed.current) return;
+    armed.current = null;
+    setArmedShape(null);
+  }, []);
+
   // The highlighter borrows the engine's freehand and line tools, with its own style; the pen
   // you had comes back when you put it down.
   const [highlighterSettings, setHighlighterState] = useState<Highlighter>(readHighlighter);
@@ -414,7 +429,8 @@ export default function BoardEditor(props: BoardEditorProps) {
       const group = appState.editingGroupId;
       if (!group) noteEdit.current = null;
       else if (group !== noteEdit.current && !appState.editingTextElement) {
-        const sheet = elements.find((e) => !e.isDeleted && e.groupIds[0] === group && isNoteSheet(e));
+        // Double-clicking a note or a library shape starts writing on it.
+        const sheet = elements.find((e) => !e.isDeleted && e.groupIds[0] === group && (isNoteSheet(e) || isShapeLabel(e)));
         if (sheet) {
           noteEdit.current = group;
           engineRef.current?.editText(sheet.id);
@@ -436,11 +452,16 @@ export default function BoardEditor(props: BoardEditorProps) {
           api.updateScene({ elements: now.map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY });
         });
       }
+      if (armed.current && appState.activeTool.type !== "selection") disarm();
       const marker = highlighter.current;
       if (marker.on) {
         if (appState.activeTool.type !== "freedraw" && appState.activeTool.type !== "line") leaveHighlighter();
       }
       const next = readUi(elements, appState);
+      if (armed.current) {
+        next.tool = `shape:${armed.current}`;
+        next.key += `|${next.tool}`;
+      }
       if (marker.on) {
         next.tool = "highlighter";
         next.locked = false; // straight strokes keep the line tool locked; that is the highlighter's own doing
@@ -456,7 +477,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter],
+    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -516,6 +537,14 @@ export default function BoardEditor(props: BoardEditorProps) {
         });
       }
       if (action === "drawlith:highlighter") return setHighlighterSettings(value as Highlighter);
+      if (action === "drawlith:sides") {
+        const api = engine.api;
+        const ids = api.getAppState().selectedElementIds;
+        return api.updateScene({
+          elements: api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] ? withSides(e, value as number) : e)),
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+      }
       if (action === "drawlith:fit") {
         const api = engine.api;
         const ids = api.getAppState().selectedElementIds;
@@ -528,6 +557,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       const keep = Object.keys(st.selectedElementIds).length ? penToAppState(penFrom(st)) : null;
       engine.run(action, value);
       if (keep) engine.api.updateScene({ appState: keep as never });
+      // A shape's text box stays invisible whatever colour the shape takes.
+      const boxes = keepBoxesHidden(engine.api.getSceneElementsIncludingDeleted());
+      if (boxes) engine.api.updateScene({ elements: boxes, captureUpdate: CaptureUpdateAction.EVENTUALLY });
     },
     [engine, setHighlighterSettings],
   );
@@ -553,6 +585,15 @@ export default function BoardEditor(props: BoardEditorProps) {
     (type: string, e?: PressEvent) => {
       const api = h.api;
       if (!api) return;
+      disarm();
+      if (type.startsWith("shape:")) {
+        // Library shapes are drawn by dragging over the board (see the overlay below).
+        api.setActiveTool({ type: "selection" });
+        api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
+        leaveHighlighter();
+        arm(type.slice(6));
+        return refocus(e);
+      }
       if (type === "highlighter") {
         enterHighlighter(api, highlighter.current.settings);
         return refocus(e);
@@ -574,7 +615,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else api.setActiveTool({ type } as never);
       if (type !== "image") refocus(e);
     },
-    [h, refocus, enterHighlighter, leaveHighlighter],
+    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm],
   );
 
   const openFile = useCallback(
@@ -615,6 +656,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else if (e.altKey && key === "/") {
         // The engine's statistics panel is part of its hidden interface.
       } else if (mod || e.altKey) handled = false;
+      else if (e.key === "Escape" && armed.current) disarm();
       else if (e.key === "?") setDialog("shortcuts");
       else if (key === "n" && canEdit) setTool("sticky");
       else if (key === "b" && canEdit) setTool("textbox");
@@ -628,7 +670,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool]);
+  }, [canEdit, setTool, disarm]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
@@ -773,6 +815,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             isRichBlock(element) ? <RichBlock element={element} appState={appState} api={h.api} canEdit={canEdit && !presenting} /> : null
           }
         />
+        {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onDone={() => setTool("selection")} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
         {ready && canEdit && !presenting && (
           <StyleBar

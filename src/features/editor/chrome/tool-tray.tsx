@@ -5,6 +5,7 @@ import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover, TooltipTrig
 import { Keys, Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import { menuItemClass, MenuRow } from "@/ui/menu";
+import { ShapeFamily } from "./shape-picker";
 
 export type Tool = { type: string; icon: IconName; label: string; key: string; hint: string };
 
@@ -29,7 +30,6 @@ export const TOOLS = {
   laser: { type: "laser", icon: "laser", label: "Laser", key: "K", hint: "Point at things while others watch. The trail fades." },
 } satisfies Record<string, Tool>;
 
-const SHAPES = [TOOLS.rectangle, TOOLS.diamond, TOOLS.ellipse];
 const LINES = [TOOLS.arrow, TOOLS.line];
 const TEXTS = [TOOLS.text, TOOLS.textbox, TOOLS.richtext, TOOLS.code];
 const DRAWS = [TOOLS.freedraw, TOOLS.highlighter];
@@ -66,16 +66,13 @@ export function ToolTray({
   onPenMode(): void;
   onLibrary(): void;
 }) {
-  const [shape, setShape] = useState<Tool>(TOOLS.rectangle);
   const [line, setLine] = useState<Tool>(TOOLS.arrow);
   const [text, setText] = useState<Tool>(TOOLS.text);
   const [pen, setPen] = useState<Tool>(TOOLS.freedraw);
   const currentPen = DRAWS.find((t) => t.type === tool) ?? pen;
   if (currentPen !== pen) setPen(currentPen);
   // The family button shows whichever member was used last, including via its key.
-  const currentShape = SHAPES.find((t) => t.type === tool) ?? shape;
   const currentLine = LINES.find((t) => t.type === tool) ?? line;
-  if (currentShape !== shape) setShape(currentShape);
   if (currentLine !== line) setLine(currentLine);
   const currentText = TEXTS.find((t) => t.type === tool) ?? text;
   if (currentText !== text) setText(currentText);
@@ -108,7 +105,7 @@ export function ToolTray({
       {btn(TOOLS.selection)}
       {!narrow && btn(TOOLS.hand)}
       {divider}
-      <Family tools={SHAPES} current={currentShape} active={tool} locked={locked} labels={labels} label="Shapes" onTool={onTool} />
+      <ShapeFamily tool={tool} locked={locked} labels={labels} onTool={onTool} />
       <Family tools={LINES} current={currentLine} active={tool} locked={locked} labels={labels} label="Lines and arrows" onTool={onTool} />
       <Family tools={DRAWS} current={currentPen} active={tool} locked={locked} labels={labels} label="Drawing tools" onTool={onTool} />
       <Family tools={TEXTS} current={currentText} active={tool} locked={locked} labels={labels} label="Text tools" onTool={(t, e) => {

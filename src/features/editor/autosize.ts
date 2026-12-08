@@ -19,7 +19,9 @@ export const SHADOW_DROP = 3;
 
 type Custom = { drawlithFit?: Fit | false } | undefined;
 export const fitOf = (e: ExcalidrawElement) => (e.customData as Custom)?.drawlithFit;
-export const canFit = (e: ExcalidrawElement) => e.type === "rectangle" && !!e.boundElements?.some((b) => b.type === "text");
+// A shape's hidden text box keeps the shape's size, so it never fits its text.
+export const canFit = (e: ExcalidrawElement) =>
+  e.type === "rectangle" && !!e.boundElements?.some((b) => b.type === "text") && !(e.customData as { drawlithHidden?: boolean } | undefined)?.drawlithHidden;
 /** Fit a shape exactly around its text, from its current width up to the wrap width. */
 export const hugging = (e: ExcalidrawElement): Fit => ({ minW: 0, minH: 0, maxW: Math.max(e.width, WRAP_AT) });
 

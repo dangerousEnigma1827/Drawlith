@@ -10,6 +10,7 @@ import { canFit, fitOf } from "../autosize";
 import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { ALT, MOD, SHIFT } from "./keys";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
+import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
 export type Run = (action: string, value?: unknown) => void;
@@ -98,9 +99,11 @@ function bounds(els: readonly ExcalidrawElement[]) {
 
 /** What the selection (or the next shape) is, and the style values the controls show. */
 function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
-  const sel = ui.selected;
-  const types = new Set(sel.length ? sel.map((e) => e.type) : DRAWING_TOOLS.has(ui.tool) ? [ui.tool] : []);
-  const texts = sel.flatMap((e) => {
+  // A library shape's hidden text box is not styled; the shape's outline is.
+  const sel = ui.selected.filter((e) => !isHiddenBox(e));
+  const armed = ui.tool.startsWith("shape:") ? shapeById(ui.tool.slice(6)) : undefined;
+  const types = new Set(sel.length ? sel.map((e) => e.type) : DRAWING_TOOLS.has(ui.tool) ? [ui.tool] : armed ? [armed.native ?? "line"] : []);
+  const texts = ui.selected.flatMap((e) => {
     if (e.type === "text") return [e];
     const bound = e.boundElements?.find((b) => b.type === "text");
     const t = bound && all.get(bound.id);
@@ -118,6 +121,10 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
     note: selectedNote(sel),
     /** Highlighter strokes are styled as a marker: its colour and thickness. */
     highlights: sel.length > 0 && sel.every(isHighlight),
+    /** Regular polygons from the library, whose sides can be changed. */
+    polygons: sel.filter((e) => shapeOf(e)?.sides),
+    /** Library outlines are lines; rounding a line's corners would melt the shape into a blob. */
+    outlines: sel.some((e) => e.type === "line" && shapeOf(e)),
     sel,
     types,
     texts,
@@ -307,6 +314,8 @@ export function PropertiesPanel({
     ? "Sticky note"
     : !sel.length
     ? `Next ${(TYPE_NAMES[ui.tool] ?? "shape").toLowerCase()}`
+    : oneShape(sel)
+    ? shapeLabel(oneShape(sel)!)!
     : sel.length === 1
       ? (sel[0].customData as { drawlithTextBox?: boolean } | undefined)?.drawlithTextBox
         ? "Text box"
@@ -344,6 +353,7 @@ export function PropertiesPanel({
             {m.note && <NoteControls m={m} run={run} />}
             {!m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
             {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
+            {m.polygons.length > 0 && <SidesControl m={m} run={run} />}
             {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
             {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
             {m.hasText && <TextControls m={m} run={run} />}
@@ -410,6 +420,36 @@ function HighlightControls({ m, run }: { m: Model; run: Run }) {
       </Section>
       <Options title="Thickness" value={common(m.sel, sizeOf, "medium")} options={THICKNESS} onPick={(v) => run("drawlith:highlightSize", v)} />
     </>
+  );
+}
+
+/** The library shape a selection is, when it is exactly one (its outline and decoration). */
+function oneShape(sel: readonly ExcalidrawElement[]) {
+  const lead = sel.find((e) => shapeLabel(e));
+  if (!lead) return undefined;
+  const group = lead.groupIds[0];
+  return sel.length === 1 || (group && sel.every((e) => e.groupIds[0] === group)) ? lead : undefined;
+}
+
+/** How many sides a library polygon has, 3 to 12. */
+function SidesControl({ m, run }: { m: Model; run: Run }) {
+  const n = common(m.polygons, (e) => shapeOf(e)?.sides, 6);
+  const step = (d: number) => n !== null && run("drawlith:sides", Math.max(3, Math.min(12, n + d)));
+  const btn = "grid size-9 place-items-center rounded-[7px] text-[18px] leading-none outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3 data-[disabled]:opacity-35";
+  return (
+    <Section title="Sides" value={n === null ? "Mixed" : String(n)}>
+      <div role="group" aria-label="Sides" className="flex items-center gap-1 rounded-[10px] bg-paper-2 p-1">
+        <AriaButton aria-label="Fewer sides" isDisabled={n === null || n <= 3} onPress={() => step(-1)} className={btn}>
+          −
+        </AriaButton>
+        <output aria-live="polite" className="flex-1 text-center text-[14px] font-medium tabular-nums">
+          {n ?? "–"}
+        </output>
+        <AriaButton aria-label="More sides" isDisabled={n === null || n >= 12} onPress={() => step(1)} className={btn}>
+          +
+        </AriaButton>
+      </div>
+    </Section>
   );
 }
 
@@ -484,7 +524,7 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
           onPick={(v) => run("changeSloppiness", v)}
         />
       )}
-      {m.has(WITH_CORNERS) && (
+      {m.has(WITH_CORNERS) && !m.outlines && (
         <Options
           title="Corners"
           value={m.value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
