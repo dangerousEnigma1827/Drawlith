@@ -54,7 +54,7 @@ import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView,
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
-import { BoardActions, BoardChip, ViewControls } from "./chrome/corners";
+import { BoardActions, BoardChip, Instrument, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
 import { CommandPalette, type Command } from "./chrome/command-palette";
 import { ExportDialog } from "./chrome/export-dialog";
@@ -84,6 +84,8 @@ export interface BoardEditorProps {
   remoteAppState?: Record<string, unknown> | null;
   me: { userId: string; name: string; isGuest: boolean };
   onRename?(name: string): void;
+  /** Shown inside a document (an embedded drawing): one way back instead of the board's path. */
+  exit?: { label: string; run(): void };
 }
 
 const PERSISTED_APP_STATE = ["viewBackgroundColor", "gridSize", "gridStep", "gridModeEnabled"] as const;
@@ -716,15 +718,28 @@ export default function BoardEditor(props: BoardEditorProps) {
       <div className={presenting ? "hidden" : "contents"}>
       {/* Instruments float over the canvas; the layer itself lets pointer events through. */}
       <div className="pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
-        <BoardChip
-          name={name}
-          folder={folderId && folderName ? { id: folderId, name: folderName } : null}
-          page={!narrow || severalPages ? <PageSwitch narrow={narrow} /> : undefined}
-          canRename={role === "owner"}
-          onRename={rename}
-          showBack={!me.isGuest}
-          narrow={narrow}
-        />
+        {props.exit ? (
+          <Instrument label="Drawing">
+            <button
+              type="button"
+              onClick={props.exit.run}
+              className="flex h-9 items-center gap-1.5 rounded-[8px] pr-3 pl-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+            >
+              <Icon name="back" size={16} />
+              {props.exit.label}
+            </button>
+          </Instrument>
+        ) : (
+          <BoardChip
+            name={name}
+            folder={folderId && folderName ? { id: folderId, name: folderName } : null}
+            page={!narrow || severalPages ? <PageSwitch narrow={narrow} /> : undefined}
+            canRename={role === "owner"}
+            onRename={rename}
+            showBack={!me.isGuest}
+            narrow={narrow}
+          />
+        )}
         <BoardActions
           status={status}
           peers={peers}

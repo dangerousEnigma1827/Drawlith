@@ -27,6 +27,7 @@ import { useTheme } from "@/lib/theme";
 import type { MenuEntry } from "@/ui/menu";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { DocSync } from "./doc-sync";
+import { CanvasOverlay, DrawingPicker } from "./drawing-dialogs";
 import { uploadDocImage } from "./doc-image";
 import { blockItems, FindReplace, type BlockItem } from "./extensions";
 import { contentExtensions } from "./schema";
@@ -42,7 +43,7 @@ export interface DocEditorProps {
   me: { userId: string; name: string; isGuest: boolean };
 }
 
-type Dialog = null | "share" | "history" | "find";
+type Dialog = null | "share" | "history" | "find" | "drawing";
 type MathEdit = { kind: "block" | "inline"; initial: string; apply(latex: string): void } | null;
 
 export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps) {
@@ -106,7 +107,11 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
 
   const pickImage = useCallback(() => document.getElementById("doc-image-input")?.click(), []);
   const editMath = useCallback((kind: "block" | "inline", apply: (latex: string) => void, initial = "") => setMath({ kind, initial, apply }), []);
-  const items = useMemo<BlockItem[]>(() => blockItems({ pickImage, editMath: (k, run) => editMath(k, run) }), [pickImage, editMath]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const items = useMemo<BlockItem[]>(
+    () => blockItems({ pickImage, editMath: (k, run) => editMath(k, run), insertDrawing: canEdit ? () => setDialog("drawing") : undefined }),
+    [pickImage, editMath, canEdit],
+  );
 
   const editor = useEditor(
     {
@@ -124,7 +129,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
                 onClick: (node, pos) =>
                   editMath("inline", (latex) => live.get()?.chain().setNodeSelection(pos).updateInlineMath({ latex }).focus().run(), node.attrs.latex),
               },
-            }),
+            }, { docId: pageId, canEdit, onEdit: setEditing, onOpenPage: (id) => pages?.open(id) }),
             TableOfContents.configure({ onUpdate: (anchors) => setToc(anchors) }),
             Placeholder.configure({
               placeholder: ({ node }) => (node.type.name === "heading" ? `Heading ${node.attrs.level}` : canEdit ? "Write, or press / for blocks" : ""),
@@ -183,6 +188,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
+      if (editing) return; // The canvas editor over the document has its own keys.
       if (mod && !e.altKey && (e.key.toLowerCase() === "f" || (e.key.toLowerCase() === "h" && canEdit))) {
         e.preventDefault();
         setDialog("find");
@@ -190,7 +196,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canEdit]);
+  }, [canEdit, editing]);
 
   const title = pages?.current?.title ?? "";
   const menu: MenuEntry[] = [
@@ -329,6 +335,20 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
           onClose={() => setMath(null)}
         />
       )}
+      {dialog === "drawing" && editor && pages && (
+        <DrawingPicker
+          boardId={boardId}
+          docId={pageId}
+          docTitle={title}
+          canvases={pages.pages.filter((p) => p.kind === "canvas" && !p.deletedAt && !p.embeddedIn)}
+          onPick={(id) => {
+            setDialog(null);
+            editor.chain().focus().insertDrawing(id).run();
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {editing && <CanvasOverlay pageId={editing} boardId={boardId} docTitle={title} me={me} onClose={() => setEditing(null)} />}
       {dialog === "share" && <ShareDialog boardId={boardId} page={{ id: pageId, title }} onClose={() => setDialog(null)} />}
       {dialog === "history" && (
         <HistoryPanel sceneId={pageId} doc={docHistory} flush={flush} onRestored={async () => {}} onClose={() => setDialog(null)} />

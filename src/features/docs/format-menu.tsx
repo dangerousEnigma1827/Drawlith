@@ -1,6 +1,6 @@
 "use client";
 
-import { PluginKey } from "@tiptap/pm/state";
+import { PluginKey, TextSelection } from "@tiptap/pm/state";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useState, type ReactNode } from "react";
@@ -72,9 +72,8 @@ export function FormatMenu({ editor }: { editor: Editor }) {
       editor={editor}
       pluginKey={new PluginKey("formatMenu")}
       options={{ placement: "top", offset: 8 }}
-      shouldShow={({ editor: e, from, to }) =>
-        from !== to && e.isEditable && !e.isActive("codeBlock") && !e.isActive("image") && !e.isActive("blockMath") && !e.isActive("inlineMath")
-      }
+      // Text selections only: a selected block (drawing, image, equation) has its own controls.
+      shouldShow={({ editor: e, state, from, to }) => from !== to && e.isEditable && state.selection instanceof TextSelection && !e.isActive("codeBlock")}
       className="z-40"
     >
       <div role="toolbar" aria-label="Format text" className={bar} onKeyDown={(e) => e.key === "Escape" && setPanel(null)}>

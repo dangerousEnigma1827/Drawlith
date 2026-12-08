@@ -11,6 +11,7 @@ import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
 import { DocImage } from "./doc-image";
+import { Drawing, type DrawingOptions } from "./drawing";
 import { Callout } from "./extensions";
 
 const lowlight = createLowlight(common);
@@ -19,7 +20,10 @@ const lowlight = createLowlight(common);
  * Everything a document can contain. The editor adds behaviour (collaboration, menus, find) on
  * top; version previews and exports use exactly this, so they read the same content.
  */
-export function contentExtensions(math: Pick<MathematicsOptions, "blockOptions" | "inlineOptions"> = {}): Extensions {
+export function contentExtensions(
+  math: Pick<MathematicsOptions, "blockOptions" | "inlineOptions"> = {},
+  drawing: Partial<DrawingOptions> = {},
+): Extensions {
   return [
     StarterKit.configure({
       undoRedo: false, // Yjs keeps the undo history, per person.
@@ -40,5 +44,6 @@ export function contentExtensions(math: Pick<MathematicsOptions, "blockOptions" 
     Mathematics.configure({ katexOptions: { throwOnError: false }, ...math }),
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
     Callout,
+    Drawing.configure(drawing),
   ];
 }
