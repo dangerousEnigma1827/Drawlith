@@ -1,7 +1,6 @@
 "use client";
 
 import type { Extensions } from "@tiptap/core";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import Highlight from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -9,12 +8,10 @@ import Mathematics, { type MathematicsOptions } from "@tiptap/extension-mathemat
 import { TableKit } from "@tiptap/extension-table";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
-import { common, createLowlight } from "lowlight";
+import { CodeBlock } from "./code-block";
 import { DocImage } from "./doc-image";
 import { Drawing, type DrawingOptions } from "./drawing";
 import { Callout } from "./extensions";
-
-const lowlight = createLowlight(common);
 
 /**
  * Everything a document can contain. The editor adds behaviour (collaboration, menus, find) on
@@ -42,7 +39,7 @@ export function contentExtensions(
     Color,
     Highlight.configure({ multicolor: true }),
     Mathematics.configure({ katexOptions: { throwOnError: false }, ...math }),
-    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    CodeBlock,
     Callout,
     Drawing.configure(drawing),
   ];

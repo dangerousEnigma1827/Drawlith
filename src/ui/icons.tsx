@@ -73,6 +73,7 @@ const PATHS = {
   back: <path d="M11.5 4.5 6 10l5.5 5.5" />,
   next: <path d="M8.5 4.5 14 10l-5.5 5.5" />,
   down: <path d="M5 8l5 5 5-5" />,
+  code: <path d="M7 6 3 10l4 4M13 6l4 4-4 4M11 4 9 16" />,
   moveUp: <path d="M10 16V4M5 9l5-5 5 5" />,
   moveDown: <path d="M10 4v12M5 11l5 5 5-5" />,
   more: (

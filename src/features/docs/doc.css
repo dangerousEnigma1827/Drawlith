@@ -1,7 +1,7 @@
 /*
  * Documents: a sheet of paper on the table, the same metaphor as the home page.
- * Callouts are slips in the sticky-note colours of the canvas; code sits on the dark instrument
- * surface of the canvas chrome. One family (Mona Sans), its width axis doing the hierarchy.
+ * Callouts are slips in the sticky-note colours of the canvas; code sits on its own quiet surface
+ * in JetBrains Mono. Text is one family (Mona Sans), its width axis doing the hierarchy.
  */
 
 .doc-sheet {
@@ -69,7 +69,7 @@
   font-weight: 640;
 }
 .doc-prose code {
-  font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-code), ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.88em;
   background: var(--paper-2);
   box-shadow: 0 0 0 1px var(--rule);
@@ -242,57 +242,210 @@
   display: none;
 }
 
-/* Code: the dark instrument surface of the canvas chrome */
-.doc-prose pre {
-  background: #17191e;
-  color: #e6e8ee;
-  border-radius: 10px;
-  padding: 1em 1.15em;
+/* Code: its own quiet surface, a slim header with the block's settings, GitHub-like tokens. */
+.doc-prose {
+  --code-bg: #f6f7f9;
+  --code-head: #eef0f3;
+  --code-fg: #1f2328;
+  --code-dim: #6e7781;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #8250df;
+  --hl-type: #116329;
+  --hl-variable: #953800;
+}
+.dark .doc-prose:not(.rich-block-prose) {
+  --code-bg: #141519;
+  --code-head: #1c1e23;
+  --code-fg: #e6edf3;
+  --code-dim: #8b949e;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-type: #7ee787;
+  --hl-variable: #ffa657;
+}
+.doc-prose .code-block {
+  margin: 1.1em 0;
+  border-radius: 8px;
+  background: var(--code-bg);
+  box-shadow: 0 0 0 1px var(--rule);
+  overflow: hidden;
+}
+.doc-prose .code-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 6px 0 4px;
+  background: var(--code-head);
+  border-bottom: 1px solid var(--rule);
+  font-size: 12.5px;
+  color: var(--code-dim);
+  user-select: none;
+}
+.doc-prose .code-name {
+  min-width: 0;
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: transparent;
+  font-family: var(--font-code), ui-monospace, monospace;
+  font-size: 12.5px;
+  color: var(--code-fg);
+  line-height: 26px;
+  outline: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-prose .code-name::placeholder {
+  color: var(--code-dim);
+  font-family: var(--font-ui), sans-serif;
+}
+.doc-prose .code-name:hover,
+.doc-prose .code-name:focus {
+  background: var(--code-bg);
+}
+.doc-prose .code-lang,
+.doc-prose .code-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--code-dim);
+  font-weight: 500;
+  outline: none;
+}
+.doc-prose .code-lang {
+  appearance: auto;
+  padding-right: 2px;
+}
+.doc-prose .code-lang option {
+  color: initial;
+}
+.doc-prose .code-btn[aria-pressed="true"] {
+  color: var(--code-fg);
+  background: var(--code-bg);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.doc-prose .code-lang:enabled:hover,
+.doc-prose .code-btn:enabled:hover {
+  color: var(--code-fg);
+  background: var(--code-bg);
+}
+.doc-prose .code-btn:disabled {
+  opacity: 0.45;
+}
+.doc-prose .code-lang:focus-visible,
+.doc-prose .code-btn:focus-visible,
+.doc-prose .code-name:focus-visible {
+  box-shadow: 0 0 0 2px var(--cobalt);
+}
+.doc-prose .code-body {
+  display: flex;
+  font-family: var(--font-code), ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.65;
+  font-variant-ligatures: none;
+}
+.doc-prose .code-gutter {
+  flex: none;
+  padding: 12px 10px 12px 14px;
+  text-align: right;
+  color: var(--code-dim);
+  opacity: 0.7;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.doc-prose .code-block pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 16px;
+  background: none;
+  color: var(--code-fg);
   overflow-x: auto;
-  font-size: 14.5px;
-  line-height: 1.6;
+  white-space: pre;
+  tab-size: 4;
+}
+.doc-prose .code-gutter + pre {
+  padding-left: 6px;
+}
+.doc-prose .code-block[data-wrap] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .doc-prose pre code {
+  display: block;
+  min-height: 1.65em;
   background: none;
   box-shadow: none;
   padding: 0;
-  font-size: inherit;
+  border-radius: 0;
+  font: inherit;
   color: inherit;
 }
 .doc-prose .hljs-comment,
 .doc-prose .hljs-quote {
-  color: #7d8390;
+  color: var(--code-dim);
   font-style: italic;
 }
 .doc-prose .hljs-keyword,
 .doc-prose .hljs-selector-tag,
-.doc-prose .hljs-built_in {
-  color: #9db4ff;
+.doc-prose .hljs-meta,
+.doc-prose .hljs-doctag {
+  color: var(--hl-keyword);
 }
 .doc-prose .hljs-string,
-.doc-prose .hljs-attr,
-.doc-prose .hljs-template-tag {
-  color: #b2f2bb;
+.doc-prose .hljs-regexp,
+.doc-prose .hljs-template-tag,
+.doc-prose .hljs-meta .hljs-string {
+  color: var(--hl-string);
 }
 .doc-prose .hljs-number,
 .doc-prose .hljs-literal,
-.doc-prose .hljs-symbol {
-  color: #ffd8a8;
+.doc-prose .hljs-symbol,
+.doc-prose .hljs-attr,
+.doc-prose .hljs-attribute,
+.doc-prose .hljs-selector-attr,
+.doc-prose .hljs-selector-class,
+.doc-prose .hljs-selector-id {
+  color: var(--hl-number);
 }
 .doc-prose .hljs-title,
 .doc-prose .hljs-section,
-.doc-prose .hljs-function {
-  color: #ffec99;
+.doc-prose .hljs-function .hljs-title {
+  color: var(--hl-title);
 }
 .doc-prose .hljs-type,
-.doc-prose .hljs-class,
+.doc-prose .hljs-class .hljs-title,
 .doc-prose .hljs-tag,
-.doc-prose .hljs-name {
-  color: #fcc2d7;
+.doc-prose .hljs-name,
+.doc-prose .hljs-built_in {
+  color: var(--hl-type);
 }
 .doc-prose .hljs-variable,
-.doc-prose .hljs-params {
-  color: #e6e8ee;
+.doc-prose .hljs-params,
+.doc-prose .hljs-template-variable {
+  color: var(--hl-variable);
+}
+.doc-prose .hljs-addition {
+  color: var(--hl-type);
+}
+.doc-prose .hljs-deletion {
+  color: var(--hl-keyword);
+}
+
+/* A canvas block holding only code is the code panel itself. */
+.rich-code .code-block {
+  margin: 0;
+}
+.rich-code .rich-block-prose > p {
+  display: none;
 }
 
 /* Tables */

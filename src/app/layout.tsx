@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Mona_Sans } from "next/font/google";
+import { JetBrains_Mono, Mona_Sans } from "next/font/google";
 import { ServiceWorker } from "@/ui/service-worker";
 import "./globals.css";
 
 // One family, Mona Sans (OFL). Hierarchy comes from weight and the width axis: headings are set
 // wide, the interface at normal width, the wordmark condensed.
 const ui = Mona_Sans({ variable: "--font-ui", subsets: ["latin"], axes: ["wdth"] });
+// Code gets its own face (OFL): clear 0/O and 1/l/I, made for reading code.
+const code = JetBrains_Mono({ variable: "--font-code", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Drawlith", template: "%s · Drawlith" },
@@ -26,7 +28,7 @@ const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";try{var t=
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${ui.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${ui.variable} ${code.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

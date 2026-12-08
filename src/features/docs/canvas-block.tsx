@@ -5,16 +5,15 @@ import { CaptureUpdateAction, convertToExcalidrawElements, newElementWith } from
 import type { ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { JSONContent } from "@tiptap/core";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Highlight from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mathematics from "@tiptap/extension-mathematics";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { common, createLowlight } from "lowlight";
 import { useEffect, useRef } from "react";
-import { BLOCK_LINK, isRichBlock, PAD_Y, richOf } from "./rich-flatten";
+import { BLOCK_LINK, isCodeOnly, isRichBlock, PAD_Y, richOf } from "./rich-flatten";
+import { CodeBlock } from "./code-block";
 import { Callout } from "./extensions";
 
 /**
@@ -29,17 +28,21 @@ const WIDTH = 360;
 const plain = (doc: JSONContent): JSONContent => JSON.parse(JSON.stringify(doc));
 const textOf = (ed: { getText(o: { blockSeparator: string }): string }) => ed.getText({ blockSeparator: "\n" }).replace(/\n{2,}/g, "\n").trim();
 const EMPTY: JSONContent = { type: "doc", content: [{ type: "paragraph" }] };
-const lowlight = createLowlight(common);
 
-export function insertRichBlock(api: ExcalidrawImperativeAPI) {
+const CODE: JSONContent = { type: "doc", content: [{ type: "codeBlock", attrs: { language: null } }] };
+
+/** A rich text block in the middle of the view, ready to write in; `code` starts it as a code block. */
+export function insertRichBlock(api: ExcalidrawImperativeAPI, opts: { code?: boolean } = {}) {
+  const width = opts.code ? 520 : WIDTH;
   const s = api.getAppState();
-  const x = -s.scrollX + s.width / 2 / s.zoom.value - WIDTH / 2;
+  const x = -s.scrollX + s.width / 2 / s.zoom.value - width / 2;
   const y = -s.scrollY + s.height / 2 / s.zoom.value - 60;
   // The engine has no constructor for embeddables in this form: make a rectangle, then retype it.
   const [rect] = convertToExcalidrawElements([
-    { type: "rectangle", x, y, width: WIDTH, height: 56, backgroundColor: "#ffffff", fillStyle: "solid", strokeColor: "#ced4da", strokeWidth: 1, roughness: 0, roundness: { type: 3, value: 10 } },
+    // A code block brings its own surface and edge.
+    { type: "rectangle", x, y, width, height: 56, backgroundColor: opts.code ? "transparent" : "#ffffff", fillStyle: "solid", strokeColor: opts.code ? "transparent" : "#ced4da", strokeWidth: 1, roughness: 0, roundness: { type: 3, value: 10 } },
   ] as never);
-  const block = { ...rect, type: "embeddable", link: BLOCK_LINK, customData: { drawlithRich: { doc: EMPTY, text: "" } } } as unknown as NonDeleted<ExcalidrawEmbeddableElement>;
+  const block = { ...rect, type: "embeddable", link: BLOCK_LINK, customData: { drawlithRich: { doc: opts.code ? CODE : EMPTY, text: "" } } } as unknown as NonDeleted<ExcalidrawEmbeddableElement>;
   api.updateScene({
     elements: [...api.getSceneElementsIncludingDeleted(), block],
     appState: { selectedElementIds: { [block.id]: true } } as never,
@@ -61,6 +64,8 @@ export function activateRichBlock(api: ExcalidrawImperativeAPI, id: string) {
 export function RichBlock({ element, appState, api, canEdit }: { element: ExcalidrawEmbeddableElement; appState: AppState; api: ExcalidrawImperativeAPI | null; canEdit: boolean }) {
   const active = appState.activeEmbeddable?.element.id === element.id && appState.activeEmbeddable.state === "active";
   const rich = richOf(element)!;
+  const code = isCodeOnly(rich.doc);
+  const pad = code ? 0 : PAD_Y;
   const box = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -100,9 +105,9 @@ export function RichBlock({ element, appState, api, canEdit }: { element: Excali
       TaskItem.configure({ nested: true }),
       Highlight,
       Mathematics.configure({ katexOptions: { throwOnError: false } }),
-      CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+      CodeBlock,
       Callout,
-      Placeholder.configure({ placeholder: "Write here. # for a heading, - for a list" }),
+      Placeholder.configure({ placeholder: ({ node }) => (node.type.name === "codeBlock" ? "Write or paste code" : "Write here. # for a heading, - for a list") }),
     ],
     onUpdate: ({ editor: ed }) => {
       if (timer.current) clearTimeout(timer.current);
@@ -113,7 +118,12 @@ export function RichBlock({ element, appState, api, canEdit }: { element: Excali
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(canEdit && active);
-    if (active && canEdit) editor.commands.focus("end");
+    if (active && canEdit) {
+      editor.commands.focus("end");
+      // The editor keeps an empty paragraph after a last code block; start in the code instead.
+      const { $from } = editor.state.selection;
+      if (editor.state.doc.childCount > 1 && $from.parent.type.name === "paragraph" && !$from.parent.content.size) editor.commands.setTextSelection($from.pos - 2);
+    }
     // Leaving the block saves at once.
     if (!active && timer.current) {
       clearTimeout(timer.current);
@@ -133,17 +143,17 @@ export function RichBlock({ element, appState, api, canEdit }: { element: Excali
     const el = box.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      const want = Math.ceil(el.scrollHeight + 2 * PAD_Y);
+      const want = Math.ceil(el.scrollHeight + 2 * pad);
       if (Math.abs(want - element.height) > 1) commitRef.current({ height: want });
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [element.height]);
+  }, [element.height, pad]);
 
   return (
     <div
-      className="rich-block h-full w-full overflow-hidden rounded-[9px] text-[#1b1d23]"
-      style={{ padding: `${PAD_Y}px 18px`, background: element.backgroundColor }}
+      className={`rich-block light-surface h-full w-full overflow-hidden rounded-[9px] text-[#1b1d23] ${code ? "rich-code" : ""}`}
+      style={{ padding: code ? 0 : `${PAD_Y}px 18px`, background: element.backgroundColor }}
       onKeyDown={(e) => {
         // Escape hands the keyboard back to the canvas.
         if (e.key === "Escape" && api) {

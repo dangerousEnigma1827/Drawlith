@@ -202,7 +202,7 @@ export function blockItems(opts: { pickImage(): void; editMath(kind: "block" | "
     { id: "callout", label: "Callout", hint: "A note on a coloured slip", keywords: "callout note info warning tip", icon: "!", run: (e, r) => c(e, r).setCallout().run() },
     { id: "hr", label: "Divider", hint: "---", keywords: "divider rule line separator hr", icon: "—", run: (e, r) => c(e, r).setHorizontalRule().run() },
     { id: "table", label: "Table", hint: "3 × 3", keywords: "table grid rows columns", icon: "▦", run: (e, r) => c(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-    { id: "code", label: "Code", hint: "```", keywords: "code snippet program syntax", icon: "</>", run: (e, r) => c(e, r).toggleCodeBlock().run() },
+    { id: "code", label: "Code block", hint: "```", keywords: "code snippet program syntax programming", icon: "</>", run: (e, r) => c(e, r).toggleCodeBlock().run() },
     {
       id: "math",
       label: "Equation",

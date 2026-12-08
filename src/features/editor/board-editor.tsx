@@ -492,8 +492,8 @@ export default function BoardEditor(props: BoardEditorProps) {
         // Entering the note's group starts typing on it (see onChange).
         insertStickyNote(api);
         api.setActiveTool({ type: "selection" });
-      } else if (type === "richtext") {
-        insertRichBlock(api);
+      } else if (type === "richtext" || type === "code") {
+        insertRichBlock(api, { code: type === "code" });
         api.setActiveTool({ type: "selection" });
         return;
       } else if (type === "textbox") {
@@ -577,6 +577,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         ["sticky", "Sticky note", "note", "N"],
         ["textbox", "Text box", "textbox", "B"],
         ["richtext", "Rich text", "docPage", "M"],
+        ["code", "Code block", "code", ""],
         ["frame", "Frame", "frame", "F"],
         ["image", "Insert image", "image", "9"],
         ["eraser", "Eraser", "eraser", "E"],

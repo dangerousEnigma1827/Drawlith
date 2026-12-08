@@ -65,6 +65,7 @@ export function FormatMenu({ editor }: { editor: Editor }) {
   const chain = () => editor.chain().focus();
   const setBlock = (b: string) => {
     if (b === "Text") chain().setParagraph().run();
+    else if (b === "Code block") chain().setCodeBlock().run();
     else chain().setHeading({ level: Number(b.slice(-1)) as 1 | 2 | 3 }).run();
   };
   return (
@@ -130,7 +131,7 @@ export function FormatMenu({ editor }: { editor: Editor }) {
               onChange={(e) => setBlock(e.target.value)}
               className="h-8 cursor-pointer rounded-[7px] bg-transparent px-1.5 text-[13.5px] font-medium outline-none hover:bg-inst-2"
             >
-              {["Text", "Heading 1", "Heading 2", "Heading 3"].map((b) => (
+              {["Text", "Heading 1", "Heading 2", "Heading 3", "Code block"].map((b) => (
                 <option key={b} className="bg-inst">
                   {b}
                 </option>

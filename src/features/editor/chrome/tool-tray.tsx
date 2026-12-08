@@ -20,6 +20,7 @@ export const TOOLS = {
   text: { type: "text", icon: "text", label: "Text", key: "T", hint: "Click anywhere to type. Double-click a shape to label it." },
   textbox: { type: "textbox", icon: "textbox", label: "Text box", key: "B", hint: "A box to write in. It grows as you type; drag its sides for width." },
   richtext: { type: "richtext", icon: "docPage", label: "Rich text", key: "M", hint: "A block of formatted writing: headings, lists, checklists, code. Width is yours; it grows as you write." },
+  code: { type: "code", icon: "code", label: "Code block", key: "", hint: "A code block: syntax highlighting, indentation kept, a language of your choice." },
   sticky: { type: "sticky", icon: "note", label: "Note", key: "N", hint: "A sticky note in the middle of your view, ready to type on. Double-click a note to edit it." },
   frame: { type: "frame", icon: "frame", label: "Frame", key: "F", hint: "Draw a named area. Each frame becomes a page when you export a PDF." },
   image: { type: "image", icon: "image", label: "Image", key: "9", hint: "Insert a picture from your device. You can also paste or drop one." },
@@ -29,7 +30,7 @@ export const TOOLS = {
 
 const SHAPES = [TOOLS.rectangle, TOOLS.diamond, TOOLS.ellipse];
 const LINES = [TOOLS.arrow, TOOLS.line];
-const TEXTS = [TOOLS.text, TOOLS.textbox, TOOLS.richtext];
+const TEXTS = [TOOLS.text, TOOLS.textbox, TOOLS.richtext, TOOLS.code];
 
 /**
  * The tool tray: a labelled instrument along the bottom of the board. Shape and line families
@@ -106,7 +107,7 @@ export function ToolTray({
       <Family tools={LINES} current={currentLine} active={tool} locked={locked} labels={labels} label="Lines and arrows" onTool={onTool} />
       {btn(TOOLS.freedraw)}
       <Family tools={TEXTS} current={currentText} active={tool} locked={locked} labels={labels} label="Text tools" onTool={(t, e) => {
-        setText(TOOLS[t as "text" | "textbox" | "richtext"]);
+        setText(TOOLS[t as "text" | "textbox" | "richtext" | "code"]);
         onTool(t, e);
       }} />
       {btn(TOOLS.sticky)}

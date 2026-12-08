@@ -8,6 +8,9 @@ export const BLOCK_LINK = "drawlith:richtext";
 export const PAD_Y = 14;
 type Rich = { doc: JSONContent; text: string };
 export const richOf = (e: ExcalidrawElement) => (e.customData as { drawlithRich?: Rich } | undefined)?.drawlithRich;
+/** A block holding nothing but code: it is drawn as the code panel itself, without a card around it. */
+export const isCodeOnly = (doc: JSONContent) =>
+  doc.content?.[0]?.type === "codeBlock" && doc.content.slice(1).every((n) => n.type === "paragraph" && !n.content?.length);
 export const isRichBlock = (e: ExcalidrawElement): e is ExcalidrawEmbeddableElement => e.type === "embeddable" && !!richOf(e);
 
 // ---------------------------------------------------------------------------
