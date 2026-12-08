@@ -15,6 +15,7 @@ const PATHS = {
   ellipse: <ellipse cx="10" cy="10" rx="7" ry="5.6" />,
   arrow: <path d="M3.8 16.2 15.6 4.4M9.2 4.4h6.4v6.4" />,
   line: <path d="M3.8 16.2 16.2 3.8" />,
+  highlighter: <path d="M12.6 3.4l4 4-7.4 7.4h-4v-4zM10.6 5.4l4 4M3 17.2h8" />,
   draw: <path d="M3 14.5c1.8-3.6 3.4-6.3 4.9-6.3 1.6 0 .8 5 2.9 5 1.9 0 2.6-5.6 6.2-8" />,
   text: <path d="M4.5 5.5v-2h11v2M10 3.5v13M7.3 16.5h5.4" />,
   textbox: <path d="M3 5.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.5 7.5h7M6.5 10.5h5M6.5 13.5h3" />,

@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
 import { installDarkCanvas, isLightFill } from "./dark-canvas";
+import { highlighterAppState, readHighlighter, resizeHighlights, saveHighlighter, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { useMedia } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
@@ -53,7 +54,7 @@ import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
-import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi } from "./editor-ui";
+import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
@@ -355,11 +356,52 @@ export default function BoardEditor(props: BoardEditorProps) {
     [h],
   );
 
+  // The highlighter borrows the engine's freehand and line tools, with its own style; the pen
+  // you had comes back when you put it down.
+  const [highlighterSettings, setHighlighterState] = useState<Highlighter>(readHighlighter);
+  const highlighter = useRef<{ on: boolean; settings: Highlighter; pen: Pen | null; stroke: ExcalidrawElement | null }>({
+    on: false,
+    settings: highlighterSettings,
+    pen: null,
+    stroke: null,
+  });
+  const enterHighlighter = useCallback((api: ExcalidrawImperativeAPI, settings: Highlighter) => {
+    const marker = highlighter.current;
+    if (!marker.on) marker.pen = penFrom(api.getAppState());
+    marker.on = true;
+    api.updateScene({ appState: highlighterAppState(settings) as never, captureUpdate: CaptureUpdateAction.NEVER });
+    api.setActiveTool(settings.straight ? { type: "line", locked: true } : { type: "freedraw" });
+  }, []);
+  const leaveHighlighter = useCallback(() => {
+    const marker = highlighter.current;
+    if (!marker.on) return;
+    marker.on = false;
+    const api = h.api;
+    if (api && marker.pen) api.updateScene({ appState: penToAppState(marker.pen) as never, captureUpdate: CaptureUpdateAction.NEVER });
+    marker.pen = null;
+  }, [h]);
+  const setHighlighterSettings = useCallback(
+    (settings: Highlighter) => {
+      highlighter.current.settings = settings;
+      setHighlighterState(settings);
+      saveHighlighter(settings);
+      if (highlighter.current.on && h.api) enterHighlighter(h.api, settings);
+    },
+    [h, enterHighlighter],
+  );
+
   // The board as last seen, for the preview rendered when you leave.
   const lastScene = useRef<SceneSnapshot | null>(null);
   const fitQueued = useRef(false);
   const onChange = useCallback(
     (elements: readonly OrderedExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
+      // A highlight stroke is tagged before the change is stored, and once more as it is finished.
+      const marker0 = highlighter.current;
+      if (marker0.on && appState.newElement) tagStroke((marker0.stroke = appState.newElement));
+      else if (marker0.stroke) {
+        tagStroke(marker0.stroke);
+        marker0.stroke = null;
+      }
       boardSync.localChange(elements as unknown as SyncElement[], pickAppState(appState));
       if (!appState.isLoading) lastScene.current = { elements, appState, files };
       if (canEdit) void boardFiles.remember(files);
@@ -394,7 +436,16 @@ export default function BoardEditor(props: BoardEditorProps) {
           api.updateScene({ elements: now.map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY });
         });
       }
+      const marker = highlighter.current;
+      if (marker.on) {
+        if (appState.activeTool.type !== "freedraw" && appState.activeTool.type !== "line") leaveHighlighter();
+      }
       const next = readUi(elements, appState);
+      if (marker.on) {
+        next.tool = "highlighter";
+        next.locked = false; // straight strokes keep the line tool locked; that is the highlighter's own doing
+        next.key += "|highlighter";
+      }
       if (next.key !== uiKey.current) {
         uiKey.current = next.key;
         setUi(next);
@@ -405,7 +456,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles, view, h],
+    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -457,6 +508,14 @@ export default function BoardEditor(props: BoardEditorProps) {
         const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
         return recolorNote(engine.api, group, color);
       }
+      if (action === "drawlith:highlightSize") {
+        const api = engine.api;
+        return api.updateScene({
+          elements: resizeHighlights(api.getSceneElementsIncludingDeleted(), api.getAppState().selectedElementIds, value as HighlightSize),
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+      }
+      if (action === "drawlith:highlighter") return setHighlighterSettings(value as Highlighter);
       if (action === "drawlith:fit") {
         const api = engine.api;
         const ids = api.getAppState().selectedElementIds;
@@ -470,7 +529,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       engine.run(action, value);
       if (keep) engine.api.updateScene({ appState: keep as never });
     },
-    [engine],
+    [engine, setHighlighterSettings],
   );
   const [panelOn, setPanelOn] = useState(() => localStorage.getItem("drawlith:panel") !== "off");
   const showPanel = useCallback((on: boolean) => {
@@ -494,6 +553,11 @@ export default function BoardEditor(props: BoardEditorProps) {
     (type: string, e?: PressEvent) => {
       const api = h.api;
       if (!api) return;
+      if (type === "highlighter") {
+        enterHighlighter(api, highlighter.current.settings);
+        return refocus(e);
+      }
+      leaveHighlighter();
       if (type === "sticky") {
         // Entering the note's group starts typing on it (see onChange).
         insertStickyNote(api);
@@ -510,7 +574,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else api.setActiveTool({ type } as never);
       if (type !== "image") refocus(e);
     },
-    [h, refocus],
+    [h, refocus, enterHighlighter, leaveHighlighter],
   );
 
   const openFile = useCallback(
@@ -555,6 +619,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       else if (key === "n" && canEdit) setTool("sticky");
       else if (key === "b" && canEdit) setTool("textbox");
       else if (key === "m" && canEdit) setTool("richtext");
+      else if (key === "g" && canEdit) setTool("highlighter");
       else handled = false;
       if (handled) {
         e.preventDefault();
@@ -579,6 +644,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         ["arrow", "Arrow", "arrow", "A"],
         ["line", "Line", "line", "L"],
         ["freedraw", "Draw", "draw", "P"],
+        ["highlighter", "Highlighter", "highlighter", "G"],
         ["text", "Text", "text", "T"],
         ["sticky", "Sticky note", "note", "N"],
         ["textbox", "Text box", "textbox", "B"],
@@ -717,7 +783,8 @@ export default function BoardEditor(props: BoardEditorProps) {
             narrow={narrow}
             onDone={() => refocus()}
             onLibrary={() => setLibraryOpen(true)}
-            onShowPanel={roomy && !panelOn && ui.selected.length > 0 ? () => showPanel(true) : undefined}
+            onShowPanel={roomy && !panelOn && (ui.selected.length > 0 || ui.tool === "highlighter") ? () => showPanel(true) : undefined}
+            highlighter={highlighterSettings}
           />
         )}
       </div>
@@ -764,9 +831,9 @@ export default function BoardEditor(props: BoardEditorProps) {
         />
       </div>
 
-      {ready && canEdit && roomy && panelOn && !libraryOpen && ui && ui.selected.length > 0 && (
+      {ready && canEdit && roomy && panelOn && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter") && (
         <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
-          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} onDone={() => refocus()} />
+          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} onDone={() => refocus()} highlighter={highlighterSettings} />
         </div>
       )}
 

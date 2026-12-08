@@ -17,6 +17,7 @@ export const TOOLS = {
   arrow: { type: "arrow", icon: "arrow", label: "Arrow", key: "A", hint: "Drag between shapes to connect them; it follows when they move." },
   line: { type: "line", icon: "line", label: "Line", key: "L", hint: "Drag to draw a line. Click point by point for a path." },
   freedraw: { type: "freedraw", icon: "draw", label: "Draw", key: "P", hint: "Draw freehand. A pen's pressure is kept." },
+  highlighter: { type: "highlighter", icon: "highlighter", label: "Highlighter", key: "G", hint: "A translucent marker for picking out text and parts of a diagram. Freehand or straight." },
   text: { type: "text", icon: "text", label: "Text", key: "T", hint: "Click anywhere to type. Double-click a shape to label it." },
   textbox: { type: "textbox", icon: "textbox", label: "Text box", key: "B", hint: "A box to write in. It grows as you type; drag its sides for width." },
   richtext: { type: "richtext", icon: "docPage", label: "Rich text", key: "M", hint: "A block of formatted writing: headings, lists, checklists, code. Width is yours; it grows as you write." },
@@ -31,6 +32,7 @@ export const TOOLS = {
 const SHAPES = [TOOLS.rectangle, TOOLS.diamond, TOOLS.ellipse];
 const LINES = [TOOLS.arrow, TOOLS.line];
 const TEXTS = [TOOLS.text, TOOLS.textbox, TOOLS.richtext, TOOLS.code];
+const DRAWS = [TOOLS.freedraw, TOOLS.highlighter];
 
 /**
  * The tool tray: a labelled instrument along the bottom of the board. Shape and line families
@@ -67,6 +69,9 @@ export function ToolTray({
   const [shape, setShape] = useState<Tool>(TOOLS.rectangle);
   const [line, setLine] = useState<Tool>(TOOLS.arrow);
   const [text, setText] = useState<Tool>(TOOLS.text);
+  const [pen, setPen] = useState<Tool>(TOOLS.freedraw);
+  const currentPen = DRAWS.find((t) => t.type === tool) ?? pen;
+  if (currentPen !== pen) setPen(currentPen);
   // The family button shows whichever member was used last, including via its key.
   const currentShape = SHAPES.find((t) => t.type === tool) ?? shape;
   const currentLine = LINES.find((t) => t.type === tool) ?? line;
@@ -105,7 +110,7 @@ export function ToolTray({
       {divider}
       <Family tools={SHAPES} current={currentShape} active={tool} locked={locked} labels={labels} label="Shapes" onTool={onTool} />
       <Family tools={LINES} current={currentLine} active={tool} locked={locked} labels={labels} label="Lines and arrows" onTool={onTool} />
-      {btn(TOOLS.freedraw)}
+      <Family tools={DRAWS} current={currentPen} active={tool} locked={locked} labels={labels} label="Drawing tools" onTool={onTool} />
       <Family tools={TEXTS} current={currentText} active={tool} locked={locked} labels={labels} label="Text tools" onTool={(t, e) => {
         setText(TOOLS[t as "text" | "textbox" | "richtext" | "code"]);
         onTool(t, e);

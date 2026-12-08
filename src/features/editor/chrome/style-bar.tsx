@@ -10,6 +10,7 @@ import { canFit, fitOf } from "../autosize";
 import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { ALT, MOD, SHIFT } from "./keys";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
+import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
 export type Run = (action: string, value?: unknown) => void;
 type Swatch = readonly [string, string];
@@ -115,6 +116,8 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
   return {
     /** A selected sticky note is styled as a note: paper colour and text, not as its parts. */
     note: selectedNote(sel),
+    /** Highlighter strokes are styled as a marker: its colour and thickness. */
+    highlights: sel.length > 0 && sel.every(isHighlight),
     sel,
     types,
     texts,
@@ -146,6 +149,7 @@ export function StyleBar({
   onDone,
   onLibrary,
   onShowPanel,
+  highlighter,
 }: {
   ui: EditorUi;
   /** Every element by id, to find text bound inside selected shapes. */
@@ -158,6 +162,8 @@ export function StyleBar({
   onLibrary(): void;
   /** Offered when the properties panel can be shown but is hidden. */
   onShowPanel?: () => void;
+  /** The highlighter's settings, offered while it is the tool. */
+  highlighter?: Highlighter;
 }) {
   const v = useSyncExternalStore(view.subscribe, view.get, view.get);
   const ref = useRef<HTMLDivElement>(null);
@@ -183,7 +189,8 @@ export function StyleBar({
   });
 
   const m = styleModel(ui, all);
-  if (!m.types.size || (v.busy && !docked)) return null;
+  const marker = ui.tool === "highlighter" && !sel.length ? highlighter : undefined;
+  if ((!m.types.size && !marker) || (v.busy && !docked)) return null;
   const note = m.note;
   const anyStyle = !m.onlyMedia || m.has(WITH_FILL) || m.has(WITH_LINE) || m.types.has("arrow") || m.hasText;
 
@@ -200,24 +207,34 @@ export function StyleBar({
       aria-label={sel.length ? "Style of the selection" : "Style of the next shape"}
       className={`rise pointer-events-auto z-20 flex items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none] ${position}`}
     >
-      {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">Next shape</span>}
+      {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">{marker ? "Highlighter" : "Next shape"}</span>}
+      {marker && (
+        <Pop label="Highlighter settings" face={<Dot color={marker.color} />} onDone={onDone}>
+          <MarkerControls value={marker} onChange={(next) => run("drawlith:highlighter", next)} />
+        </Pop>
+      )}
 
       {note && (
         <Pop label="Note colour" face={<Dot color={note.note.backgroundColor} />} onDone={onDone}>
           <NoteControls m={m} run={run} />
         </Pop>
       )}
-      {!note && !m.onlyMedia && (
+      {m.highlights && (
+        <Pop label="Highlight" face={<Dot color={m.stroke} />} onDone={onDone}>
+          <HighlightControls m={m} run={run} />
+        </Pop>
+      )}
+      {!note && !m.highlights && !m.onlyMedia && (
         <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={m.stroke} ring />} onDone={onDone}>
           <StrokeControls m={m} run={run} />
         </Pop>
       )}
-      {!note && m.has(WITH_FILL) && (
+      {!note && !m.highlights && m.has(WITH_FILL) && (
         <Pop label="Fill" face={<Dot color={m.fill} />} onDone={onDone}>
           <FillControls m={m} run={run} />
         </Pop>
       )}
-      {!note && m.has(WITH_LINE) && (
+      {!note && !m.highlights && m.has(WITH_LINE) && (
         <Pop label="Line" face={<LineGlyph w={m.width === null ? 2 : Math.min(m.width, 4) * 1.1} />} onDone={onDone}>
           <LineControls m={m} run={run} />
         </Pop>
@@ -244,7 +261,7 @@ export function StyleBar({
           </Pop>
         </>
       )}
-      {!sel.length && (
+      {!sel.length && !marker && (
         <Pop label="Opacity" face={<span className="text-[13px] font-medium tabular-nums">{m.pen.opacity}%</span>} onDone={onDone}>
           <Opacity value={m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />
         </Pop>
@@ -265,6 +282,7 @@ export function PropertiesPanel({
   onHide,
   onLibrary,
   onDone,
+  highlighter,
 }: {
   ui: EditorUi;
   all: ReadonlyMap<string, ExcalidrawElement>;
@@ -273,12 +291,19 @@ export function PropertiesPanel({
   onLibrary(): void;
   /** After a pointer choice, give the keyboard back to the canvas (so R, T and the rest work). */
   onDone(): void;
+  /** The highlighter's settings, shown while it is the tool. */
+  highlighter: Highlighter;
 }) {
   const m = styleModel(ui, all);
-  if (!m.types.size) return null;
+  const marker = ui.tool === "highlighter" && !ui.selected.length;
+  if (!m.types.size && !marker) return null;
   const sel = m.sel;
   const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
-  const title = m.note
+  const title = marker
+    ? "Highlighter"
+    : m.highlights
+    ? sel.length === 1 ? "Highlight" : `${sel.length} highlights`
+    : m.note
     ? "Sticky note"
     : !sel.length
     ? `Next ${(TYPE_NAMES[ui.tool] ?? "shape").toLowerCase()}`
@@ -310,13 +335,21 @@ export function PropertiesPanel({
         <PanelAct icon="close" label="Hide properties" hint="The style bar beside the selection stays. Bring the panel back from its last button." onPress={onHide} />
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 [scrollbar-width:thin]">
-        {m.note && <NoteControls m={m} run={run} />}
-        {!m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
-        {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
-        {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
-        {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
-        {m.hasText && <TextControls m={m} run={run} />}
-        <Opacity value={sel.length ? m.value((e) => e.opacity, "opacity") : m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />
+        {marker ? (
+          <MarkerControls value={highlighter} onChange={(next) => run("drawlith:highlighter", next)} />
+        ) : m.highlights ? (
+          <HighlightControls m={m} run={run} />
+        ) : (
+          <>
+            {m.note && <NoteControls m={m} run={run} />}
+            {!m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
+            {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
+            {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
+            {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
+            {m.hasText && <TextControls m={m} run={run} />}
+          </>
+        )}
+        {!marker && <Opacity value={sel.length ? m.value((e) => e.opacity, "opacity") : m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />}
         {sel.length > 0 && <Arrange selected={sel} run={run} onLibrary={onLibrary} />}
       </div>
     </aside>
@@ -338,6 +371,45 @@ function NoteControls({ m, run }: { m: Model; run: Run }) {
         onPick={(paper) => run("drawlith:noteColor", { group: note.group, color: NOTE_COLORS.find((c) => c.paper === paper) })}
       />
     </Section>
+  );
+}
+
+const MARKERS: Swatch[] = HIGHLIGHT_COLORS.map(([c, name]) => [c, name]);
+const THICKNESS = (Object.keys(HIGHLIGHT_SIZES) as HighlightSize[]).map(
+  (k, i): [HighlightSize, string, ReactNode] => [k, HIGHLIGHT_SIZES[k].label, <span key={k} className="block w-7 rounded-full bg-current opacity-60" style={{ height: 4 + i * 4 }} />],
+);
+
+/** The highlighter itself, while it is the tool: what the next stroke will be. */
+function MarkerControls({ value, onChange }: { value: Highlighter; onChange(h: Highlighter): void }) {
+  return (
+    <>
+      <Section title="Colour" value={nameOf(value.color, MARKERS)}>
+        <SwatchRow label="Highlight colour" colors={MARKERS} value={value.color} onPick={(color) => onChange({ ...value, color })} />
+      </Section>
+      <Options title="Thickness" value={value.size} options={THICKNESS} onPick={(size) => onChange({ ...value, size })} />
+      <Options
+        title="Stroke"
+        value={value.straight ? "straight" : "free"}
+        options={[
+          ["free", "Freehand", <PathGlyph key="f" d="M4 14C7 6 11 15 16 6" />],
+          ["straight", "Straight", <PathGlyph key="s" d="M4 14 16 6" />],
+        ]}
+        onPick={(v) => onChange({ ...value, straight: v === "straight" })}
+      />
+      <Opacity value={value.opacity} onChange={(opacity) => onChange({ ...value, opacity })} />
+    </>
+  );
+}
+
+/** Highlights on the board: recolour or change their thickness. */
+function HighlightControls({ m, run }: { m: Model; run: Run }) {
+  return (
+    <>
+      <Section title="Colour" value={nameOf(m.stroke, MARKERS)}>
+        <SwatchRow label="Highlight colour" colors={MARKERS} value={m.stroke} onPick={(c) => run("changeStrokeColor", { currentItemStrokeColor: c })} />
+      </Section>
+      <Options title="Thickness" value={common(m.sel, sizeOf, "medium")} options={THICKNESS} onPick={(v) => run("drawlith:highlightSize", v)} />
+    </>
   );
 }
 

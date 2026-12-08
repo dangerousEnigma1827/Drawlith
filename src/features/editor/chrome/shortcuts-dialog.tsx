@@ -21,6 +21,7 @@ const GROUPS: [string, Row[]][] = [
       ["Arrow", ["A"]],
       ["Line", ["L"]],
       ["Draw", ["P"]],
+      ["Highlighter", ["G"]],
       ["Text", ["T"], "or double-click the board"],
       ["Sticky note", ["N"]],
       ["Text box", ["B"]],
