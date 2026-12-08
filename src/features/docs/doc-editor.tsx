@@ -10,7 +10,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SceneRole } from "@/features/editor/board-editor";
 import { BoardActions, BoardChip } from "@/features/editor/chrome/corners";
 import { MOD } from "@/features/editor/chrome/keys";
@@ -218,6 +218,17 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     () => ({ preview: (id: string) => previewVersion(id), restore: (id: string) => restoreVersion(id, live.get()!) }),
     [live],
   );
+  // Enter in the title can come before the document is ready; it then goes on to the text once it is.
+  const wantsFocus = useRef(false);
+  const focusText = useCallback(() => {
+    if (editor && ready && !editor.isDestroyed) editor.chain().focus("start").run();
+    else wantsFocus.current = true;
+  }, [editor, ready]);
+  useEffect(() => {
+    if (!wantsFocus.current || !editor || !ready) return;
+    wantsFocus.current = false;
+    editor.chain().focus("start").run();
+  }, [editor, ready]);
   const words = useEditorState({ editor, selector: (s) => (s.editor && !s.editor.isDestroyed && s.editor.schema ? s.editor.getText().split(/\s+/).filter(Boolean).length : 0) }) ?? 0;
 
   return (
@@ -251,7 +262,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
             title={title}
             canEdit={!!pages?.canEdit && canEdit}
             onRename={(t) => void pages?.rename(pageId, t)}
-            onEnter={() => editor?.chain().focus("start").run()}
+            onEnter={focusText}
           />
           {editor && ready ? (
             <>
