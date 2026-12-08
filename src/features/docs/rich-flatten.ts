@@ -18,6 +18,8 @@ export const isRichBlock = (e: ExcalidrawElement): e is ExcalidrawEmbeddableElem
 
 type Line = { text: string; size: number; family: number; bold?: boolean };
 const FONT = { body: 6, code: 3 } as const;
+/** Height of a code block's header bar on the board (doc.css .code-head). */
+const CODE_HEAD = 34;
 
 function linesOf(doc: JSONContent): Line[] {
   const out: Line[] = [];
@@ -75,10 +77,20 @@ export function flattenRichBlocks<T extends ExcalidrawElement>(elements: readonl
       out.push(e);
       continue;
     }
-    const width = e.width - 36;
+    const doc = richOf(e)!.doc;
+    // A code-only block is drawn as its code panel: light surface, header bar, code where it sits on the board.
+    const code = isCodeOnly(doc) ? doc.content![0] : null;
+    const inset = code ? 16 : 18;
+    const width = e.width - inset * 2;
     const texts: unknown[] = [];
-    let y = e.y + PAD_Y;
-    for (const line of linesOf(richOf(e)!.doc)) {
+    const parts: unknown[] = [];
+    let y = e.y + (code ? CODE_HEAD + 12 : PAD_Y);
+    if (code) {
+      parts.push({ type: "rectangle", x: e.x, y: e.y, width: e.width, height: CODE_HEAD, angle: e.angle, backgroundColor: "#eef0f3", fillStyle: "solid", strokeColor: "#dfe1e6", strokeWidth: 1, roughness: 0, roundness: null, groupIds: e.groupIds, frameId: e.frameId });
+      const name = String(code.attrs?.filename ?? "").trim();
+      if (name) texts.push({ type: "text", x: e.x + 12, y: e.y + 9, text: name, fontSize: 12.5, fontFamily: FONT.body, strokeColor: "#6e7781", groupIds: e.groupIds, frameId: e.frameId });
+    }
+    for (const line of linesOf(doc)) {
       const font = `${line.size}px ${FAMILY_NAME[line.family]}`;
       const measure = (s: string) => {
         measureCtx!.font = font;
@@ -86,11 +98,13 @@ export function flattenRichBlocks<T extends ExcalidrawElement>(elements: readonl
       };
       const wrapped = wrap(line.text, width, measure).join("\n");
       const h = wrapped.split("\n").length * line.size * 1.25;
-      if (line.text.trim()) texts.push({ type: "text", x: e.x + 18, y, text: wrapped, fontSize: line.size, fontFamily: line.family, strokeColor: "#1b1d23", groupIds: e.groupIds, frameId: e.frameId });
+      if (line.text.trim()) texts.push({ type: "text", x: e.x + inset, y, text: wrapped, fontSize: line.size, fontFamily: line.family, strokeColor: "#1b1d23", groupIds: e.groupIds, frameId: e.frameId });
       y += h + line.size * 0.4;
     }
-    const card = { type: "rectangle", x: e.x, y: e.y, width: e.width, height: e.height, angle: e.angle, backgroundColor: e.backgroundColor, fillStyle: e.fillStyle, strokeColor: e.strokeColor, strokeWidth: e.strokeWidth, strokeStyle: e.strokeStyle, roughness: 0, roundness: { type: 3, value: 10 }, groupIds: e.groupIds, frameId: e.frameId };
-    out.push(...(convertToExcalidrawElements([card, ...texts] as never) as unknown as T[]));
+    const card = code
+      ? { type: "rectangle", x: e.x, y: e.y, width: e.width, height: e.height, angle: e.angle, backgroundColor: "#f6f7f9", fillStyle: "solid", strokeColor: "#dfe1e6", strokeWidth: 1, roughness: 0, roundness: { type: 3, value: 8 }, groupIds: e.groupIds, frameId: e.frameId }
+      : { type: "rectangle", x: e.x, y: e.y, width: e.width, height: e.height, angle: e.angle, backgroundColor: e.backgroundColor, fillStyle: e.fillStyle, strokeColor: e.strokeColor, strokeWidth: e.strokeWidth, strokeStyle: e.strokeStyle, roughness: 0, roundness: { type: 3, value: 10 }, groupIds: e.groupIds, frameId: e.frameId };
+    out.push(...(convertToExcalidrawElements([card, ...parts, ...texts] as never) as unknown as T[]));
   }
   return out;
 }
