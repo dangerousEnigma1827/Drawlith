@@ -29,6 +29,9 @@ test("login, dashboard and board pass axe", async ({ browser }) => {
 
 test("the page navigator and a document pass axe", async ({ browser }) => {
   const { page } = await newSignedInPage(browser, "a11ydoc");
+  // The word count once read a torn-down editor and took the whole page down.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await createBoard(page);
   await page.getByRole("button", { name: /^Page: / }).click();
   const navigator = await audit(page);
@@ -45,5 +48,5 @@ test("the page navigator and a document pass axe", async ({ browser }) => {
   await page.keyboard.press("End");
   await page.keyboard.press("Control+f");
   const find = await audit(page);
-  expect({ navigator, doc, find }).toEqual({ navigator: [], doc: [], find: [] });
+  expect({ navigator, doc, find, errors }).toEqual({ navigator: [], doc: [], find: [], errors: [] });
 });

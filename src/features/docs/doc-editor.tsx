@@ -218,7 +218,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     () => ({ preview: (id: string) => previewVersion(id), restore: (id: string) => restoreVersion(id, live.get()!) }),
     [live],
   );
-  const words = useEditorState({ editor, selector: (s) => (s.editor ? s.editor.getText().split(/\s+/).filter(Boolean).length : 0) }) ?? 0;
+  const words = useEditorState({ editor, selector: (s) => (s.editor && !s.editor.isDestroyed && s.editor.schema ? s.editor.getText().split(/\s+/).filter(Boolean).length : 0) }) ?? 0;
 
   return (
     <div className="min-h-dvh bg-table">
