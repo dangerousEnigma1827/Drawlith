@@ -1,0 +1,10 @@
+.env*
+!.env.example
+.vercel
+node_modules
+.next
+test-results
+playwright-report
+undefined
+supabase/.temp
+*.tsbuildinfo
