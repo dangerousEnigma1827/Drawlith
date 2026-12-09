@@ -358,34 +358,18 @@ dialog[open] {
   animation: settle 160ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
-/* A selected element, as the board draws it: a cobalt frame with a handle at each corner. */
-.selection-frame {
-  border: 1.5px solid var(--cobalt);
-  border-radius: 3px;
+/* The landing page's workspace preview: an edge you can see, and depth that sets it on the table. */
+.preview-frame {
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 1px 2px rgb(10 12 20 / 0.05),
+    0 28px 64px -32px rgb(10 12 20 / 0.32);
 }
-.selection-frame i {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--cobalt);
-  border-radius: 2.5px;
-  background: var(--table);
-}
-.selection-frame i:nth-child(1) {
-  top: -6px;
-  left: -6px;
-}
-.selection-frame i:nth-child(2) {
-  top: -6px;
-  right: -6px;
-}
-.selection-frame i:nth-child(3) {
-  bottom: -6px;
-  left: -6px;
-}
-.selection-frame i:nth-child(4) {
-  right: -6px;
-  bottom: -6px;
+.dark .preview-frame {
+  box-shadow:
+    0 0 0 1px var(--rule),
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 32px 72px -28px rgb(0 0 0 / 0.75);
 }
 
 /* The board's handwriting face, for the landing page's sheet (the engine registers its own). */
