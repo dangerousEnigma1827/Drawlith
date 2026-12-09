@@ -498,5 +498,29 @@
       // and column/key alignment. Set to "null" to emit raw, unformatted SQL.
       // "format_options": "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}",
     }
+  },
+
+  // Production (`supabase config push`): overrides the local values above for the hosted project.
+  "remotes": {
+    "production": {
+      "project_id": "ewqnihstgzmorscghyoj",
+      "auth": {
+        "site_url": "https://drawlith.vercel.app",
+        "additional_redirect_urls": ["https://drawlith.vercel.app/**", "https://drawlith-*-muneeb-s-projects10.vercel.app/**"],
+        // One code per address per minute; locally 1s keeps the e2e suite fast.
+        "email": {
+          "max_frequency": "1m0s",
+          // shortcut: Free plan blocks template edits on the built-in sender, so production keeps
+          // Supabase's default sign-in link; drop this override once custom SMTP is configured.
+          "template": {
+            "magic_link": { "subject": "Your sign-in link", "content_path": "" },
+            "confirmation": { "subject": "Confirm your email address", "content_path": "" }
+          }
+        }
+      },
+      // Keep the hosted pooler defaults; vector buckets are not on the Free plan.
+      "db": { "pooler": { "default_pool_size": 15, "max_client_conn": 200 } },
+      "storage": { "vector": { "enabled": false } }
+    }
   }
 }

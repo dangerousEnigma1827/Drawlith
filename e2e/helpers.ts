@@ -30,13 +30,25 @@ export function uniqueEmail(tag: string) {
   return `${tag}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
 }
 
+/** A deployed site's codes go through real email, which fake test addresses must never receive. */
+const HOSTED = !SUPABASE_URL.includes("127.0.0.1");
+
+/** Hosted only: a real code from the Auth admin API, for the email the send step was stubbed out of. */
+async function hostedCode(email: string): Promise<string> {
+  await admin().auth.admin.createUser({ email, email_confirm: true });
+  const { data, error } = await admin().auth.admin.generateLink({ type: "magiclink", email });
+  if (error) throw error;
+  return data.properties.email_otp;
+}
+
 /** Signs in through the real one-time-code flow. */
 export async function signIn(page: Page, email: string) {
+  if (HOSTED) await page.route("**/auth/v1/otp*", (route) => route.fulfill({ json: {} }));
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await page.getByLabel("Code").fill(await latestCode(email));
+  await page.getByLabel("Code").fill(HOSTED ? await hostedCode(email) : await latestCode(email));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "All boards" })).toBeVisible();
 }

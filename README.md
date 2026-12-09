@@ -110,15 +110,15 @@ npm run e2e                   # Playwright: sync, collaboration, offline
 1. **Supabase:** create a project, then:
    ```bash
    npx supabase link --project-ref <ref>
-   npx supabase db push
+   npx supabase db push --remote
+   npx supabase config push    # auth settings from "remotes.production" in supabase/config.jsonc
    ```
+   `config push` sets the Site URL, redirect URLs, 6-digit codes and anonymous (guest) sign-ins.
    In the dashboard:
-   - **Authentication → Providers → Email:** enable email, confirmations, and anonymous sign-ins
-     (anonymous sign-ins are used for guests).
-   - **Authentication → Email Templates:** set *Magic Link* and *Confirm signup* to show
-     `{{ .Token }}` (see `supabase/templates/code.html`), because Drawlith signs in with a
-     6-digit code.
-   - **Authentication → URL Configuration:** set the Site URL to your Vercel URL.
+   - **Authentication → Emails → SMTP:** add your own SMTP server. Until then, the Free plan
+     refuses template changes, so emails carry Supabase's default sign-in *link* instead of
+     Drawlith's code (the link still signs you in). Once SMTP is set, remove the `template`
+     override under `remotes.production` and run `config push` again.
    - **Authentication → Attack Protection:** enable CAPTCHA (Cloudflare Turnstile) if you keep
      sign-ups open.
    - **Realtime settings:** turn off "Allow public access" so only private, authorised channels
@@ -130,7 +130,12 @@ npm run e2e                   # Playwright: sync, collaboration, offline
    - `SUPABASE_SERVICE_ROLE_KEY` (server only, used by the trash purge)
    - `CRON_SECRET` (any long random string)
 
-   `vercel.json` schedules the purge daily.
+   `vercel.json` schedules the purge daily (the Hobby plan allows one run a day).
+
+   To run the e2e suite against a deployment, set `E2E_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` and
+   `SUPABASE_SERVICE_ROLE_KEY` to the hosted values and use `--workers=1`. Sign-in codes come from
+   the Auth admin API, so no email is sent. Afterwards, run
+   `node scripts/e2e-cleanup.mjs --since=<run start, ISO time>` to delete the test users.
 3. **Backups:** Supabase Free has no downloadable backups. Export important boards (*Menu →
    Export*), or run `npx supabase db dump` on a schedule.
 
