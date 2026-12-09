@@ -1,162 +1,219 @@
+<div align="center">
+
+<img src="public/icon.svg" width="72" height="72" alt="Drawlith logo">
+
 # Drawlith
 
-A personal, self-hosted alternative to Excalidraw+: Excalidraw-quality whiteboards with cloud
-storage, folders, version history, offline editing and link-based collaboration.
+**Whiteboards and documents that live together, work offline, and sync live.**
 
-It runs on free tiers: **Vercel Hobby** for the app and **Supabase Free** for the database, auth,
-file storage and realtime.
+[Live demo](https://drawlith.vercel.app) · [Features](#features) · [Run it locally](#local-development) · [Deploy your own](docs/deployment.md) · [Contributing](CONTRIBUTING.md)
 
-## What it does
+<br>
 
-- **Drawing:** Excalidraw's drawing engine (shapes, arrows with binding, freehand with pen
-  pressure, text, images, frames, grouping, layers, snapping, alignment, libraries, clean or
-  sketched lines, undo/redo, light/dark) inside Drawlith's own editor interface: a labelled tool
-  tray, a style bar that appears beside the selection and a properties panel on the right (styles
-  apply to the selection only, never to the next shape), a library panel, a command palette (`Ctrl+/`), find on board (`Ctrl+F`), an
-  export dialog and its own context menu. Excalidraw's built-in UI is hidden; Drawlith drives the
-  engine through its public API plus a small bridge pinned to `@excalidraw/excalidraw` 0.18.1
-  (`src/features/editor/engine.ts`), so check that file when upgrading. `scripts/patch-excalidraw.mjs`
-  (run before `dev` and `build`) raises the engine's 5px padding for text inside shapes to 12px;
-  it stops the build if an engine upgrade moves that constant. Drawlith keeps images at full resolution up to 4096px, where Excalidraw would downscale
-  them to 1440px.
-- **Notes and teaching:** sticky notes (`N`) in six colours, ready to type on; text boxes (`B`);
-  shapes that fit their text: a rectangle you write in grows wider and then taller as you type,
-  wrapping at 480px, and shrinks back (never below the size you drew), measured with the real
-  font. Dragging a side fixes the width you chose; *Shape size* in the properties panel switches
-  between *Fit text* and *Fixed*. List shortcuts while typing (`- ` bullet, `[] ` checkbox,
-  `Alt+Enter` ticks it, `Enter` continues the list); an outline of everything written on the board, by frame, to read,
-  filter and jump to; and a present mode that shows each frame full screen with the laser on.
-  Screen readers hear the current tool and selection.
-- **Boards:** a home page with a folder tree (nested folders that open in place), recent boards,
-  cards or a list, drag-to-move onto folders, search across board names and the
-  text inside boards, sorting, thumbnails, duplicate, rename, bulk move and bulk trash.
-- **Trash:** restore or permanently delete, individually or in bulk. Items are deleted
-  automatically 30 days after you trash them.
-- **Version history:** automatic versions every 15 minutes while editing, plus named versions,
-  with preview and restore. Restoring saves the current state as a version first.
-- **Offline:** every change is written to the browser (IndexedDB) first. Boards you've opened, and
-  new boards you create, work without a connection and sync when you're back. The save indicator
-  always shows the current state: *Saved*, *Saved on this device*, *Offline*, or an error.
-- **Collaboration:** share a view link or an edit link. Guests join without an account, under a
-  name they choose. You see live cursors and who's present. Deleting a link removes everyone who
-  joined through it.
-- **Import/export:** open `.excalidraw` and JSON files, insert images, and export PNG, SVG, JSON or
-  PDF (one page per frame).
+<img src="docs/screenshots/canvas.webp" alt="A Drawlith board: a hand-drawn architecture diagram with a sticky note and a SQL code block" width="100%">
+
+</div>
+
+<br>
+
+Drawlith is a collaborative workspace for thinking in sketches and in words. A board holds any
+number of pages: infinite canvases for diagrams and wireframes, and documents for plans, specs and
+notes. Everything you draw or write is saved on your device first, so it works without a
+connection, and merges with everyone else's changes when you're back online.
+
+It is built on the [Excalidraw](https://github.com/excalidraw/excalidraw) drawing engine, with its
+own editor interface, a document editor, a sync engine and a permission model enforced in
+Postgres. It runs on free tiers (Vercel and Supabase) and you can host your own copy in a few
+minutes.
+
+**Try it at [drawlith.vercel.app](https://drawlith.vercel.app).** You can start as a guest; an
+email code signs you in when you want your boards on every device.
+
+## Features
+
+### A canvas that keeps up with you
+
+Shapes, arrows that stay attached, freehand with pen pressure, text, images, frames and a shape
+library, with Excalidraw's hand-drawn look or clean lines. Drawlith adds sticky notes (`N`), text
+boxes (`B`), shapes that grow with the text you type in them, list shortcuts, code blocks with
+syntax highlighting, an outline of everything on the board, find on board (`Ctrl+F`), a command
+palette (`Ctrl+/`) and a present mode that shows each frame full screen.
+
+<img src="docs/screenshots/properties.webp" alt="A selected sticky note with the style bar and the properties panel" width="100%">
+
+### Pages and documents
+
+A board is a workspace of pages you can nest, reorder and share one at a time. Document pages are
+a block editor with headings, lists, checklists, callouts, tables, math, images, code blocks in
+20 languages and live drawings embedded in the text. An outline on the side follows your headings.
+
+<img src="docs/screenshots/document.webp" alt="A document page with headings, a checklist, a callout and a code block" width="100%">
+
+### Real-time collaboration
+
+Share a view link or an edit link. People join without an account, under a name they choose, and
+you see their cursors, selections and presence as they work. Document pages merge concurrent
+edits through a CRDT, so two people typing in the same paragraph never overwrite each other.
+Deleting a link removes everyone who joined through it.
+
+<img src="docs/screenshots/collaboration.webp" alt="A guest named Robin working on the same board, with a live cursor and selection" width="100%">
+
+### Organised, searchable, recoverable
+
+- **Dashboard:** folders that nest, recent boards, thumbnails, drag to move, bulk actions, and
+  search across board names and the words inside them.
+- **Version history:** automatic versions every 15 minutes while you edit, plus named versions,
+  with preview and restore.
+- **Trash:** restore or delete for good; items are purged automatically after 30 days.
+- **Offline:** every change is written to IndexedDB first. The save indicator always tells you
+  the truth: *Saved*, *Saved on this device*, *Offline* or an error.
+- **Import and export:** open `.excalidraw` files; export PNG, SVG, JSON or a PDF with one page
+  per frame.
+- **Light and dark themes**, keyboard shortcuts throughout, and screen-reader announcements for
+  the current tool and selection.
+
+<img src="docs/screenshots/dashboard.webp" alt="The dashboard with folders, recent boards and thumbnails" width="100%">
+
+<details>
+<summary>Dark theme</summary>
+<br>
+<img src="docs/screenshots/dark.webp" alt="The same board in the dark theme" width="100%">
+</details>
 
 ## How it works
 
 ```
 Browser                                            Supabase
 ┌───────────────────────────────┐                  ┌──────────────────────────────────┐
-│ Excalidraw editor             │                  │ Postgres + RLS                   │
-│   │ onChange                  │  push_elements   │   scene_elements (1 row/element) │
-│   ▼                           │ ───────────────► │   merge: higher version wins,    │
-│ SceneSync (local-first)       │  pull_elements   │   lower versionNonce breaks ties │
-│   ├─ IndexedDB (always first) │ ◄─────────────── │   snapshots, share links, ...    │
-│   └─ retry/backoff, status    │                  │ Storage: <scene>/<file>          │
-│ Realtime: cursors, presence,  │ ◄──────────────► │ Realtime: private channels       │
+│ Canvas (Excalidraw engine)    │                  │ Postgres + row level security    │
+│ Documents (Tiptap + Yjs)      │  push_elements   │   scene_elements (1 row/element) │
+│   │ every change              │ ───────────────► │   merge: higher version wins,    │
+│   ▼                           │  pull_elements   │   lower versionNonce breaks ties │
+│ Sync engine (local-first)     │ ◄─────────────── │   doc_updates (CRDT log)         │
+│   ├─ IndexedDB, always first  │                  │   snapshots, share links         │
+│   └─ retry with backoff       │                  │ Storage: <scene>/<file>          │
+│ Realtime: cursors, presence,  │ ◄──────────────► │ Realtime: private channels,      │
 │   live element deltas         │                  │   authorised by the same RLS     │
 └───────────────────────────────┘                  └──────────────────────────────────┘
 ```
 
-- **Conflict resolution** is per element and uses the same rule as Excalidraw's own
-  collaboration. The server applies it atomically in `push_elements` and returns any element
-  where its copy won, so every client converges. It is covered by randomised multi-client
-  convergence tests (`src/features/sync/scene-sync.test.ts`).
-- **Security** is enforced only in the database. Every table, storage object and realtime
-  channel is checked through `scene_role()`. Viewers can read but cannot push, and only editors
-  may broadcast edits. See `supabase/tests/` for the access matrix.
-- **App shape:** a single Next.js app with no monorepo or worker. Pages are static and
-  client-rendered so they work offline. A small service worker (`public/sw.js`) caches the app
-  shell, and Excalidraw's fonts are self-hosted. The only server code is a daily trash purge.
+- **Local-first.** The browser is the source of truth while you edit. The server is a merge
+  target, so a dropped connection never costs work.
+- **Per-element merging.** Each canvas element is a row. `push_elements` applies Excalidraw's own
+  collaboration rule atomically and returns any element where the server's copy won, so every
+  client converges. Randomised multi-client tests cover it
+  (`src/features/sync/scene-sync.test.ts`).
+- **Documents as CRDTs.** A document is a Yjs update log; clients merge updates in any order to
+  the same result, and a client holding the whole log compacts it.
+- **Security in the database.** Every table, storage object and realtime channel is checked
+  through one SQL function, `scene_role()`. Viewers can read but not write, and only editors may
+  broadcast edits. The access matrix is tested with pgTAP (`supabase/tests/`).
+- **One small app.** Pages are static and client-rendered, and a service worker caches the app
+  shell. The only server code is a daily trash purge.
 
-```
-src/
-  app/                 routes: / (dashboard), /board, /trash, /login, /join, /api/cron/purge
-  features/sync/       SceneSync engine, Supabase transport, image files, realtime
-  features/editor/     Excalidraw integration, sharing, history, exports, sticky notes
-  features/scenes/     dashboard, folders, trash, search
-  lib/                 Supabase client, IndexedDB, session, theme
-  ui/                  design-system components
-supabase/migrations/   schema, RLS, RPCs
-supabase/tests/        pgTAP tests
-e2e/                   Playwright tests
-```
+### Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| App | [Next.js 16](https://nextjs.org) (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| Canvas | [Excalidraw](https://github.com/excalidraw/excalidraw) 0.18 as the engine, with Drawlith's own UI |
+| Documents | [Tiptap](https://tiptap.dev) 3, [Yjs](https://yjs.dev), lowlight, KaTeX |
+| Backend | [Supabase](https://supabase.com): Postgres, Auth, Storage, Realtime |
+| Local storage | IndexedDB (`idb`, `y-indexeddb`) |
+| Testing | Vitest, pgTAP, Playwright with axe accessibility checks |
+| Hosting | Vercel (Hobby) and Supabase (Free) |
 
 ## Local development
 
-Requirements: Node 20+, Docker (for the local Supabase stack).
+You need **Node.js 20.9+** and **Docker** (for the local Supabase stack).
 
 ```bash
+git clone https://github.com/dangerousEnigma1827/Drawlith.git
+cd Drawlith
 npm install
 npx supabase start            # first run downloads the images
-cp .env.example .env.local    # fill in values from `npx supabase status`
+cp .env.example .env.local    # then fill it in (see below)
 npm run dev                   # http://localhost:3000
 ```
 
-Sign-in emails go to the local inbox at http://127.0.0.1:54324.
+Sign-in emails don't leave your machine: open the local inbox at
+[http://127.0.0.1:54324](http://127.0.0.1:54324) to read the code.
+
+### Environment variables
+
+`npx supabase status` prints the local values. Never commit `.env.local`; it is ignored by Git
+and by Vercel uploads.
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase API URL, e.g. `http://127.0.0.1:54321` locally |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase anon key. Public by design: row level security protects the data |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Used by the trash purge and the e2e tests. Never expose it to the browser |
+| `CRON_SECRET` | Production | Random string; Vercel Cron sends it as `Authorization: Bearer <CRON_SECRET>` |
+
+```bash
+# .env.local
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+CRON_SECRET=a-long-random-string
+```
 
 ### Tests
 
 ```bash
-npm test                      # unit tests (sync engine, folder tree)
-npm run db:test               # database access/merge tests (pgTAP)
-npm run build && npm start    # e2e runs against a production build
-npm run e2e                   # Playwright: sync, collaboration, offline
+npm test                      # unit tests: sync engine, merging, folder tree
+npm run db:test               # database access and merge tests (pgTAP)
+npm run build && npm start    # the e2e suite runs against a production build
+npm run e2e                   # Playwright: sync, collaboration, offline, accessibility
 ```
 
-## Deploying (free tier)
+### Project structure
 
-1. **Supabase:** create a project, then:
-   ```bash
-   npx supabase link --project-ref <ref>
-   npx supabase db push --remote
-   npx supabase config push    # auth settings from "remotes.production" in supabase/config.jsonc
-   ```
-   `config push` sets the Site URL, redirect URLs, 6-digit codes and anonymous (guest) sign-ins.
-   In the dashboard:
-   - **Authentication → Emails → SMTP:** add your own SMTP server. Until then, the Free plan
-     refuses template changes, so emails carry Supabase's default sign-in *link* instead of
-     Drawlith's code (the link still signs you in). Once SMTP is set, remove the `template`
-     override under `remotes.production` and run `config push` again.
-   - **Authentication → Attack Protection:** enable CAPTCHA (Cloudflare Turnstile) if you keep
-     sign-ups open.
-   - **Realtime settings:** turn off "Allow public access" so only private, authorised channels
-     work.
-   - Free-tier email is rate-limited. For more than a few sign-ins per hour, configure your own
-     SMTP.
-2. **Vercel:** import the repository and set these environment variables:
-   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (server only, used by the trash purge)
-   - `CRON_SECRET` (any long random string)
-
-   `vercel.json` schedules the purge daily (the Hobby plan allows one run a day).
-
-   To run the e2e suite against a deployment, set `E2E_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` and
-   `SUPABASE_SERVICE_ROLE_KEY` to the hosted values and use `--workers=1`. Sign-in codes come from
-   the Auth admin API, so no email is sent. Afterwards, run
-   `node scripts/e2e-cleanup.mjs --since=<run start, ISO time>` to delete the test users.
-3. **Backups:** Supabase Free has no downloadable backups. Export important boards (*Menu →
-   Export*), or run `npx supabase db dump` on a schedule.
+```
+src/
+  app/                 routes: / (dashboard), /board, /trash, /login, /join, /api/cron/purge
+  features/editor/     canvas editor: Excalidraw bridge, tools, sharing, history, export
+  features/docs/       document editor: blocks, code, math, embedded drawings, Yjs sync
+  features/pages/      pages within a board
+  features/sync/       local-first sync engine, Supabase transport, realtime
+  features/scenes/     dashboard, folders, trash, search
+  lib/                 Supabase client, IndexedDB, session, theme
+  ui/                  design-system components
+supabase/migrations/   schema, RLS policies, RPCs, storage
+supabase/tests/        pgTAP tests
+e2e/                   Playwright tests
+```
 
 ### Limits
 
-These are set in `public.limits()` and enforced by the database:
+Set in `public.limits()` and enforced by the database:
 
 | Limit | Value |
 | --- | --- |
 | Boards per user | 2,000 |
+| Pages per board | 500 |
 | Folders per user | 1,000 |
-| Elements per board | 50,000 |
+| Elements per canvas | 50,000 |
 | Storage per user | 300 MB |
 | Size per image | 25 MB |
-| Automatic versions kept per board | 100 (named versions are kept forever) |
+| Automatic versions kept | 100 per page (named versions are kept forever) |
 
-A free Supabase project pauses after about a week of inactivity. You can resume it from the
-dashboard, and Drawlith keeps working offline in the meantime.
+## Deploy your own
 
-## Credits
+Drawlith deploys to Vercel and Supabase on their free plans. The
+[deployment guide](docs/deployment.md) covers the migrations, auth settings, SMTP, environment
+variables and the daily cron.
 
-Built on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT). The editor fonts are
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup,
+conventions and checks, and report security issues privately through GitHub's security tab.
+
+## License
+
+Drawlith is released under the [MIT License](LICENSE).
+
+It builds on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT). The editor fonts are
 copied from the `@excalidraw/excalidraw` package at build time and remain under their own open
-licences. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
