@@ -54,13 +54,14 @@ test("organise boards: rename, move, search, trash and restore", async ({ browse
   await page.getByRole("navigation", { name: "Folders" }).getByRole("link", { name: /Work/ }).click();
   await expect(page.getByRole("link", { name: /Roadmap/ })).toBeVisible();
 
-  // The theme switch applies at once and holds on the board.
+  // Dark is the default; switching to light applies at once and holds on the board.
+  await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: "Account and theme" }).click();
   await page.getByRole("menuitem", { name: "Dark theme" }).click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
   await page.getByRole("link", { name: /Roadmap/ }).click();
   await expect(page.locator("canvas.interactive")).toBeVisible();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
 
   expect(errors).toEqual([]);
 });

@@ -15,7 +15,7 @@ export function useTheme() {
   const theme = useSyncExternalStore(
     (cb) => (listeners.add(cb), () => listeners.delete(cb)),
     read,
-    () => "light" as Theme,
+    () => "dark" as Theme,
   );
   const setTheme = useCallback((t: Theme) => {
     document.documentElement.classList.toggle("dark", t === "dark");

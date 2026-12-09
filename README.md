@@ -69,15 +69,15 @@ Deleting a link removes everyone who joined through it.
   the truth: *Saved*, *Saved on this device*, *Offline* or an error.
 - **Import and export:** open `.excalidraw` files; export PNG, SVG, JSON or a PDF with one page
   per frame.
-- **Light and dark themes**, keyboard shortcuts throughout, and screen-reader announcements for
+- **Dark by default, with a light theme** one click away; keyboard shortcuts throughout, and screen-reader announcements for
   the current tool and selection.
 
 <img src="docs/screenshots/dashboard.webp" alt="The dashboard with folders, recent boards and thumbnails" width="100%">
 
 <details>
-<summary>Dark theme</summary>
+<summary>Light theme</summary>
 <br>
-<img src="docs/screenshots/dark.webp" alt="The same board in the dark theme" width="100%">
+<img src="docs/screenshots/light.webp" alt="The same board in the light theme" width="100%">
 </details>
 
 ## How it works

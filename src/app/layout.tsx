@@ -16,15 +16,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1b20" },
-  ],
+  themeColor: "#1a1b20",
 };
 
-// Applies the saved theme before first paint so there is no flash.
+// Applies the theme before first paint so there is no flash: dark unless light was chosen.
 // Also points Excalidraw at the self-hosted fonts in /public/fonts.
-const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";try{var t=localStorage.getItem("drawlith:theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var t;try{t=localStorage.getItem("drawlith:theme")}catch(e){}if(t!=="light")document.documentElement.classList.add("dark")`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
