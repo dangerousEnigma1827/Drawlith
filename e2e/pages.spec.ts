@@ -28,9 +28,9 @@ test("a board holds several canvas pages you can add, nest, rename, trash and sh
   await expect(page.getByRole("button", { name: "Page: Untitled canvas. Show all pages" })).toBeVisible();
   await drawRectangle(page, 500, 300);
   await drawRectangle(page, 700, 300);
-  await waitForSaved(page);
+  // "Saved" can still be showing from the first shape when the second is drawn: wait for the server.
+  await expect.poll(async () => (await serverElements(second)).length).toBe(2);
   expect((await serverElements(boardId)).length).toBe(1);
-  expect((await serverElements(second)).length).toBe(2);
 
   // Rename it in the navigator.
   await openNavigator(page);

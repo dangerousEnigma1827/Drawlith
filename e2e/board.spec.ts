@@ -16,7 +16,7 @@ test("create a board, draw, and it is saved to the server and listed on the dash
   await page.reload();
   await expect(page.locator("canvas.interactive")).toBeVisible();
   await waitForSaved(page);
-  expect((await serverElements(sceneId)).length).toBe(1);
+  await expect.poll(async () => (await serverElements(sceneId)).length).toBe(1);
 
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Untitled/ })).toBeVisible();

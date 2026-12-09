@@ -27,19 +27,25 @@ test("rich text blocks on the canvas: write, undo, duplicate, share, export", as
   await page.keyboard.press("Escape");
   await expect(blocks(page)).toHaveAttribute("contenteditable", "false");
   await waitForSaved(page);
-  expect((await serverElements(boardId)).length).toBe(1);
+  await expect.poll(async () => (await serverElements(boardId)).length).toBe(1);
   await expect.poll(() => texts(boardId)).toEqual(["Launch plan\nShip the pages first, then rename notes\ndocs"]);
 
   // Its height followed the writing.
   const h = (await serverElements(boardId))[0].data as { height: number };
   expect(h.height).toBeGreaterThan(120);
 
-  // Undo on the canvas takes back the last writing (after the selection change Escape made).
-  await page.keyboard.press("Control+z");
-  await page.keyboard.press("Control+z");
-  await expect(blocks(page).locator("ul[data-type=taskList]")).toHaveCount(0);
-  await page.keyboard.press("Control+Shift+z");
-  await page.keyboard.press("Control+Shift+z");
+  // Undo on the canvas takes back the last writing, and redo brings it back. Each pause in typing
+  // is a step, so how many steps the list took depends on typing speed: undo until it is gone.
+  const list = blocks(page).locator("ul[data-type=taskList]");
+  let steps = 0;
+  while (steps < 8) {
+    await page.keyboard.press("Control+z");
+    steps++;
+    // Give each undo time to show before deciding on another, or a slow one is undone twice.
+    if (await list.waitFor({ state: "detached", timeout: 2000 }).then(() => true, () => false)) break;
+  }
+  await expect(list).toHaveCount(0);
+  for (let i = 0; i < steps; i++) await page.keyboard.press("Control+Shift+z");
   await expect(blocks(page).locator("ul[data-type=taskList] li")).toHaveCount(1);
 
   // Duplicate makes a second block with the same writing.
