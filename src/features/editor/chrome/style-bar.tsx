@@ -343,7 +343,7 @@ export function PropertiesPanel({
         )}
         <PanelAct icon="close" label="Hide properties" hint="The style bar beside the selection stays. Bring the panel back from its last button." onPress={onHide} />
       </header>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
         {marker ? (
           <MarkerControls value={highlighter} onChange={(next) => run("drawlith:highlighter", next)} />
         ) : m.highlights ? (

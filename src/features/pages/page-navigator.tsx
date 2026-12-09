@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Button, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
@@ -43,7 +43,11 @@ type Drop = { id: string; zone: "before" | "inside" | "after" } | null;
 
 function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
   const [query, setQuery] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(() => pages.renameTarget);
+  const { renameTarget, clearRenameTarget } = pages;
+  useEffect(() => {
+    if (renameTarget) clearRenameTarget();
+  }, [renameTarget, clearRenameTarget]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [showTrash, setShowTrash] = useState(false);
   const [drop, setDrop] = useState<Drop>(null);
@@ -266,6 +270,12 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                     onDoubleClick={(e) => {
                       if (!pages.canEdit) return;
                       e.preventDefault();
+                      setRenaming(p.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "F2" || !pages.canEdit) return;
+                      e.preventDefault();
+                      e.stopPropagation();
                       setRenaming(p.id);
                     }}
                     className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[6px] pr-1 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"

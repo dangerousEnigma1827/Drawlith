@@ -30,6 +30,9 @@
   --cobalt: #2b50ff;
   --on-cobalt: #ffffff;
   --cobalt-soft: #e8ecff;
+  --cobalt-hover: #2443e6;
+  --hover: rgb(22 24 29 / 0.05);
+  --press: rgb(22 24 29 / 0.09);
   --danger: #d1342f;
   --ok: #1f8a4c;
   --note: #ffec99;
@@ -60,6 +63,9 @@
   --cobalt: #7c93ff;
   --on-cobalt: #0d1020;
   --cobalt-soft: #262c4d;
+  --cobalt-hover: #93a6ff;
+  --hover: rgb(236 238 242 / 0.06);
+  --press: rgb(236 238 242 / 0.1);
   --danger: #ff8a80;
   --ok: #6fd39a;
   --shadow-inst: 0 0 0 1px var(--inst-rule), 0 10px 28px -6px rgb(0 0 0 / 0.6);
@@ -84,6 +90,9 @@
   --color-cobalt: var(--cobalt);
   --color-on-cobalt: var(--on-cobalt);
   --color-cobalt-soft: var(--cobalt-soft);
+  --color-cobalt-hover: var(--cobalt-hover);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-note: var(--note);
@@ -123,6 +132,13 @@ body {
 .sheet-face {
   background: #ffffff;
 }
+/* In dark theme a preview is shown the way the dark board draws it, not as a white card. */
+.dark .sheet-face {
+  background: #1d1e23;
+}
+.dark .sheet-face img {
+  filter: invert(0.93) hue-rotate(180deg);
+}
 a:hover > .sheet,
 a:focus-visible > .sheet {
   box-shadow:
@@ -137,9 +153,44 @@ a:focus-visible > .sheet {
   letter-spacing: -0.03em;
 }
 
+/* Keyboard focus: one cobalt ring everywhere. Text fields are the exception: they show focus
+   with their own warmed edge and halo (.field, .field-inst), and a caret, never a hard ring. */
 :focus-visible {
   outline: 2px solid var(--cobalt);
   outline-offset: 2px;
+}
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [contenteditable="true"]):focus-visible {
+  outline: none;
+}
+
+/* Scrollbars: a thin rounded thumb in the surface's own ink, no track, a little firmer on hover.
+   currentColor makes them right on paper and on the dark instruments alike. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 3.5px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 20%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+  background-color: color-mix(in srgb, currentColor 34%, transparent);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, currentColor 44%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, currentColor 22%, transparent) transparent;
+  }
 }
 
 /* Anything you can press shows a hand; anything you can't, doesn't. The canvas sets its own
@@ -156,6 +207,8 @@ a:focus-visible > .sheet {
   [role="menuitemcheckbox"],
   [role="menuitemradio"],
   [role="option"]:not([aria-disabled="true"]),
+  [role="treeitem"],
+  [draggable="true"],
   [role="tab"],
   [role="switch"],
   [role="checkbox"] {
@@ -191,6 +244,29 @@ a:focus-visible > .sheet {
   border-color: var(--focus-edge);
   box-shadow: 0 0 0 3px var(--focus-halo);
 }
+/* Renaming in place (ui/inline-rename.tsx): the name becomes a field of exactly its own size. */
+.rename-field {
+  field-sizing: content;
+  min-width: 4ch;
+  max-width: 100%;
+  margin: -2px -6px;
+  padding: 1px 5px;
+  border: 1px solid var(--focus-edge);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  box-shadow: 0 0 0 3px var(--focus-halo);
+  outline: none;
+}
+.bg-inst .rename-field {
+  border-color: var(--inst-edge);
+  background: var(--inst-3);
+  color: var(--on-inst);
+  box-shadow: 0 0 0 3px var(--inst-halo);
+}
+
 /* The same, on an instrument (the home page's search band): it stays dark while you type. */
 .field-inst {
   border: 1px solid transparent;
@@ -282,6 +358,36 @@ dialog[open] {
   animation: settle 160ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
+/* A selected element, as the board draws it: a cobalt frame with a handle at each corner. */
+.selection-frame {
+  border: 1.5px solid var(--cobalt);
+  border-radius: 3px;
+}
+.selection-frame i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--cobalt);
+  border-radius: 2.5px;
+  background: var(--table);
+}
+.selection-frame i:nth-child(1) {
+  top: -6px;
+  left: -6px;
+}
+.selection-frame i:nth-child(2) {
+  top: -6px;
+  right: -6px;
+}
+.selection-frame i:nth-child(3) {
+  bottom: -6px;
+  left: -6px;
+}
+.selection-frame i:nth-child(4) {
+  right: -6px;
+  bottom: -6px;
+}
+
 /* The board's handwriting face, for the landing page's sheet (the engine registers its own). */
 @font-face {
   font-family: "Excalifont";
@@ -291,6 +397,23 @@ dialog[open] {
 /* An account is expected (see layout.tsx): keep the landing page out of sight while it loads. */
 html[data-account] .landing {
   visibility: hidden;
+}
+
+/* Zen mode's way out settles to a whisper after a moment, and comes back under the pointer. */
+@keyframes zen-quiet {
+  to {
+    opacity: 0.35;
+  }
+}
+.zen-exit {
+  animation:
+    rise 140ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    zen-quiet 600ms ease 2.4s forwards;
+}
+.zen-exit:hover,
+.zen-exit:focus-visible {
+  animation: none;
+  opacity: 1;
 }
 
 /* The sign-in board draws itself once. */

@@ -7,9 +7,10 @@ import { Icon, type IconName } from "./icons";
 type Variant = "primary" | "secondary" | "quiet" | "danger" | "danger-solid";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-ink text-paper hover:bg-ink/85 active:bg-ink/75",
-  secondary: "border border-rule bg-paper text-ink hover:bg-paper-2 active:bg-paper-3",
-  quiet: "text-ink hover:bg-paper-2 active:bg-paper-3",
+  // The one action a screen is for: the pen's cobalt, never a slab of white on the dark theme.
+  primary: "bg-cobalt text-on-cobalt shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(10_12_20/0.2)] hover:bg-cobalt-hover active:brightness-95",
+  secondary: "border border-rule bg-paper text-ink hover:border-rule-strong hover:bg-paper-2 active:bg-paper-3",
+  quiet: "text-ink hover:bg-hover active:bg-press",
   danger: "text-danger hover:bg-danger/10 active:bg-danger/15",
   "danger-solid": "bg-danger text-white hover:bg-danger/90 dark:text-paper",
 };

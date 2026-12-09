@@ -74,7 +74,7 @@ export default function JoinPage() {
   if (token === null || session.status === "loading" || autoJoin) return <Splash busy title="Opening board…" />;
 
   return (
-    <AuthShell>
+    <AuthShell place="Invitation" aside="this name rides on your cursor">
       <form onSubmit={join}>
         <h1 className="display text-[28px] leading-9 font-semibold">You're invited to a board</h1>
         <p className="mt-2 text-[15px] leading-[22px] text-muted">Pick the name others see next to your cursor. You don't need an account.</p>

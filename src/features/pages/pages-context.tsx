@@ -29,6 +29,10 @@ export interface PagesApi extends BoardPages {
   isOwner: boolean;
   navigatorOpen: boolean;
   setNavigatorOpen(open: boolean): void;
+  /** F2 on a page: open the navigator with that page's name ready to edit. */
+  renamePage(id: string): void;
+  renameTarget: string | null;
+  clearRenameTarget(): void;
   error: string | null;
   open(id: string): void;
   create(kind: PageKind, opts?: { parentId?: string | null; title?: string; openIt?: boolean }): Promise<string | null>;
@@ -68,6 +72,7 @@ export function PagesProvider({
   const router = useRouter();
   const [state, setState] = useState(initial);
   const [navigatorOpen, setOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { boardId } = state;
 
@@ -119,6 +124,12 @@ export function PagesProvider({
       isOwner,
       navigatorOpen,
       setNavigatorOpen,
+      renameTarget,
+      renamePage: (id) => {
+        setRenameTarget(id);
+        setNavigatorOpen(true);
+      },
+      clearRenameTarget: () => setRenameTarget(null),
       error,
       open,
       refresh,
@@ -160,7 +171,7 @@ export function PagesProvider({
       restore: (id) => attempt(() => restorePage(id)).then(() => {}),
       deleteForever: (id) => attempt(() => deletePageForever(id)).then(() => {}),
     };
-  }, [state, currentId, canEdit, isOwner, navigatorOpen, setNavigatorOpen, error, open, refresh, attempt, boardId]);
+  }, [state, currentId, canEdit, isOwner, navigatorOpen, setNavigatorOpen, renameTarget, error, open, refresh, attempt, boardId]);
 
   // Ctrl+P finds a page; Ctrl+Alt+↑/↓ steps through them in reading order.
   useEffect(() => {

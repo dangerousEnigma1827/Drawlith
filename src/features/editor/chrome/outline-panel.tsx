@@ -73,7 +73,7 @@ export function OutlinePanel({ elements, onGo, onClose }: { elements: readonly E
           />
         </label>
       </div>
-      <nav aria-label="Board contents" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 [scrollbar-width:thin]">
+      <nav aria-label="Board contents" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {total === 0 && <p className="px-2 py-6 text-[14px] text-muted">Text you write on the board (notes, text boxes, labels) is listed here, in reading order.</p>}
         {total > 0 && shown.every((g) => !g.items.length) && <p className="px-2 py-6 text-[14px] text-muted">Nothing matches “{q.trim()}”.</p>}
         {shown.map((g) => (

@@ -192,6 +192,13 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
       if (mod && !e.altKey && (e.key.toLowerCase() === "f" || (e.key.toLowerCase() === "h" && canEdit))) {
         e.preventDefault();
         setDialog("find");
+      } else if (e.key === "F2" && canEdit && !mod && !e.altKey) {
+        // F2 renames the page, as everywhere else: straight into its title, name selected.
+        const t = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Page title"]');
+        if (!t) return;
+        e.preventDefault();
+        t.focus();
+        t.select();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -373,6 +380,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
 /** The page's name, as the document's title. Enter goes on to the text. */
 function PageTitle({ title, canEdit, onRename, onEnter }: { title: string; canEdit: boolean; onRename(t: string): void; onEnter(): void }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const cancelled = useRef(false);
   const cls = "doc-title block w-full resize-none bg-transparent text-[40px] text-ink outline-none sm:text-[46px] [field-sizing:content] placeholder:text-muted/60";
   if (!canEdit) return <h1 className={`${cls} mb-8`}>{title}</h1>;
   return (
@@ -385,10 +393,19 @@ function PageTitle({ title, canEdit, onRename, onEnter }: { title: string; canEd
       onFocus={() => setDraft(title)}
       onChange={(e) => setDraft(e.target.value.replace(/\n/g, ""))}
       onBlur={() => {
-        if (draft !== null && draft.trim() && draft.trim() !== title) onRename(draft.trim());
+        if (!cancelled.current && draft !== null && draft.trim() && draft.trim() !== title) onRename(draft.trim());
+        cancelled.current = false;
         setDraft(null);
       }}
       onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          // Leave the name as it was.
+          e.preventDefault();
+          e.stopPropagation();
+          cancelled.current = true;
+          e.currentTarget.blur();
+          return;
+        }
         if (e.key === "Enter" || (e.key === "ArrowDown" && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
           e.preventDefault();
           e.currentTarget.blur();

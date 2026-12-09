@@ -130,7 +130,7 @@ export function ContextMenu({
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
       style={{ top: state.top, left: state.left }}
-      className="rise absolute z-30 min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc"
+      className="rise absolute z-30 min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc"
     >
       {state.actions.map((a, n) => {
         if (a === "separator") return <div key={`s${n}`} role="separator" className="mx-2 my-1.5 border-t border-rule" />;

@@ -51,6 +51,8 @@ export function ToolTray({
   onLock,
   onPenMode,
   onLibrary,
+  onCollapse,
+  collapseLabel = "Hide the toolbar",
 }: {
   tool: string;
   locked: boolean;
@@ -65,6 +67,9 @@ export function ToolTray({
   onLock(): void;
   onPenMode(): void;
   onLibrary(): void;
+  /** Labels off, then away entirely. */
+  onCollapse?(): void;
+  collapseLabel?: string;
 }) {
   const [line, setLine] = useState<Tool>(TOOLS.arrow);
   const [text, setText] = useState<Tool>(TOOLS.text);
@@ -123,7 +128,7 @@ export function ToolTray({
       )}
       <MenuTrigger>
         <TrayToggle icon="more" label="More" hint="Laser pointer, tool locking and pen settings." on={more.some((t) => t.type === tool)} labels={labels} />
-        <Popover placement="top" offset={10} className="rise min-w-64 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc outline-none">
+        <Popover placement="top" offset={10} className="rise min-w-64 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
           <Menu
             aria-label="More tools"
             className="outline-none"
@@ -156,6 +161,21 @@ export function ToolTray({
           </Menu>
         </Popover>
       </MenuTrigger>
+      {onCollapse && !narrow && (
+        <>
+          <TrayDivider />
+          <TooltipTrigger delay={350} closeDelay={0}>
+            <AriaButton
+              aria-label={collapseLabel}
+              onPress={onCollapse}
+              className="grid h-12 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
+            >
+              <Icon name="down" size={16} />
+            </AriaButton>
+            <Tip placement="top" title={collapseLabel} hint="The layout menu and Alt+3 bring it back." />
+          </TooltipTrigger>
+        </>
+      )}
     </Tray>
   );
 }
@@ -238,7 +258,7 @@ function Family({
             <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </AriaButton>
-        <Popover placement="top" offset={10} className="rise min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc outline-none">
+        <Popover placement="top" offset={10} className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
           <Menu aria-label={label} className="outline-none" onAction={(k) => onTool(String(k))}>
             {tools.map((t) => (
               <MenuItem key={t.type} id={t.type} textValue={t.label} className={menuItemClass()}>

@@ -94,7 +94,7 @@ const SlashMenu = forwardRef<Handle, Props>(function SlashMenu({ items, command 
     return <div className="rise w-72 rounded-[10px] border border-rule bg-paper p-3 text-[14px] text-muted shadow-doc">No block by that name.</div>;
   }
   return (
-    <div role="listbox" aria-label="Blocks" className="rise max-h-[360px] w-72 overflow-auto rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc">
+    <div role="listbox" aria-label="Blocks" className="rise max-h-[360px] w-72 overflow-auto rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc">
       {items.map((item, i) => (
         <button
           key={item.id}

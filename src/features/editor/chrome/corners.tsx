@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
   Button as AriaButton,
   Menu,
@@ -15,6 +15,7 @@ import type { SyncStatus } from "@/features/sync/scene-sync";
 import { IconButton, Tip } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { DropMenu, menuItemClass, MenuRow, type MenuEntry } from "@/ui/menu";
+import { InlineRename } from "@/ui/inline-rename";
 import { Mark } from "@/ui/wordmark";
 import { Presence, SyncState } from "../sync-pill";
 import { MOD, SHIFT } from "./keys";
@@ -55,8 +56,11 @@ export function BoardChip({
   showBack,
   narrow,
   page,
+  renameRequest = 0,
 }: {
   page?: ReactNode;
+  /** Bumped by F2 or the menu's Rename. */
+  renameRequest?: number;
   name: string;
   folder: { id: string; name: string } | null;
   canRename: boolean;
@@ -107,7 +111,7 @@ export function BoardChip({
         </span>
       )}
       {/* On a phone there's room for one name: the page you are on (its navigator shows the rest). */}
-      {name && !(narrow && page) && <BoardName name={name} canRename={canRename} onRename={onRename} />}
+      {name && !(narrow && page) && <BoardName name={name} canRename={canRename} onRename={onRename} request={renameRequest} />}
       {page && (
         <>
           {name && !narrow && <Sep />}
@@ -118,49 +122,18 @@ export function BoardChip({
   );
 }
 
-/** The board's name, edited in place. Enter or leaving the field saves; Escape cancels. */
-function BoardName({
-  name,
-  canRename,
-  onRename,
-}: {
-  name: string;
-  canRename: boolean;
-  onRename(n: string): void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  if (!canRename)
-    return (
-      <h1 className="truncate px-1.5 text-[14px] font-semibold">{name}</h1>
-    );
+/** The board's name: click, double-click or F2 to rename in place. */
+function BoardName({ name, canRename, onRename, request }: { name: string; canRename: boolean; onRename(n: string): void; request: number }) {
+  if (!canRename) return <h1 className="truncate px-1.5 text-[14px] font-semibold">{name}</h1>;
   return (
-    <input
-      aria-label="Board name"
-      value={draft ?? name}
-      maxLength={200}
-      onFocus={(e) => {
-        setDraft(name);
-        e.target.select();
-      }}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={(e) => {
-        const cancelled = e.currentTarget.dataset.cancel === "1";
-        delete e.currentTarget.dataset.cancel;
-        if (
-          !cancelled &&
-          draft !== null &&
-          draft.trim() &&
-          draft.trim() !== name
-        )
-          onRename(draft);
-        setDraft(null);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") e.currentTarget.dataset.cancel = "1";
-        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-      }}
-      title="Rename board"
-      className="field-inst h-9 max-w-[min(360px,50vw)] min-w-12 truncate rounded-[8px] bg-transparent! px-1.5 text-[14px] font-semibold [field-sizing:content] hover:bg-inst-2! focus:bg-inst-3!"
+    <InlineRename
+      value={name}
+      label="Board name"
+      request={request}
+      clickToRename
+      onCommit={onRename}
+      className="h-9 max-w-[min(360px,40vw)] truncate rounded-[8px] px-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+      inputClassName="mx-0.5 h-8 text-[14px] font-semibold"
     />
   );
 }
@@ -255,7 +228,7 @@ export function BoardActions({
       {onShare && (
         <AriaButton
           onPress={onShare}
-          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-on-inst px-3.5 text-[14px] font-semibold text-inst outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-on-inst/90"
+          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-cobalt px-3.5 text-[14px] font-semibold text-on-cobalt outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-cobalt-hover"
         >
           Share
         </AriaButton>
@@ -334,7 +307,7 @@ export function ViewControls({
           <Popover
             placement="top start"
             offset={10}
-            className="rise min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc outline-none"
+            className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none"
           >
             <Menu
               aria-label="Zoom"
@@ -410,5 +383,23 @@ export function ViewControls({
         />
       </Instrument>
     </div>
+  );
+}
+
+/** A small tab where a hidden panel lives, to bring it back. */
+export function RestoreTab({ label, shortcut, onPress, side = "bottom" }: { label: string; shortcut: string; onPress(): void; side?: "bottom" | "right" }) {
+  return (
+    <TooltipTrigger delay={250} closeDelay={0}>
+      <AriaButton
+        aria-label={label}
+        onPress={onPress}
+        className={`rise pointer-events-auto grid place-items-center bg-inst text-on-inst-muted shadow-inst outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:text-on-inst ${
+          side === "bottom" ? "h-7 w-16 rounded-full" : "h-16 w-6 rounded-l-[10px]"
+        }`}
+      >
+        <Icon name={side === "bottom" ? "moveUp" : "back"} size={16} />
+      </AriaButton>
+      <Tip placement={side === "bottom" ? "top" : "left"} title={label} shortcut={shortcut} />
+    </TooltipTrigger>
   );
 }

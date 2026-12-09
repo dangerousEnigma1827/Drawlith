@@ -75,10 +75,21 @@ const GROUPS: [string, Row[]][] = [
     ],
   ],
   [
+    "Layout",
+    [
+      ["Zen mode: only the board", [`${MOD}\\`, `${ALT}Z`]],
+      ["Leave Zen mode", ["Esc"], "with nothing selected"],
+      ["Show or hide the left panel", [`${ALT}1`]],
+      ["Show or hide the properties panel", [`${ALT}2`]],
+      ["Show or hide the toolbar", [`${ALT}3`]],
+    ],
+  ],
+  [
     "Drawlith",
     [
       ["Search commands", [`${MOD}/`]],
-      ["Find text on the board", [`${MOD}F`]],
+      ["Find text on the board", [`${MOD}F`], "Enter for the next match"],
+      ["Rename the board or page", ["F2"], "or double-click its name"],
       ["Export", [`${MOD}${SHIFT}E`]],
       ["Open a file", [`${MOD}O`]],
       ["This list", ["?"]],

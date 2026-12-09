@@ -68,7 +68,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell>
+    <AuthShell note={guest ? "Your sketch moves in with you" : "Same boards on every device"} aside={step === "email" ? "a code, not a password" : "six digits, from your inbox"}>
       {step === "email" ? (
         <form onSubmit={sendCode}>
           <h1 className="display text-[30px] leading-9">Sign in</h1>

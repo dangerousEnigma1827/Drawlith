@@ -8,6 +8,7 @@ import { Button, buttonClass, IconButton, Keys } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon, type IconName } from "@/ui/icons";
 import { DropMenu, type MenuEntry } from "@/ui/menu";
+import { InlineRename } from "@/ui/inline-rename";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import {
   createFolder,
@@ -28,12 +29,7 @@ import { AppBand, BandSearch } from "./app-band";
 import { buildTree, descendants, flatten, pathTo } from "./folder-tree";
 
 type Sort = "updated" | "name" | "created";
-type Pending =
-  | null
-  | { kind: "new-folder" }
-  | { kind: "rename-folder"; folder: FolderItem }
-  | { kind: "rename-scene"; scene: SceneItem }
-  | { kind: "move"; folderIds: string[]; sceneIds: string[] };
+type Pending = null | { kind: "new-folder" } | { kind: "move"; folderIds: string[]; sceneIds: string[] };
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 function ago(iso: string) {
@@ -90,6 +86,10 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     [scope],
   );
   const [pending, setPending] = useState<Pending>(null);
+  // Which name is being edited in place ("s:<id>", "f:<id>"); n changes each time renaming starts.
+  const [renaming, setRenaming] = useState<{ key: string; n: number } | null>(null);
+  const startRename = useCallback((key: string) => setRenaming((r) => ({ key, n: (r?.n ?? 0) + 1 })), []);
+  const requestFor = (key: string) => (renaming?.key === key ? renaming.n : 0);
   const [toast, setToast] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -222,6 +222,14 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       } else if ((e.key === "Delete" || e.key === "Backspace") && !typing && selected.size) {
         e.preventDefault();
         trashSelected();
+      } else if (e.key === "F2" && !typing) {
+        // The focused item, else the one selected, else the folder you're in.
+        const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-rename]")?.dataset.rename;
+        const key = focused ?? (selected.size === 1 ? [...selected][0] : folderId && view === "mine" ? `f:${folderId}` : null);
+        if (key && !offline) {
+          e.preventDefault();
+          startRename(key);
+        }
       } else if (e.key === "Escape" && !typing) {
         setSelected(new Set());
       } else if (e.key === "a" && (e.metaKey || e.ctrlKey) && !typing) {
@@ -275,14 +283,14 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
         label={`Actions for ${s.name}`}
         disabled={offline}
         items={[
-          { id: "rename", label: "Rename…" },
+          { id: "rename", label: "Rename", icon: "pen", shortcut: "F2" },
           { id: "duplicate", label: "Duplicate", icon: "duplicate" },
           { id: "move", label: "Move to…", icon: "folder" },
           "separator",
           { id: "trash", label: "Move to trash", icon: "trash", danger: true },
         ]}
         onAction={(k) => {
-          if (k === "rename") setPending({ kind: "rename-scene", scene: s });
+          if (k === "rename") startRename(`s:${s.id}`);
           if (k === "duplicate") void run(() => duplicateScene(s.id), "Duplicated");
           if (k === "move") setPending({ kind: "move", folderIds: [], sceneIds: [s.id] });
           if (k === "trash") void run(() => trashItems([], [s.id]), "Moved to the trash");
@@ -296,13 +304,13 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       visible={visible}
       disabled={offline}
       items={[
-        { id: "rename", label: "Rename…" },
+        { id: "rename", label: "Rename", icon: "pen", shortcut: "F2" },
         { id: "move", label: "Move to…", icon: "folder" },
         "separator",
         { id: "trash", label: "Move to trash", icon: "trash", danger: true },
       ]}
       onAction={(k) => {
-        if (k === "rename") setPending({ kind: "rename-folder", folder: f });
+        if (k === "rename") startRename(`f:${f.id}`);
         if (k === "move") setPending({ kind: "move", folderIds: [f.id], sceneIds: [] });
         if (k === "trash") void run(() => trashItems([f.id], []), "Moved to the trash");
       }}
@@ -327,10 +335,13 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       .slice(0, 3)
       .map((s) => thumbs[s.id] ?? null);
   const where = (s: SceneItem) => (s.role === "owner" ? (folderName(s.folderId) ?? "All boards") : "Shared with you");
+  const renameScene_ = (s: SceneItem) => (name: string) => void run(() => renameScene(s.id, name));
   const card = (s: SceneItem) => (
     <BoardCard
       key={s.id}
       scene={s}
+      renameRequest={requestFor(`s:${s.id}`)}
+      onRename={renameScene_(s)}
       meta={results ? `${where(s)} · ${sceneMeta(s)}` : sceneMeta(s)}
       thumb={thumbs[s.id]}
       selected={selected.has(`s:${s.id}`)}
@@ -360,9 +371,17 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
             <h2 className="text-[13px] font-semibold text-muted">Folders</h2>
             <IconButton icon="plus" label="New folder" hint="Inside the folder you're in." size={30} tooltip="right" isDisabled={offline} onPress={() => setPending({ kind: "new-folder" })} />
           </div>
-          <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
+          <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
             {tree.length ? (
-              <FolderTree nodes={tree} activeId={view === "mine" && !results ? folderId : null} openPath={crumbs.map((c) => c.id)} count={boardsIn} onDrop={onDropToFolder} />
+              <FolderTree
+                nodes={tree}
+                activeId={view === "mine" && !results ? folderId : null}
+                openPath={crumbs.map((c) => c.id)}
+                count={boardsIn}
+                onDrop={onDropToFolder}
+                renameRequest={(id) => requestFor(`t:${id}`)}
+                onRename={(id, name) => void run(() => renameFolder(id, name))}
+              />
             ) : (
               <p className="px-2 py-1 text-[13px] leading-5 text-muted">Folders keep related boards together. Make one with +.</p>
             )}
@@ -417,7 +436,11 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
               )}
               <h1 className="display text-[34px] leading-[40px] [overflow-wrap:anywhere]">
                 {results && <span className="text-muted">Results for </span>}
-                {title}
+                {current ? (
+                  <InlineRename value={current.name} label="Folder name" request={requestFor(`f:${current.id}`)} canRename={!offline} onCommit={(name) => void run(() => renameFolder(current.id, name))} />
+                ) : (
+                  title
+                )}
               </h1>
               <p className="mt-1.5 h-5 text-[14px] text-muted">{ws && !(empty && atRoot) ? summary : ""}</p>
             </div>
@@ -546,6 +569,8 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                           onDragStart={(e) => dragPayload(`f:${f.id}`, e)}
                           onDrop={(e) => onDropToFolder(f.id, e)}
                           menu={folderMenu(f)}
+                          renameRequest={requestFor(`f:${f.id}`)}
+                          onRename={(name) => void run(() => renameFolder(f.id, name))}
                         />
                       ))}
                     </ul>
@@ -568,6 +593,8 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                         <BoardRow
                           key={s.id}
                           scene={s}
+                          renameRequest={requestFor(`s:${s.id}`)}
+                          onRename={renameScene_(s)}
                           meta={sceneMeta(s)}
                           where={results ? where(s) : undefined}
                           created={dateFmt.format(new Date(s.createdAt))}
@@ -620,32 +647,6 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
           onClose={() => setPending(null)}
           onSubmit={async (name) => {
             await createFolder(name, view === "mine" ? folderId : null);
-            await refresh();
-          }}
-        />
-      )}
-      {pending?.kind === "rename-folder" && (
-        <PromptDialog
-          title="Rename folder"
-          label="Folder name"
-          initial={pending.folder.name}
-          submitLabel="Rename"
-          onClose={() => setPending(null)}
-          onSubmit={async (name) => {
-            await renameFolder(pending.folder.id, name);
-            await refresh();
-          }}
-        />
-      )}
-      {pending?.kind === "rename-scene" && (
-        <PromptDialog
-          title="Rename board"
-          label="Board name"
-          initial={pending.scene.name}
-          submitLabel="Rename"
-          onClose={() => setPending(null)}
-          onSubmit={async (name) => {
-            await renameScene(pending.scene.id, name);
             await refresh();
           }}
         />
@@ -734,12 +735,16 @@ function FolderTree({
   openPath,
   count,
   onDrop,
+  renameRequest,
+  onRename,
 }: {
   nodes: ReturnType<typeof buildTree>;
   activeId: string | null;
   openPath: string[];
   count(id: string): number;
   onDrop(target: string, e: React.DragEvent): void;
+  renameRequest(id: string): number;
+  onRename(id: string, name: string): void;
 }) {
   const [open, setOpen] = useState<Set<string>>(() => {
     try {
@@ -760,7 +765,7 @@ function FolderTree({
   const render = (list: ReturnType<typeof buildTree>, depth: number): ReactNode => (
     <ul role={depth ? "group" : undefined} className={depth ? "relative ml-[17px] border-l border-rule pl-1.5" : ""}>
       {list.map((n) => (
-        <TreeNode key={n.id} id={n.id} name={n.name} active={activeId === n.id} count={count(n.id)} hasKids={n.children.length > 0} open={isOpen(n.id)} onFlip={(to) => flip(n.id, to)} onDrop={(e) => onDrop(n.id, e)}>
+        <TreeNode key={n.id} id={n.id} name={n.name} active={activeId === n.id} count={count(n.id)} hasKids={n.children.length > 0} open={isOpen(n.id)} onFlip={(to) => flip(n.id, to)} onDrop={(e) => onDrop(n.id, e)} renameRequest={renameRequest(n.id)} onRename={(name) => onRename(n.id, name)}>
           {n.children.length > 0 && isOpen(n.id) && render(n.children, depth + 1)}
         </TreeNode>
       ))}
@@ -779,7 +784,11 @@ function TreeNode({
   onFlip,
   onDrop,
   children,
+  renameRequest,
+  onRename,
 }: {
+  renameRequest: number;
+  onRename(name: string): void;
   id: string;
   name: string;
   active: boolean;
@@ -791,9 +800,10 @@ function TreeNode({
   children?: ReactNode;
 }) {
   const drop = useDropTarget(onDrop);
+  const nameClick = useNameClick(`/?folder=${id}`);
   return (
     <li>
-      <div {...drop.props} className={`group flex h-9 items-center rounded-[8px] ${drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-paper shadow-[0_0_0_1px_var(--rule)]" : "hover:bg-ink/[0.05]"}`}>
+      <div {...drop.props} className={`group flex h-9 items-center rounded-[8px] transition-colors ${drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-paper shadow-[0_0_0_1px_var(--rule)]" : "hover:bg-hover"}`}>
         {hasKids ? (
           <button
             type="button"
@@ -810,10 +820,15 @@ function TreeNode({
         <Link
           href={`/?folder=${id}`}
           aria-current={active ? "page" : undefined}
+          data-rename={`t:${id}`}
+          onClick={nameClick.onClick}
+          onDoubleClickCapture={nameClick.onDoubleClickCapture}
           className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2 text-[14px] outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${active ? "font-semibold" : ""}`}
         >
           <Icon name="folder" size={18} className={active ? "" : "text-muted"} />
-          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <span data-name className="min-w-0 flex-1 truncate">
+            <InlineRename value={name} label="Folder name" request={renameRequest} onCommit={onRename} className="block truncate" inputClassName="mx-0 text-[14px]" />
+          </span>
           {count > 0 && <span className="text-[13px] font-normal text-muted tabular-nums">{count}</span>}
         </Link>
       </div>
@@ -839,6 +854,26 @@ function Place({ href, icon, active, children, onDrop }: { href: string; icon: I
       {active && <span aria-hidden="true" className="absolute inset-x-2.5 -bottom-px h-[2px] rounded-full bg-ink" />}
     </Link>
   );
+}
+
+/**
+ * A name inside a link that you can double-click to rename: a single click on the name still
+ * opens, a moment later; the rest of the card opens at once.
+ */
+function useNameClick(href: string) {
+  const router = useRouter();
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    onClick(e: React.MouseEvent) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      if (!(e.target as HTMLElement).closest("[data-name]")) return;
+      e.preventDefault();
+      clearTimeout(timer.current);
+      if (e.detail === 1) timer.current = window.setTimeout(() => router.push(href), 240);
+    },
+    onDoubleClickCapture: () => clearTimeout(timer.current),
+  };
 }
 
 /** Ctrl/⌘/Shift-click selects instead of opening. */
@@ -885,6 +920,8 @@ function BoardCard({
   onToggle,
   onDragStart,
   menu,
+  renameRequest,
+  onRename,
 }: {
   scene: SceneItem;
   meta: string;
@@ -894,15 +931,41 @@ function BoardCard({
   onToggle(): void;
   onDragStart?(e: React.DragEvent): void;
   menu?: ReactNode;
+  renameRequest: number;
+  onRename(name: string): void;
 }) {
+  const href = `/board?id=${scene.id}`;
+  const name = useNameClick(href);
+  const [editing, setEditing] = useState(false);
+  const owner = scene.role === "owner";
   return (
-    <li className="group relative" draggable={!!onDragStart} onDragStart={onDragStart}>
-      <Link href={`/board?id=${scene.id}`} onClick={selectClick(onToggle)} className="block rounded-[10px] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt">
+    <li className="group relative" draggable={!!onDragStart && !editing} onDragStart={onDragStart}>
+      <Link
+        href={href}
+        data-rename={owner ? `s:${scene.id}` : undefined}
+        onClick={(e) => {
+          selectClick(onToggle)(e);
+          name.onClick(e);
+        }}
+        onDoubleClickCapture={name.onDoubleClickCapture}
+        className="block rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt"
+      >
         <span className={`sheet block aspect-[4/3] ${selected ? "shadow-[0_0_0_2px_var(--cobalt)]!" : ""}`}>
           <Preview thumb={thumb} local={scene.localOnly} />
         </span>
         <span className="block px-0.5 pt-2.5">
-          <span className="block truncate text-[14.5px] leading-5 font-semibold">{scene.name}</span>
+          <span data-name className="block min-w-0">
+            <InlineRename
+              value={scene.name}
+              label="Board name"
+              canRename={owner}
+              request={renameRequest}
+              onCommit={onRename}
+              onEditingChange={setEditing}
+              className="block truncate text-[14.5px] leading-5 font-semibold"
+              inputClassName="text-[14.5px] leading-5 font-semibold"
+            />
+          </span>
           <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-muted">
             {meta}
             {scene.role !== "owner" && `, ${scene.role === "viewer" ? "can view" : "can edit"}`}
@@ -950,8 +1013,12 @@ function FolderTile({
   onDragStart,
   onDrop,
   menu,
+  renameRequest,
+  onRename,
 }: {
   folder: FolderItem;
+  renameRequest: number;
+  onRename(name: string): void;
   count: number;
   thumbs: (string | null)[];
   selected: boolean;
@@ -962,33 +1029,43 @@ function FolderTile({
   menu: ReactNode;
 }) {
   const drop = useDropTarget(onDrop);
+  const name = useNameClick(`/?folder=${folder.id}`);
+  const [editing, setEditing] = useState(false);
   return (
-    <li className="group relative" draggable onDragStart={onDragStart} {...drop.props}>
+    <li className="group relative" draggable={!editing} onDragStart={onDragStart} {...drop.props}>
       <Link
         href={`/?folder=${folder.id}`}
-        onClick={selectClick(onToggle)}
-        className={`flex items-center gap-3 rounded-[10px] bg-paper p-2 pr-3 outline-none transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${
-          drop.over || selected ? "shadow-[0_0_0_2px_var(--cobalt)]" : "shadow-[0_0_0_1px_var(--rule)] hover:shadow-[0_0_0_1px_var(--rule-strong),0_8px_20px_-10px_rgb(10_12_20/0.25)]"
+        onClick={(e) => {
+          selectClick(onToggle)(e);
+          name.onClick(e);
+        }}
+        onDoubleClickCapture={name.onDoubleClickCapture}
+        data-rename={`f:${folder.id}`}
+        className={`flex h-[68px] items-center gap-3 rounded-[12px] border bg-paper pr-20 pl-3 outline-none transition-[border-color,background-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${
+          drop.over ? "border-cobalt bg-cobalt-soft" : selected ? "border-cobalt shadow-[0_0_0_1px_var(--cobalt)]" : "border-rule hover:border-rule-strong hover:bg-paper-2"
         }`}
       >
-        {/* The boards inside, fanned like sheets in a folder. */}
-        <span aria-hidden="true" className="relative h-12 w-16 shrink-0">
-          {[2, 1, 0].map((i) => (
-            <span
-              key={i}
-              className="sheet absolute top-0 left-0 h-full w-full rounded-[6px]!"
-              style={{ transform: `translate(${i * 4}px, ${-i * 3}px)`, opacity: thumbs[i] || i === 0 ? 1 : 0.6 }}
-            >
-              {thumbs[i] ? <Preview thumb={thumbs[i]!} compact /> : <span className="sheet-face block size-full" />}
-            </span>
-          ))}
+        {/* A folder, with the latest boards inside it peeking out. */}
+        <span aria-hidden="true" className="relative h-10 w-12 shrink-0">
+          {thumbs.slice(0, 2).map((t, i) =>
+            t ? (
+              <span key={i} className="sheet absolute top-0 h-7 w-9 rounded-[4px]!" style={{ left: 4 + i * 6, transform: `rotate(${i ? 5 : -4}deg)` }}>
+                <Preview thumb={t} compact />
+              </span>
+            ) : null,
+          )}
+          <svg viewBox="0 0 48 40" className="absolute inset-x-0 bottom-0 h-[30px] w-12 text-paper-3 drop-shadow-[0_-1px_0_var(--rule-strong)]">
+            <path d="M3 9a4 4 0 0 1 4-4h10.5a4 4 0 0 1 3 1.4L23 9h18a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="currentColor" />
+          </svg>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14.5px] font-semibold">{folder.name}</span>
-          <span className="block text-[13px] text-muted">{count ? plural(count, "item") : "Empty"}</span>
+          <span data-name className="block min-w-0">
+            <InlineRename value={folder.name} label="Folder name" request={renameRequest} onCommit={onRename} onEditingChange={setEditing} className="block truncate text-[14.5px] leading-5 font-semibold" inputClassName="text-[14.5px] leading-5 font-semibold" />
+          </span>
+          <span className="mt-0.5 block text-[13px] leading-[18px] text-muted">{count ? plural(count, "item") : "Empty"}</span>
         </span>
       </Link>
-      <Check label={folder.name} on={selected} selecting={selecting} onToggle={onToggle} className="absolute top-1/2 right-11 -translate-y-1/2 bg-paper" />
+      <Check label={folder.name} on={selected} selecting={selecting} onToggle={onToggle} className="absolute top-1/2 right-11 -translate-y-1/2" />
       <div className="absolute top-1/2 right-2 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">{menu}</div>
     </li>
   );
@@ -1005,7 +1082,11 @@ function BoardRow({
   onToggle,
   onDragStart,
   menu,
+  renameRequest,
+  onRename,
 }: {
+  renameRequest: number;
+  onRename(name: string): void;
   scene: SceneItem;
   meta: string;
   where?: string;
@@ -1017,19 +1098,39 @@ function BoardRow({
   onDragStart?(e: React.DragEvent): void;
   menu?: ReactNode;
 }) {
+  const href = `/board?id=${scene.id}`;
+  const name = useNameClick(href);
+  const [editing, setEditing] = useState(false);
+  const owner = scene.role === "owner";
   return (
-    <li draggable={!!onDragStart} onDragStart={onDragStart} className={`group flex min-h-16 items-center gap-2 px-2 ${selected ? "bg-cobalt-soft" : "hover:bg-paper-2"}`}>
+    <li draggable={!!onDragStart && !editing} onDragStart={onDragStart} className={`group flex min-h-16 items-center gap-2 px-2 transition-colors ${selected ? "bg-cobalt-soft" : "hover:bg-paper-2"}`}>
       <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} />
       <Link
-        href={`/board?id=${scene.id}`}
-        onClick={selectClick(onToggle)}
+        href={href}
+        data-rename={owner ? `s:${scene.id}` : undefined}
+        onClick={(e) => {
+          selectClick(onToggle)(e);
+          name.onClick(e);
+        }}
+        onDoubleClickCapture={name.onDoubleClickCapture}
         className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
       >
         <span className="sheet h-11 w-14 shrink-0 rounded-[6px]!">
           <Preview thumb={thumb} compact />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{scene.name}</span>
+          <span data-name className="block min-w-0">
+            <InlineRename
+              value={scene.name}
+              label="Board name"
+              canRename={owner}
+              request={renameRequest}
+              onCommit={onRename}
+              onEditingChange={setEditing}
+              className="block truncate text-[15px] font-semibold"
+              inputClassName="text-[15px] font-semibold"
+            />
+          </span>
           <span className="block truncate text-[13px] text-muted">
             {where && `${where} · `}
             {meta}

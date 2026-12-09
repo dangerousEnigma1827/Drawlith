@@ -48,18 +48,18 @@ export function DropMenu({
 
 function MenuPopover({ placement, items, onAction, label }: { placement: Placement; items: MenuEntry[]; onAction(id: string): void; label: string }) {
   return (
-    <Popover placement={placement} offset={6} className="rise min-w-60 rounded-[10px] border border-rule bg-paper p-1.5 text-ink shadow-doc outline-none">
+    <Popover placement={placement} offset={6} className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
       <Menu
         aria-label={label}
         onAction={(k) => onAction(String(k))}
         disabledKeys={items.flatMap((i) => (typeof i === "object" && "id" in i && i.disabled ? [i.id] : []))}
-        className="max-h-[70vh] overflow-auto outline-none"
+        className="max-h-[min(70vh,560px)] overflow-auto outline-none"
       >
         {items.map((item, n) =>
           item === "separator" ? (
-            <Separator key={`sep-${n}`} className="mx-2 my-1.5 border-t border-rule" />
+            <Separator key={`sep-${n}`} className="mx-2.5 my-1 border-t border-rule" />
           ) : "heading" in item ? (
-            <MenuItem key={`h-${n}`} id={`h-${n}`} isDisabled textValue={item.heading} className="px-2.5 pt-2 pb-1 text-[13px] font-medium text-muted outline-none">
+            <MenuItem key={`h-${n}`} id={`h-${n}`} isDisabled textValue={item.heading} className="px-2.5 pt-2.5 pb-1 text-[12.5px] font-medium text-muted outline-none">
               {item.heading}
             </MenuItem>
           ) : item.submenu ? (
@@ -82,7 +82,7 @@ function MenuPopover({ placement, items, onAction, label }: { placement: Placeme
 }
 
 export function menuItemClass(danger?: boolean) {
-  return `flex h-9 cursor-default items-center gap-3 rounded-[6px] px-2.5 text-[14px] outline-none data-[disabled]:opacity-40 data-[focused]:bg-paper-2 data-[pressed]:bg-paper-3 ${danger ? "text-danger" : ""}`;
+  return `flex h-9 cursor-pointer items-center gap-3 rounded-[8px] px-2.5 text-[14px] outline-none transition-colors duration-75 data-[disabled]:cursor-default data-[disabled]:opacity-40 data-[focused]:bg-hover data-[pressed]:bg-press ${danger ? "text-danger data-[focused]:bg-danger/10" : ""}`;
 }
 
 export function MenuRow({ label, note, icon, swatch, shortcut, checked }: { label: string; note?: string; icon?: IconName; swatch?: string; shortcut?: string; checked?: boolean }) {
@@ -103,7 +103,7 @@ export function MenuRow({ label, note, icon, swatch, shortcut, checked }: { labe
       ) : (
         <span className="flex-1 truncate">{label}</span>
       )}
-      {shortcut && <kbd className="pl-4 text-[13px] text-muted">{shortcut}</kbd>}
+      {shortcut && <kbd className="pl-4 text-[12.5px] tracking-[0.02em] text-muted tabular-nums">{shortcut}</kbd>}
       {checked !== undefined && (
         <span aria-hidden="true" className={`relative ml-1 h-[18px] w-8 shrink-0 rounded-full transition-colors ${checked ? "bg-cobalt" : "bg-paper-3"}`}>
           <span className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[16px]" : "translate-x-[2px]"}`} />

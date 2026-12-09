@@ -60,9 +60,11 @@ import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView,
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
-import { BoardActions, BoardChip, Instrument, ViewControls } from "./chrome/corners";
+import { BoardActions, BoardChip, Instrument, RestoreTab, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
-import { CommandPalette, type Command } from "./chrome/command-palette";
+import { CommandPalette, type Command, type CommandGroup } from "./chrome/command-palette";
+import { FindBar } from "./chrome/find-bar";
+import { useLayout } from "./layout";
 import { ExportDialog } from "./chrome/export-dialog";
 import { PageSwitch } from "@/features/pages/page-navigator";
 import { usePages } from "@/features/pages/pages-context";
@@ -141,7 +143,16 @@ export default function BoardEditor(props: BoardEditorProps) {
   const uiKey = useRef("");
   const [menu, setMenu] = useState<MenuState>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [outlineOpen, setOutlineOpen] = useState(false);
+  const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
+  const outlineOpen = layout.outline;
+  const zen = layout.zen;
+  const [findQuery, setFindQuery] = useState("");
+  // F2 and the menus' Rename start renaming the board's name in its chip.
+  const [renameRequest, setRenameRequest] = useState(0);
+  const zenRef = useRef(zen);
+  useEffect(() => {
+    zenRef.current = zen;
+  }, [zen]);
   const [presenting, setPresenting] = useState(false);
   // The note whose group was entered last; double-clicking a note goes straight to its text.
   const noteEdit = useRef<string | null>(null);
@@ -567,11 +578,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     },
     [engine, setHighlighterSettings],
   );
-  const [panelOn, setPanelOn] = useState(() => localStorage.getItem("drawlith:panel") !== "off");
-  const showPanel = useCallback((on: boolean) => {
-    setPanelOn(on);
-    localStorage.setItem("drawlith:panel", on ? "on" : "off");
-  }, []);
+  const panelOn = layout.panel === "full";
+  const showPanel = useCallback((on: boolean) => setPanel(on ? "full" : "compact"), [setPanel]);
   /** After a pointer click on Drawlith's chrome, keys go back to the canvas; keyboard users keep their place. */
   const refocus = useCallback((e?: PressEvent) => {
     if (!e || e.pointerType !== "keyboard") engineRef.current?.focus();
@@ -653,7 +661,19 @@ export default function BoardEditor(props: BoardEditorProps) {
       const key = e.key.toLowerCase();
       let handled = true;
       if (mod && (key === "/" || (e.shiftKey && key === "p"))) setDialog("commands");
-      else if (mod && !e.shiftKey && key === "f") setDialog("find");
+      else if (mod && !e.shiftKey && key === "f") {
+        setFindQuery("");
+        setDialog("find");
+      }
+      // Layout: Ctrl+\ (or Alt+Z) for Zen, Alt+1/2/3 for the left panel, the properties and the tools.
+      else if ((mod && e.code === "Backslash") || (e.altKey && !mod && e.code === "KeyZ")) toggleZen();
+      else if (e.altKey && !mod && e.code === "Digit1") setOutlineOpen((o) => !o);
+      else if (e.altKey && !mod && e.code === "Digit2") togglePanel();
+      else if (e.altKey && !mod && e.code === "Digit3") toggleTray();
+      else if (e.key === "F2" && !mod && !e.altKey) {
+        if (role === "owner" && onBoardPage) setRenameRequest((n) => n + 1);
+        else if (pages?.canEdit) pages.renamePage(sceneId);
+      }
       else if (mod && e.shiftKey && key === "e") setDialog("export");
       else if (mod && !e.shiftKey && key === "o") {
         if (canEdit) fileInput.current?.click();
@@ -661,6 +681,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         // The engine's statistics panel is part of its hidden interface.
       } else if (mod || e.altKey) handled = false;
       else if (e.key === "Escape" && armed.current) disarm();
+      else if (e.key === "Escape" && zenRef.current && !Object.keys(h.api?.getAppState().selectedElementIds ?? {}).length) setZen(false);
       else if (e.key === "?") setDialog("shortcuts");
       else if (key === "n" && canEdit) setTool("sticky");
       else if (key === "b" && canEdit) setTool("textbox");
@@ -674,13 +695,14 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool, disarm]);
+  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, setZen, role, onBoardPage, pages, sceneId, h]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
     const list: Command[] = [];
-    const add = (id: string, label: string, fn: () => void, icon?: Command["icon"], shortcut?: string) =>
-      list.push({ id, label, run: fn, icon, shortcut });
+    let group: CommandGroup = "Tools";
+    const add = (id: string, label: string, fn: () => void, icon?: Command["icon"], shortcut?: string, keywords?: string) =>
+      list.push({ id, label, run: fn, icon, shortcut, keywords, group });
     if (canEdit) {
       const tools: [string, string, Command["icon"], string][] = [
         ["selection", "Select", "select", "V"],
@@ -701,6 +723,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         ["eraser", "Eraser", "eraser", "E"],
       ];
       for (const [type, label, icon, key] of tools) add(`tool-${type}`, label, () => setTool(type), icon, key);
+      group = "Edit";
       add("undo", "Undo", () => run("undo"), "undo", `${MOD}Z`);
       add("redo", "Redo", () => run("redo"), "redo", `${MOD}${SHIFT}Z`);
       add("select-all", "Select all", () => run("selectAll"), "select", `${MOD}A`);
@@ -711,26 +734,37 @@ export default function BoardEditor(props: BoardEditorProps) {
       add("delete", "Delete selection", () => run("deleteSelectedElements"), "trash", "Del");
       add("open", "Open a file", () => fileInput.current?.click(), "open", `${MOD}O`);
     }
-    add("pan", "Pan", () => setTool("hand"), "hand", "H");
+    group = "Tools";
+    add("pan", "Pan", () => setTool("hand"), "hand", "H", "move hand");
     add("laser", "Laser pointer", () => setTool("laser"), "laser", "K");
-    add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`);
-    add("outline", "Outline: everything written on the board", () => setOutlineOpen(true), "outline");
-    add("present", "Present frames", () => setPresenting(true), "present");
-    add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
+    group = "View";
+    add("find", "Find on board", () => setDialog("find"), "search", `${MOD}F`, "search text");
     add("zoom-in", "Zoom in", () => run("zoomIn"), "plus", `${MOD}+`);
     add("zoom-out", "Zoom out", () => run("zoomOut"), "minus", `${MOD}−`);
     add("zoom-reset", "Zoom to 100%", () => run("resetZoom"), "search", `${SHIFT}0`);
     add("zoom-fit", "Fit everything", () => run("zoomToFit"), "fit", `${SHIFT}1`);
     add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
     add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
-    add("theme", theme === "dark" ? "Switch to light theme" : "Switch to dark theme", () => setTheme(theme === "dark" ? "light" : "dark"), theme === "dark" ? "sun" : "moon");
+    add("theme", theme === "dark" ? "Switch to light theme" : "Switch to dark theme", () => setTheme(theme === "dark" ? "light" : "dark"), theme === "dark" ? "sun" : "moon", "dark mode appearance");
+    add("present", "Present frames", () => setPresenting(true), "present", undefined, "slides");
+    group = "Layout";
+    add("zen", zen ? "Leave Zen mode" : "Zen mode: hide everything but the board", toggleZen, "eye", `${MOD}\\`, "focus distraction free hide ui fullscreen");
+    add("outline", outlineOpen ? "Hide the left panel (outline)" : "Show the left panel (outline)", () => setOutlineOpen((o) => !o), "outline", `${ALT}1`, "sidebar contents");
+    if (canEdit) add("panel", layout.panel === "hidden" ? "Show the properties panel" : "Hide the properties panel", togglePanel, "sliders", `${ALT}2`, "inspector style right sidebar");
+    if (canEdit && roomy) add("panel-size", layout.panel === "full" ? "Properties: small bar by the selection" : "Properties: full panel on the right", () => setPanel(layout.panel === "full" ? "compact" : "full"), "sliders", undefined, "compact inspector");
+    add("tray", layout.tray === "hidden" ? "Show the toolbar" : "Hide the toolbar", toggleTray, "shapes", `${ALT}3`, "tools bottom tray");
+    add("tray-size", layout.tray === "compact" ? "Toolbar: show labels" : "Toolbar: icons only", () => setTray(layout.tray === "compact" ? "full" : "compact"), "shapes", undefined, "compact tray");
+    group = "Board";
+    if (role === "owner" && onBoardPage) add("rename", "Rename board", () => setRenameRequest((n) => n + 1), "pen", "F2", "title name");
+    if (role === "owner") add("share", "Share board", () => setDialog("share"), "user", undefined, "invite link collaborate");
+    if (canEdit) add("history", "Version history", () => setDialog("history"), "history", undefined, "restore versions");
+    add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`, "download png svg pdf");
+    add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
     if (canEdit) add("library", "Show or hide the library", toggleLibrary, "library");
-    if (canEdit) add("history", "Version history", () => setDialog("history"), "history");
-    if (role === "owner") add("share", "Share board", () => setDialog("share"), "user");
-    add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?");
-    if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards");
+    add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
+    if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router]);
+  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -745,6 +779,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     ...(pages ? ([{ id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` }] as const) : []),
     { id: "outline", label: "Outline", icon: "outline", checked: outlineOpen },
     { id: "present", label: "Present frames", icon: "present" },
+    ...(role === "owner" && onBoardPage ? ([{ id: "rename", label: "Rename board", icon: "pen", shortcut: "F2" }] as const) : []),
     { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
     { id: "commands", label: "Search commands", icon: "command", shortcut: `${MOD}/` },
     "separator",
@@ -762,6 +797,19 @@ export default function BoardEditor(props: BoardEditorProps) {
     { id: "grid", label: "Show grid", icon: "grid", shortcut: `${MOD}'`, checked: ui?.gridOn ?? false },
     { id: "snap", label: "Snap to objects", icon: "magnet", shortcut: `${ALT}S`, checked: ui?.snapOn ?? false },
     { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
+    {
+      id: "layout",
+      label: "Layout",
+      icon: "sidebar",
+      submenu: [
+        { id: "zen", label: "Zen mode", icon: "eye", shortcut: `${MOD}\\`, checked: zen },
+        "separator",
+        { id: "outline", label: "Left panel", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
+        ...(canEdit ? ([{ id: "panel", label: "Properties panel", icon: "sliders", shortcut: `${ALT}2`, checked: layout.panel !== "hidden" }] as const) : []),
+        { id: "tray", label: "Toolbar", icon: "shapes", shortcut: `${ALT}3`, checked: layout.tray !== "hidden" },
+        { id: "tray-labels", label: "Toolbar labels", icon: "textLeft", checked: layout.tray === "full" },
+      ],
+    },
     ...(me.isGuest ? [] : (["separator", { id: "boards", label: "All boards", icon: "boards" }] as const)),
   ];
   const onMenu = (id: string) => {
@@ -772,10 +820,15 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "snap") run("objectsSnapMode");
     else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
     else if (id === "outline") setOutlineOpen((o) => !o);
+    else if (id === "zen") toggleZen();
+    else if (id === "panel") togglePanel();
+    else if (id === "tray") toggleTray();
+    else if (id === "tray-labels") setTray(layout.tray === "full" ? "compact" : "full");
+    else if (id === "rename") setRenameRequest((n) => n + 1);
     else if (id === "present") setPresenting(true);
     else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
     else if (id === "pages") pages?.setNavigatorOpen(true);
-    else if (id !== "background") setDialog(id as DialogName);
+    else if (id !== "background" && id !== "layout") setDialog(id as DialogName);
   };
 
   const onPointerUpdate = useCallback(
@@ -821,7 +874,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         />
         {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onDone={() => setTool("selection")} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
-        {ready && canEdit && !presenting && (
+        {ready && canEdit && !presenting && !zen && layout.panel !== "hidden" && (
           <StyleBar
             ui={ui}
             all={all}
@@ -841,7 +894,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       {/* While presenting, the frames get the whole screen. */}
       <div className={presenting ? "hidden" : "contents"}>
       {/* Instruments float over the canvas; the layer itself lets pointer events through. */}
-      <div className="pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
+      <div
+        inert={zen}
+        className={`pointer-events-none fixed inset-x-2 top-2 z-30 flex items-start justify-between gap-2 transition-[opacity,translate] duration-200 ease-out sm:inset-x-3 sm:top-3 ${zen ? "-translate-y-2 opacity-0" : ""}`}
+      >
         {props.exit ? (
           <Instrument label="Drawing">
             <button
@@ -862,6 +918,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             onRename={rename}
             showBack={!me.isGuest}
             narrow={narrow}
+            renameRequest={renameRequest}
           />
         )}
         {guestDraft && (
@@ -889,7 +946,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         />
       </div>
 
-      {ready && canEdit && roomy && panelOn && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter") && (
+      {ready && canEdit && roomy && panelOn && !zen && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter") && (
         <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
           <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} onDone={() => refocus()} highlighter={highlighterSettings} />
         </div>
@@ -903,7 +960,10 @@ export default function BoardEditor(props: BoardEditorProps) {
         </div>
       )}
 
-      <div className="pointer-events-none fixed inset-x-2 bottom-2 z-30 flex items-end justify-center gap-2 sm:inset-x-3 sm:bottom-3">
+      <div
+        inert={zen}
+        className={`pointer-events-none fixed inset-x-2 bottom-2 z-30 flex items-end justify-center gap-2 transition-[opacity,translate] duration-200 ease-out sm:inset-x-3 sm:bottom-3 ${zen ? "translate-y-2 opacity-0" : ""}`}
+      >
         {!narrow && ui && (
           <div className="absolute bottom-0 left-0">
             <ViewControls
@@ -917,12 +977,17 @@ export default function BoardEditor(props: BoardEditorProps) {
             />
           </div>
         )}
+        {layout.tray === "hidden" ? (
+          <RestoreTab label="Show the toolbar" shortcut={`${ALT}3`} onPress={toggleTray} />
+        ) : (
         <ToolTray
           tool={ui?.tool ?? "selection"}
           locked={ui?.locked ?? false}
           canEdit={canEdit}
           narrow={narrow}
-          compact={!roomy}
+          compact={!roomy || layout.tray === "compact"}
+          onCollapse={() => setTray(layout.tray === "full" && roomy ? "compact" : "hidden")}
+          collapseLabel={layout.tray === "full" && roomy ? "Icons only" : "Hide the toolbar"}
           penDetected={ui?.penDetected ?? false}
           penMode={ui?.penMode ?? false}
           libraryOpen={libraryOpen}
@@ -937,9 +1002,33 @@ export default function BoardEditor(props: BoardEditorProps) {
           }}
           onLibrary={toggleLibrary}
         />
+        )}
       </div>
 
-      {outlineOpen && ui && h.api && (
+      {/* The properties were put away: a tab at the edge brings them back. */}
+      {ready && canEdit && roomy && !zen && !libraryOpen && layout.panel === "hidden" && ui && ui.selected.length > 0 && (
+        <div className="pointer-events-none fixed top-1/2 right-0 z-30 -translate-y-1/2">
+          <RestoreTab side="right" label="Show the properties" shortcut={`${ALT}2`} onPress={togglePanel} />
+        </div>
+      )}
+
+      {/* Zen: only the board, and one quiet way back. */}
+      {zen && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex justify-center">
+          <button
+            type="button"
+            onClick={toggleZen}
+            className="zen-exit rise pointer-events-auto flex h-9 items-center gap-2 rounded-full bg-inst pr-2 pl-3.5 text-[13px] font-medium text-on-inst-muted shadow-inst outline-none hover:text-on-inst focus-visible:outline-2 focus-visible:outline-cobalt"
+          >
+            Zen mode
+            <span className="flex items-center gap-1 text-on-inst">
+              Leave <Keys combo={`${MOD}\\`} tone="inst" />
+            </span>
+          </button>
+        </div>
+      )}
+
+      {outlineOpen && !zen && ui && h.api && (
         <div className={`pointer-events-none fixed top-[68px] left-3 z-30 flex items-start ${narrow ? "right-3 bottom-[76px]" : roomy ? "bottom-[84px]" : "bottom-[176px]"}`}>
           <OutlinePanel
             elements={[...all.values()]}
@@ -993,9 +1082,17 @@ export default function BoardEditor(props: BoardEditorProps) {
       )}
       {dialog === "export" && h.api && <ExportDialog api={h.api} name={name} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
-      {(dialog === "commands" || dialog === "find") && h.api && (
-        <CommandPalette api={h.api} commands={commands} mode={dialog === "find" ? "find" : "commands"} onClose={() => setDialog(null)} />
+      {dialog === "commands" && (
+        <CommandPalette
+          commands={commands}
+          onClose={() => setDialog(null)}
+          onFind={(q) => {
+            setFindQuery(q);
+            setDialog("find");
+          }}
+        />
       )}
+      {dialog === "find" && h.api && <FindBar key={findQuery} api={h.api} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
       <ForbiddenNotice status={status} handles={h} name={name} />
     </div>
@@ -1061,7 +1158,7 @@ function ForbiddenNotice({ status, handles, name }: { status: SyncStatus; handle
     <div role="alert" className="rise fixed inset-x-0 top-16 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-[12px] bg-inst py-2 pr-2 pl-4 text-[14px] text-on-inst shadow-inst">
       <Icon name="alert" size={18} className="shrink-0 text-[#ff8a80]" />
       <span>Changes here can&apos;t be saved anymore. Your access may have been removed.</span>
-      <button type="button" onClick={download} className="h-9 shrink-0 rounded-[8px] bg-on-inst px-3 font-semibold text-inst hover:bg-on-inst/90">
+      <button type="button" onClick={download} className="h-9 shrink-0 rounded-[8px] bg-cobalt px-3 font-semibold text-on-cobalt hover:bg-cobalt-hover">
         Download a copy
       </button>
     </div>

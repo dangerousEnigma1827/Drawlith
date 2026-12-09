@@ -13,14 +13,14 @@ import { DropMenu } from "@/ui/menu";
 import { Mark, Name } from "@/ui/wordmark";
 
 /**
- * The command band: the one dark instrument on every page outside the board. It holds what you
- * reach for first (search, a new board) and your account; places live on the paper below it.
+ * The workspace's top line, on the same table as the boards (no slab of colour above them): the
+ * name, search in the middle, the one primary action (a new board, in cobalt) and your account.
  */
 export function AppBand({ email, search, onNew }: { email: string; search?: ReactNode; onNew?: () => void }) {
   const router = useRouter();
   const [theme, setTheme] = useTheme();
   return (
-    <header className="sticky top-0 z-30 bg-inst text-on-inst">
+    <header className="sticky top-0 z-30 border-b border-rule bg-table/90 backdrop-blur-md backdrop-saturate-150">
       <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-3 sm:px-5 lg:px-8">
         <Link
           href="/"
@@ -35,13 +35,13 @@ export function AppBand({ email, search, onNew }: { email: string; search?: Reac
           <AriaButton
             onPress={onNew}
             aria-label="New board"
-            className="flex h-10 shrink-0 items-center gap-2 rounded-[8px] bg-on-inst px-3 text-[14px] font-semibold text-inst outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-on-inst/90 sm:px-4"
+            className="flex h-10 shrink-0 items-center gap-2 rounded-[9px] bg-cobalt pr-2 pl-3 text-[14px] font-semibold text-on-cobalt shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(10_12_20/0.2)] outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-cobalt-hover data-[pressed]:brightness-95 max-sm:pr-3 sm:pl-3"
           >
             <Icon name="plus" size={18} />
             <span className="hidden sm:inline">New board</span>
-            <span className="hidden lg:contents">
-              <Keys combo="N" />
-            </span>
+            <kbd aria-hidden="true" className="ml-0.5 hidden h-[22px] min-w-[22px] place-items-center rounded-[5px] bg-[rgb(255_255_255/0.18)] px-1.5 text-[12px] font-semibold lg:grid dark:bg-[rgb(13_16_32/0.14)]">
+              N
+            </kbd>
           </AriaButton>
         )}
         <DropMenu
@@ -49,7 +49,7 @@ export function AppBand({ email, search, onNew }: { email: string; search?: Reac
           trigger={
             <AriaButton
               aria-label="Account and theme"
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-inst-2 text-[15px] font-semibold uppercase outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-rule aria-expanded:bg-inst-rule"
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-paper-3 text-[14px] font-semibold text-ink uppercase ring-1 ring-rule outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:ring-rule-strong aria-expanded:ring-rule-strong"
             >
               {email.trim()[0] ?? "?"}
             </AriaButton>
@@ -91,7 +91,7 @@ export function BandSearch({
       <Icon
         name="search"
         size={18}
-        className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-on-inst-muted group-focus-within:text-on-inst"
+        className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted group-focus-within:text-ink"
       />
       <input
         ref={inputRef}
@@ -100,19 +100,19 @@ export function BandSearch({
         aria-label="Search boards"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="field-inst h-11 w-full rounded-[10px] pr-10 pl-11 text-[15px] [&::-webkit-search-cancel-button]:hidden"
+        className="field h-10 w-full rounded-[10px] bg-paper pr-10 pl-11 text-[15px] [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button
           type="button"
           aria-label="Clear search"
           onClick={() => onChange("")}
-          className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-[6px] text-on-inst-muted hover:bg-inst-2 hover:text-on-inst"
+          className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-[6px] text-muted hover:bg-hover hover:text-ink"
         >
           <Icon name="close" size={16} />
         </button>
       ) : (
-        <Keys combo="/" tone="inst" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 group-focus-within:hidden max-sm:hidden" />
+        <Keys combo="/" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 group-focus-within:hidden max-sm:hidden" />
       )}
     </form>
   );

@@ -10,8 +10,8 @@ test("organise boards: rename, move, search, trash and restore", async ({ browse
   await page.getByRole("button", { name: "New board" }).first().click();
   await expect(page.locator("canvas.interactive")).toBeVisible();
   await drawRectangle(page, 400, 300);
+  await page.getByRole("button", { name: /^Board name/ }).click();
   const name = page.getByRole("textbox", { name: "Board name" });
-  await name.click();
   await name.fill("Roadmap");
   await name.press("Enter");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 15_000 });

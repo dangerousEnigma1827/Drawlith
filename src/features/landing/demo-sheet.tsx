@@ -40,13 +40,16 @@ function pathOf(points: [number, number][]) {
   return `${d}L${lx} ${ly}`;
 }
 
-export function DemoSheet({ strokes, onStrokes }: { strokes: DemoStroke[]; onStrokes(next: DemoStroke[]): void }) {
+export function DemoSheet({ strokes, onStrokes, className = "" }: { strokes: DemoStroke[]; onStrokes(next: DemoStroke[]): void; className?: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const [tool, setTool] = useState<DemoTool>("pen");
   const [live, setLive] = useState<DemoStroke | null>(null);
   const drawing = useRef<DemoStroke | null>(null);
   // A phone sees the middle of the board up close, the way you'd zoom in on one; the note is off to the left.
   const narrow = useMedia("(max-width: 639px)");
+  // On a wide screen the whole page is the board: the drawing sits lower right, leaving the top
+  // left for the headline, and there is open board to the left of the note to draw on.
+  const wide = useMedia("(min-width: 1024px)");
 
   const toSheet = (e: React.PointerEvent): [number, number] => {
     const m = svg.current!.getScreenCTM()!.inverse();
@@ -78,14 +81,11 @@ export function DemoSheet({ strokes, onStrokes }: { strokes: DemoStroke[]; onStr
 
   const shown = live ? [...strokes, live] : strokes;
   return (
-    <div
-      className="relative isolate min-h-[380px] flex-1 overflow-hidden rounded-[14px] bg-paper shadow-doc"
-      style={{ backgroundImage: "radial-gradient(var(--rule) 1px, transparent 1px)", backgroundSize: "22px 22px", backgroundPosition: "11px 11px" }}
-    >
+    <div className={`isolate ${className}`}>
       <svg
         ref={svg}
-        viewBox={narrow ? "320 70 860 420" : `0 0 ${W} ${H}`}
-        preserveAspectRatio="xMidYMid meet"
+        viewBox={narrow ? "320 70 860 420" : wide ? "-600 -40 1800 600" : `0 20 ${W} ${H - 120}`}
+        preserveAspectRatio={wide ? "xMaxYMax meet" : "xMidYMid meet"}
         role="img"
         aria-label="A board called Launch plan: a sticky note, three steps from Sketch to Write to Share, and Mira circling Share. Draw on it with the pen or the marker."
         className="absolute inset-0 size-full cursor-crosshair touch-none select-none"
@@ -110,21 +110,6 @@ export function DemoSheet({ strokes, onStrokes }: { strokes: DemoStroke[]; onStr
         </g>
       </svg>
 
-      {/* The board's own corner instruments, as they look in the app. */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-        <div className="flex h-10 items-center gap-2 rounded-[11px] bg-inst px-3 text-[14px] font-semibold text-on-inst shadow-inst">
-          <Icon name="back" size={16} className="text-on-inst-muted" />
-          Launch plan
-        </div>
-        <div className="flex h-10 items-center gap-1 rounded-[11px] bg-inst py-1 pr-3 pl-1.5 text-[13px] font-medium text-on-inst-muted shadow-inst">
-          <span className="grid size-7 place-items-center rounded-full text-[13px] font-semibold text-white ring-2 ring-inst" style={{ background: MIRA }}>
-            M
-          </span>
-          <Icon name="check" size={18} className="ml-1" />
-          <span className="max-sm:hidden">Saved</span>
-        </div>
-      </div>
-
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
         <div role="toolbar" aria-label="Try the pen" className="pointer-events-auto flex h-12 items-center gap-0.5 rounded-[12px] bg-inst p-1 text-on-inst shadow-inst">
           <TrayButton icon="pen" label="Pen" on={tool === "pen"} onPress={() => setTool("pen")} />
@@ -142,7 +127,7 @@ export function DemoSheet({ strokes, onStrokes }: { strokes: DemoStroke[]; onStr
               </button>
             </>
           ) : (
-            <span className="px-3 text-[14px] text-on-inst-muted">Draw anywhere on the sheet</span>
+            <span className="px-3 text-[14px] text-on-inst-muted">Draw anywhere on the board</span>
           )}
         </div>
       </div>
