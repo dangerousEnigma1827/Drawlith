@@ -32,6 +32,13 @@ Before the first board there is one large sheet whose strokes draw themselves on
 sheet itself is the button. Folders are a tree in the sidebar; the active place is a small sheet
 on the table too. No statistics, gradients or filler cards: empty table is intentional space.
 
+For the front door (`/` without an account): **one sheet on the table, already in use.** A short
+headline and one action (*Start drawing*) sit above a live piece of board you can draw on with the
+pen or the marker, wearing the app's real instruments. Mira, a teammate, circles the last step once,
+which is the page's only unprompted motion. What you draw comes with you onto your first board.
+No feature grid, no screenshot in a browser frame: the board is the pitch. Sign-in uses the same
+header, footer and table, with the form as the one sheet on it.
+
 ## Principles
 
 - **The canvas is the work.** Chrome floats on it, is compact, and leaves when it isn't needed.

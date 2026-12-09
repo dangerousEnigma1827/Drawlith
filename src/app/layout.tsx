@@ -11,7 +11,7 @@ const code = JetBrains_Mono({ variable: "--font-code", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Drawlith", template: "%s · Drawlith" },
-  description: "Your whiteboards, synced and offline-ready.",
+  description: "A whiteboard with documents built in. It opens instantly, works offline, and syncs live with anyone you invite.",
   manifest: "/manifest.webmanifest",
 };
 
@@ -20,8 +20,9 @@ export const viewport: Viewport = {
 };
 
 // Applies the theme before first paint so there is no flash: dark unless light was chosen.
+// Marks a browser that holds an account session, so "/" opens on your boards, not the landing page.
 // Also points Excalidraw at the self-hosted fonts in /public/fonts.
-const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var t;try{t=localStorage.getItem("drawlith:theme")}catch(e){}if(t!=="light")document.documentElement.classList.add("dark")`;
+const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var d=document.documentElement,t;try{t=localStorage.getItem("drawlith:theme");for(var k in localStorage)if(/^sb-.+-auth-token$/.test(k)){var s=JSON.parse(localStorage.getItem(k));if(s&&s.user&&!s.user.is_anonymous)d.dataset.account=""}}catch(e){}if(t!=="light")d.classList.add("dark")`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -129,7 +129,7 @@ function Board({ id, params }: { id: string; params: URLSearchParams }) {
   useEffect(() => {
     if (session.status !== "signed-in" || !UUID.test(id)) return;
     let cancelled = false;
-    void resolveBoard(id, wantsNew && !isGuest(session.session), folderParam).then((r) => {
+    void resolveBoard(id, wantsNew, folderParam).then((r) => {
       if (cancelled) return;
       if (r === "offline") setState({ kind: "offline-unknown" });
       else if (!r) setState({ kind: "missing" });
@@ -158,18 +158,21 @@ function Board({ id, params }: { id: string; params: URLSearchParams }) {
   const guest = isGuest(session.session);
   const name = guest ? (localStorage.getItem("drawlith:guest-name") ?? "Guest") : displayName(session.session);
   const boardRole = state.boardRole;
+  // A guest's own board (a draft on this device) is a single page; pages need the server.
+  const draft = guest && boardRole === "owner";
+  const canEditPages = (boardRole === "owner" || boardRole === "editor") && !draft;
   return (
     <PagesProvider
       initial={pages}
       currentId={pageId}
-      canEdit={boardRole === "owner" || boardRole === "editor"}
-      isOwner={boardRole === "owner"}
+      canEdit={canEditPages}
+      isOwner={boardRole === "owner" && !draft}
     >
       <PageView
         key={pageId}
         pageId={pageId}
         boardId={pages.boardId}
-        wantsNew={wantsNew && pageId === id && !guest}
+        wantsNew={wantsNew && pageId === id}
         folderParam={folderParam}
         me={{ userId: session.session.user.id, name, isGuest: guest }}
       />

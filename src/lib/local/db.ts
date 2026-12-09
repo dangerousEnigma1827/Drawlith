@@ -31,15 +31,46 @@ export function setLocalUser(userId: string) {
   dbPromise = undefined;
 }
 
-export function localDb() {
-  dbPromise ??= openDB<DrawlithDB>(`drawlith:${currentUser}`, 1, {
+const openUserDb = (userId: string) =>
+  openDB<DrawlithDB>(`drawlith:${userId}`, 1, {
     upgrade(db) {
       db.createObjectStore("scenes", { keyPath: "id" });
       db.createObjectStore("files", { keyPath: "fileId" });
       db.createObjectStore("kv");
     },
   });
+
+export function localDb() {
+  dbPromise ??= openUserDb(currentUser);
   return dbPromise;
+}
+
+/**
+ * Signing in from a guest session: the boards the guest drew (never on the server) move into the
+ * account's local database, with their images, and sync from there as the account's own. Nothing
+ * crosses the network here; the server still checks ownership when they are pushed.
+ * Returns the moved board ids, most recent first.
+ */
+export async function adoptGuestDrafts(guestId: string, userId: string): Promise<string[]> {
+  if (guestId === userId) return [];
+  const [from, to] = await Promise.all([openUserDb(guestId), openUserDb(userId)]);
+  const drafts = (await from.getAll("scenes")).filter((s) => !s.createdRemotely);
+  if (drafts.length) {
+    const files = await from.getAll("files");
+    const tx = to.transaction(["scenes", "files"], "readwrite");
+    await Promise.all([...drafts.map((s) => tx.objectStore("scenes").put(s)), ...files.map((f) => tx.objectStore("files").put(f)), tx.done]);
+    const out = from.transaction("scenes", "readwrite");
+    await Promise.all([...drafts.map((s) => out.store.delete(s.id)), out.done]);
+  }
+  from.close();
+  to.close();
+  return drafts.sort((a, b) => b.updatedAt - a.updatedAt).map((s) => s.id);
+}
+
+/** A guest's boards on this device, most recent first. */
+export async function guestDrafts(): Promise<string[]> {
+  const all = await (await localDb()).getAll("scenes");
+  return all.filter((s) => !s.createdRemotely).sort((a, b) => b.updatedAt - a.updatedAt).map((s) => s.id);
 }
 
 export const sceneStore = {

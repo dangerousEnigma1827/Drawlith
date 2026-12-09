@@ -120,6 +120,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   // The chip names the board, wherever in it you are; pages live in other rows than the board.
   const folderId = onBoardPage ? props.folderId : (pages?.board?.folderId ?? null);
   const canEdit = role !== "viewer";
+  // A guest's own new board lives on this device until they sign in (see adoptGuestDrafts).
+  const guestDraft = me.isGuest && isNew;
   const router = useRouter();
   const [theme, setTheme] = useTheme();
   const narrow = useMedia("(max-width: 899px)");
@@ -189,6 +191,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       store: sceneStore,
       transport: supabaseTransport,
       readOnly: !canEdit,
+      localOnly: guestDraft,
       onRemote: applyRemote,
       onStatus: (s) => h.setStatus?.(s),
       onLocalChange: (delta) => {
@@ -240,6 +243,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       await initialData;
       if (disposed) return;
       h.setStatus?.(sync.getStatus());
+      if (guestDraft) return;
       await sync.flush();
       await sync.pull();
       void boardFiles.upload().catch(() => {});
@@ -306,7 +310,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       h.setStatus = null;
       void sync.flush().finally(() => sync.pause());
     };
-  }, [boardSync, boardFiles, h, initialData, sceneId, sessionId, canEdit, isNew, me.userId, me.name]);
+  }, [boardSync, boardFiles, h, initialData, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name]);
 
   // Thumbnail: regenerate a few seconds after the board settles into "synced".
   useEffect(() => {
@@ -319,11 +323,11 @@ export default function BoardEditor(props: BoardEditorProps) {
   }, [status, canEdit, sceneId, h]);
   // And when you leave the board, so the home page shows what you just drew.
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canEdit || guestDraft) return;
     return () => {
       if (lastScene.current) void uploadThumbnail(sceneId, lastScene.current).catch(() => {});
     };
-  }, [canEdit, sceneId, h]);
+  }, [canEdit, guestDraft, sceneId, h]);
   // The library panel shows the same items the engine was given.
   useEffect(() => {
     void library.then(setLibraryItems);
@@ -860,12 +864,23 @@ export default function BoardEditor(props: BoardEditorProps) {
             narrow={narrow}
           />
         )}
+        {guestDraft && (
+          <Instrument className="ml-auto" label="Save">
+            <a
+              href={`/login?next=${encodeURIComponent(`/board?id=${sceneId}`)}`}
+              title="This board is saved in this browser. Sign in to keep it in your account and open it anywhere."
+              className="flex h-9 items-center rounded-[8px] px-3 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+            >
+              Sign in to save
+            </a>
+          </Instrument>
+        )}
         <BoardActions
           status={status}
           peers={peers}
           narrow={narrow}
-          onShare={role === "owner" ? () => setDialog("share") : undefined}
-          onHistory={canEdit ? () => setDialog("history") : undefined}
+          onShare={role === "owner" && !guestDraft ? () => setDialog("share") : undefined}
+          onHistory={canEdit && !guestDraft ? () => setDialog("history") : undefined}
           onPresent={() => setPresenting(true)}
           menu={menuItems}
           onMenu={onMenu}

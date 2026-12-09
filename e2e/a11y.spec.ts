@@ -8,10 +8,13 @@ const audit = async (page: Page) => {
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 4).join(" | ")}`);
 };
 
-test("login, dashboard and board pass axe", async ({ browser }) => {
+test("landing, login, dashboard and board pass axe", async ({ browser }) => {
   const anon = await (await browser.newContext()).newPage();
+  await anon.goto("/");
+  await expect(anon.getByRole("heading", { name: "Draw it out, together." })).toBeVisible();
+  const landing = await audit(anon);
   await anon.goto("/login");
-  const found = { login: await audit(anon), dashboard: [] as string[], board: [] as string[] };
+  const found = { landing, login: await audit(anon), dashboard: [] as string[], board: [] as string[] };
 
   const { page } = await newSignedInPage(browser, "a11y");
   found.dashboard = await audit(page);
@@ -24,7 +27,7 @@ test("login, dashboard and board pass axe", async ({ browser }) => {
   await page.keyboard.press("Escape");
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog")).toBeVisible();
-  expect({ ...found, panels, dialog: await audit(page) }).toEqual({ login: [], dashboard: [], board: [], panels: [], dialog: [] });
+  expect({ ...found, panels, dialog: await audit(page) }).toEqual({ landing: [], login: [], dashboard: [], board: [], panels: [], dialog: [] });
 });
 
 test("the page navigator and a document pass axe", async ({ browser }) => {

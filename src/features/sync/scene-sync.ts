@@ -60,6 +60,8 @@ export interface SceneSyncOptions {
   store: SceneStore;
   transport: SceneTransport;
   readOnly?: boolean;
+  /** A guest's own draft: kept on this device only, until its owner signs in and it moves to their account. */
+  localOnly?: boolean;
   /** Called with elements that came from elsewhere and should be shown. */
   onRemote(elements: SyncElement[], appState?: Record<string, unknown>): void;
   onStatus(status: SyncStatus): void;
@@ -213,7 +215,7 @@ export class SceneSync {
   /** Push now (also used on reconnect / before unload). */
   flush(): Promise<void> {
     clearTimeout(this.pushTimer);
-    if (this.opts.readOnly) return Promise.resolve();
+    if (this.opts.readOnly || this.opts.localOnly) return Promise.resolve();
     if (this.pushing) return this.pushing.then(() => this.flush());
     this.pushing = this.doPush().finally(() => (this.pushing = null));
     return this.pushing;

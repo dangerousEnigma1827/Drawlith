@@ -43,14 +43,19 @@ async function hostedCode(email: string): Promise<string> {
 
 /** Signs in through the real one-time-code flow. */
 export async function signIn(page: Page, email: string) {
-  if (HOSTED) await page.route("**/auth/v1/otp*", (route) => route.fulfill({ json: {} }));
   await page.goto("/login");
+  await enterCode(page, email);
+  await expect(page.getByRole("heading", { name: "All boards" })).toBeVisible();
+}
+
+/** The sign-in form, from whatever login page is open. */
+export async function enterCode(page: Page, email: string) {
+  if (HOSTED) await page.route("**/auth/v1/otp*", (route) => route.fulfill({ json: {} }));
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await page.getByLabel("Code").fill(HOSTED ? await hostedCode(email) : await latestCode(email));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "All boards" })).toBeVisible();
 }
 
 export async function newSignedInPage(browser: Browser, tag: string) {

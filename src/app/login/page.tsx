@@ -1,11 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { adoptGuestDrafts } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
-import { useSession } from "@/lib/session";
+import { isGuest, useSession } from "@/lib/session";
 import { Button, Field } from "@/ui/button";
 import { AuthShell } from "@/ui/auth-shell";
+
+/** Where to go after signing in: a path on this site from ?next=, never another origin. */
+function nextPath() {
+  const next = new URLSearchParams(location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : null;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,9 +23,12 @@ export default function LoginPage() {
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While a code is being checked, verify() decides where to go once the guest's boards have moved.
+  const verifying = useRef(false);
+  const guest = session.status === "signed-in" && isGuest(session.session);
 
   useEffect(() => {
-    if (session.status === "signed-in" && !session.session.user.is_anonymous) router.replace("/");
+    if (session.status === "signed-in" && !session.session.user.is_anonymous && !verifying.current) router.replace(nextPath() ?? "/");
   }, [session, router]);
 
   async function sendCode(e: React.FormEvent) {
@@ -41,30 +52,51 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error } = await supabase().auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
-    setBusy(false);
-    if (error) return setError("That code didn't work. Check it, or send a new one.");
-    router.replace("/");
+    verifying.current = true;
+    const sb = supabase();
+    const before = (await sb.auth.getSession()).data.session;
+    const guestId = before?.user.is_anonymous ? before.user.id : null;
+    const { data, error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
+    if (error || !data.user) {
+      verifying.current = false;
+      setBusy(false);
+      return setError("That code didn't work. Check it, or send a new one.");
+    }
+    // Boards drawn as a guest on this device become this account's; a failure leaves them where they were.
+    if (guestId) await adoptGuestDrafts(guestId, data.user.id).catch(() => []);
+    router.replace(nextPath() ?? "/");
   }
 
   return (
     <AuthShell>
       {step === "email" ? (
         <form onSubmit={sendCode}>
-          <h1 className="display text-[28px] leading-9 font-semibold">Sign in</h1>
-          <p className="mt-2 text-[15px] leading-[22px] text-muted">New here? The same step creates your account. We email you a one-time code; there's no password.</p>
+          <h1 className="display text-[30px] leading-9">Sign in</h1>
+          <p className="mt-3 text-[15px] leading-[23px] text-muted">
+            {guest
+              ? "Keep your boards in an account and open them anywhere. What you drew on this device comes with you."
+              : "We'll email you a six-digit code. No password, and new accounts start the same way."}
+          </p>
           <label className="mt-8 block">
             <span className="mb-1.5 block text-[13px] font-medium">Email</span>
-            <Field type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-10 text-[15px]" />
+            <Field type="email" required autoFocus autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 text-[15px]" />
           </label>
           <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" disabled={busy}>
             {busy ? "Sending…" : "Email me a code"}
           </Button>
+          {!guest && (
+            <p className="mt-6 border-t border-rule pt-5 text-[14px] text-muted">
+              Just want to draw?{" "}
+              <Link href="/" className="font-medium text-ink underline-offset-4 hover:underline">
+                Start without an account
+              </Link>
+            </p>
+          )}
         </form>
       ) : (
         <form onSubmit={verify}>
-          <h1 className="display text-[28px] leading-9 font-semibold">Check your email</h1>
-          <p className="mt-2 text-[15px] leading-[22px] text-muted">
+          <h1 className="display text-[30px] leading-9">Check your email</h1>
+          <p className="mt-3 text-[15px] leading-[23px] text-muted">
             Enter the code sent to <span className="font-medium text-ink [overflow-wrap:anywhere]">{email}</span>.
           </p>
           <label className="mt-8 block">
@@ -77,7 +109,8 @@ export default function LoginPage() {
               maxLength={10}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              className="h-12 text-[22px] font-semibold tracking-[0.35em]"
+              placeholder="000000"
+              className="h-14 text-center text-[26px] font-semibold tracking-[0.42em] tabular-nums placeholder:text-rule-strong"
             />
           </label>
           <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" disabled={busy || code.length < 6}>
