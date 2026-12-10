@@ -30,7 +30,8 @@ import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
 import { installDarkCanvas, isLightFill } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
-import { isShapeLabel, keepBoxesHidden, shapeById, withSides } from "./shapes";
+import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
+import { changeFill, type FillChange } from "./fill";
 import { highlighterAppState, readHighlighter, resizeHighlights, saveHighlighter, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { useMedia } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
@@ -58,7 +59,7 @@ import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
-import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
+import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel } from "./chrome/library-panel";
 import { BoardActions, BoardChip, Instrument, RestoreTab, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
@@ -141,6 +142,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [engineFailed, setEngineFailed] = useState(false);
   const [ui, setUi] = useState<EditorUi | null>(null);
   const uiKey = useRef("");
+  /** The style the next shape gets. Only the "Next shape" controls change it (see onChange). */
+  const pen = useRef<Pen | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
@@ -472,6 +475,20 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (marker.on) {
         if (appState.activeTool.type !== "freedraw" && appState.activeTool.type !== "line") leaveHighlighter();
       }
+      // New shapes start from the pen, and only the "Next shape" controls (nothing selected, a drawing
+      // tool in hand) may change it. Every other way the engine has of writing it — styling a
+      // selection, its hidden eyedropper, anything added later — is put back, so restyling one
+      // shape never restyles the next.
+      if (!marker.on) {
+        const now = penFrom(appState);
+        const nextShape = !Object.keys(appState.selectedElementIds).length && (DRAWING_TOOLS.has(appState.activeTool.type) || !!armed.current);
+        if (!pen.current || nextShape) pen.current = now;
+        else if (JSON.stringify(now) !== JSON.stringify(pen.current)) {
+          const kept = penToAppState(pen.current);
+          h.api?.updateScene({ appState: kept as never, captureUpdate: CaptureUpdateAction.NEVER });
+          appState = { ...appState, ...kept } as AppState;
+        }
+      }
       const next = readUi(elements, appState);
       if (armed.current) {
         next.tool = `shape:${armed.current}`;
@@ -559,6 +576,19 @@ export default function BoardEditor(props: BoardEditorProps) {
           elements: api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] ? withSides(e, value as number) : e)),
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         });
+      }
+      if (action === "drawlith:fill") {
+        const { change, fallback } = value as { change: FillChange; fallback: string };
+        const api = engine.api;
+        const st = api.getAppState();
+        const ids = st.selectedElementIds;
+        if (!Object.keys(ids).length) {
+          const next = changeFill({ backgroundColor: st.currentItemBackgroundColor, fillStyle: st.currentItemFillStyle }, change, fallback);
+          return api.updateScene({ appState: { currentItemBackgroundColor: next.backgroundColor, currentItemFillStyle: next.fillStyle } as never, captureUpdate: CaptureUpdateAction.NEVER });
+        }
+        // Each shape keeps its own colour when only the mode changes.
+        const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && takesFill(e) ? newElementWith(e, changeFill(e, change, fallback) as never) : e));
+        return api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       }
       if (action === "drawlith:fit") {
         const api = engine.api;
@@ -687,6 +717,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       else if (key === "b" && canEdit) setTool("textbox");
       else if (key === "m" && canEdit) setTool("richtext");
       else if (key === "g" && canEdit) setTool("highlighter");
+      // The engine's hidden eyedropper (I, Shift+S): with nothing selected it silently made a sampled
+      // colour the default for every new shape. Drawlith's eyedropper is in the colour panels.
+      else if (key === "i" || (e.shiftKey && key === "s")) {}
       else handled = false;
       if (handled) {
         e.preventDefault();

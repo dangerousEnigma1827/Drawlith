@@ -26,7 +26,7 @@ type Geometry = {
   text?: [number, number, number, number];
 };
 
-export type ShapeCategory = "Basic" | "Flowchart" | "Callouts and more";
+export type ShapeCategory = "Basic" | "Arrows" | "Flowchart" | "Callouts and more";
 export type ShapeDef = {
   id: string;
   label: string;
@@ -80,11 +80,25 @@ function arc(cx: number, cy: number, rx: number, ry: number, from: number, to: n
   });
 }
 const P = Math.PI;
+/** The classic heart curve: two even lobes, a soft cleft and a point straight below it. */
+function heart(w: number, h: number): Pt[] {
+  return close(fit(around(72, (t) => [16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]), w, h));
+}
+/** A block arrow pointing right, turned to face any way. */
+const RIGHT: Pt[] = [[0, 0.28], [0.62, 0.28], [0.62, 0], [1, 0.5], [0.62, 1], [0.62, 0.72], [0, 0.72]];
+const turned = (face: "right" | "left" | "up" | "down"): Pt[] =>
+  RIGHT.map(([x, y]): Pt => (face === "right" ? [x, y] : face === "left" ? [1 - x, y] : face === "up" ? [y, 1 - x] : [y, x]));
+const blockArrow = (face: "right" | "left" | "up" | "down") => (w: number, h: number): Geometry => ({ outline: { points: close(unit(turned(face), w, h)), closed: true } });
+/** A square box with a mark inside, drawn with the box's own stroke. */
+const checkbox = (mark: Pt[][]) => (w: number, h: number): Geometry => ({
+  outline: { points: close(unit([[0, 0], [1, 0], [1, 1], [0, 1]], w, h)), closed: true },
+  extras: mark.map((m) => ({ points: unit(m, w, h), closed: false })),
+});
 
 export const SHAPES: ShapeDef[] = [
   // Basic
   { id: "rectangle", label: "Rectangle", category: "Basic", size: [160, 100], native: "rectangle" },
-  { id: "ellipse", label: "Ellipse", category: "Basic", size: [160, 100], native: "ellipse" },
+  { id: "ellipse", label: "Ellipse", category: "Basic", size: [160, 100], native: "ellipse", hint: "An oval. For a capsule, use Terminator in Flowchart." },
   { id: "circle", label: "Circle", category: "Basic", size: [120, 120], native: "ellipse", hint: "Hold Shift while dragging to keep any shape in proportion." },
   { id: "diamond", label: "Diamond", category: "Basic", size: [160, 110], native: "diamond" },
   { id: "triangle", label: "Triangle", category: "Basic", size: [140, 120], geometry: (w, h) => ({ outline: { points: close(unit([[0.5, 0], [1, 1], [0, 1]], w, h)), closed: true } }) },
@@ -96,9 +110,23 @@ export const SHAPES: ShapeDef[] = [
   { id: "trapezoid", label: "Trapezoid", category: "Basic", size: [170, 100], geometry: (w, h) => ({ outline: { points: close(unit([[0.2, 0], [0.8, 0], [1, 1], [0, 1]], w, h)), closed: true } }) },
   { id: "parallelogram", label: "Parallelogram", category: "Basic", size: [170, 100], geometry: (w, h) => ({ outline: { points: close(unit([[0.22, 0], [1, 0], [0.78, 1], [0, 1]], w, h)), closed: true } }) },
   { id: "rhombus", label: "Rhombus", category: "Basic", size: [180, 100], native: "diamond" },
+  { id: "quadrilateral", label: "Slanted quadrilateral", category: "Basic", size: [160, 120], geometry: (w, h) => ({ outline: { points: close(unit([[0.16, 0], [1, 0.1], [0.86, 1], [0, 0.88]], w, h)), closed: true } }) },
   { id: "star", label: "Star", category: "Basic", size: [130, 124], geometry: (w, h) => ({ outline: { points: star(w, h), closed: true } }) },
   { id: "semicircle", label: "Semicircle", category: "Basic", size: [160, 80], geometry: (w, h) => ({ outline: { points: close(arc(w / 2, h, w / 2, h, P, 2 * P, 32)), closed: true } }) },
   { id: "polygon", label: "Polygon", category: "Basic", size: [130, 130], sides: 9, hint: "Any number of sides, from 3 to 12, in the panel." },
+  { id: "cloud", label: "Cloud", category: "Basic", size: [180, 120], geometry: (w, h) => ({ outline: { points: cloud(w, h), closed: true } }) },
+  // Arrows
+  { id: "block-arrow", label: "Right arrow", category: "Arrows", size: [170, 90], geometry: blockArrow("right") },
+  { id: "left-arrow", label: "Left arrow", category: "Arrows", size: [170, 90], geometry: blockArrow("left") },
+  { id: "up-arrow", label: "Up arrow", category: "Arrows", size: [90, 170], geometry: blockArrow("up") },
+  { id: "down-arrow", label: "Down arrow", category: "Arrows", size: [90, 170], geometry: blockArrow("down") },
+  {
+    id: "double-arrow",
+    label: "Double arrow",
+    category: "Arrows",
+    size: [190, 90],
+    geometry: (w, h) => ({ outline: { points: close(unit([[0, 0.5], [0.24, 0], [0.24, 0.28], [0.76, 0.28], [0.76, 0], [1, 0.5], [0.76, 1], [0.76, 0.72], [0.24, 0.72], [0.24, 1]], w, h)), closed: true } }),
+  },
   // Flowchart
   { id: "process", label: "Process", category: "Flowchart", size: [170, 90], native: "rectangle" },
   { id: "decision", label: "Decision", category: "Flowchart", size: [170, 110], native: "diamond" },
@@ -107,7 +135,7 @@ export const SHAPES: ShapeDef[] = [
     label: "Terminator",
     category: "Flowchart",
     size: [170, 70],
-    hint: "Start or end of a flow.",
+    hint: "A capsule: the start or end of a flow.",
     geometry: (w, h) => {
       const r = Math.min(h / 2, w / 2);
       return { outline: { points: close([...arc(w - r, h / 2, r, h / 2, -P / 2, P / 2), ...arc(r, h / 2, r, h / 2, P / 2, (3 * P) / 2)]), closed: true } };
@@ -145,7 +173,6 @@ export const SHAPES: ShapeDef[] = [
       };
     },
   },
-  { id: "cloud", label: "Cloud", category: "Flowchart", size: [180, 120], geometry: (w, h) => ({ outline: { points: cloud(w, h), closed: true } }) },
   // Callouts and more
   {
     id: "speech",
@@ -168,14 +195,9 @@ export const SHAPES: ShapeDef[] = [
       text: [0, 0, 1, 0.76],
     }),
   },
-  { id: "block-arrow", label: "Block arrow", category: "Callouts and more", size: [170, 90], geometry: (w, h) => ({ outline: { points: close(unit([[0, 0.28], [0.62, 0.28], [0.62, 0], [1, 0.5], [0.62, 1], [0.62, 0.72], [0, 0.72]], w, h)), closed: true } }) },
-  {
-    id: "double-arrow",
-    label: "Double arrow",
-    category: "Callouts and more",
-    size: [190, 90],
-    geometry: (w, h) => ({ outline: { points: close(unit([[0, 0.5], [0.24, 0], [0.24, 0.28], [0.76, 0.28], [0.76, 0], [1, 0.5], [0.76, 1], [0.76, 0.72], [0.24, 0.72], [0.24, 1]], w, h)), closed: true } }),
-  },
+  { id: "heart", label: "Heart", category: "Callouts and more", size: [130, 118], geometry: (w, h) => ({ outline: { points: heart(w, h), closed: true }, text: [0.18, 0.12, 0.64, 0.5] }) },
+  { id: "checkbox-checked", label: "Checked box", category: "Callouts and more", size: [80, 80], geometry: checkbox([[[0.22, 0.52], [0.42, 0.72], [0.78, 0.3]]]) },
+  { id: "checkbox-crossed", label: "Crossed box", category: "Callouts and more", size: [80, 80], geometry: checkbox([[[0.26, 0.26], [0.74, 0.74]], [[0.74, 0.26], [0.26, 0.74]]]) },
   { id: "bracket", label: "Bracket", category: "Callouts and more", size: [30, 140], open: true, geometry: (w, h) => ({ outline: { points: unit([[1, 0], [0, 0], [0, 1], [1, 1]], w, h), closed: false } }) },
   {
     id: "brace",
@@ -289,6 +311,15 @@ export function withSides(e: ExcalidrawElement, sides: number): ExcalidrawElemen
   const [minX, minY] = [Math.min(...e.points.map((p) => p[0])), Math.min(...e.points.map((p) => p[1]))];
   const moved = shift(pts, e.x + minX, e.y + minY);
   return newElementWith(e, { ...moved, customData: { ...e.customData, drawlithShape: { ...s, sides: n } } } as never) as ExcalidrawElement;
+}
+
+const FILLABLE = new Set(["rectangle", "diamond", "ellipse", "line", "freedraw", "embeddable", "iframe"]);
+/** What a fill reaches: not a shape's hidden text box, its line decoration, or an open shape (a bracket). */
+export function takesFill(e: ExcalidrawElement) {
+  if (!FILLABLE.has(e.type) || isHiddenBox(e)) return false;
+  if (e.type === "line" && (e.customData as { drawlithShapePart?: boolean } | undefined)?.drawlithShapePart) return false;
+  const s = shapeOf(e);
+  return !(s && shapeById(s.kind)?.open);
 }
 
 /** Style actions reach every selected element; the hidden boxes must stay invisible. */

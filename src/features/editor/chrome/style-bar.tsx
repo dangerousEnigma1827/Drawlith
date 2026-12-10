@@ -11,6 +11,7 @@ import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { ALT, MOD, SHIFT } from "./keys";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
+import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
 export type Run = (action: string, value?: unknown) => void;
@@ -34,10 +35,10 @@ const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE
 
 /** Inks for lines and text. */
 const STROKES: Swatch[] = HUES.map((h) => [h.name === "Grey" ? h.shades[3] : h.shades[2], h.name === "Grey" ? "Ink" : h.name]);
-/** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. */
+/** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. "None" is a fill mode. */
 const FILLS: Swatch[] = [
-  ["transparent", "No fill"],
   ["#ffffff", "White"],
+  ["#adb5bd", "Grey"],
   ...HUES.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name]),
 ];
 
@@ -111,6 +112,8 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
   });
   const pen = ui.current;
   const shapes = sel.filter((e) => e.type !== "text");
+  // A shape's decoration (a check mark, a cylinder's rim) is never filled, so it doesn't make the fill "mixed".
+  const fills = shapes.filter((e) => !(e.customData as { drawlithShapePart?: boolean } | undefined)?.drawlithShapePart);
   const value = <K extends keyof Pen, T>(get: (e: ExcalidrawElement) => T | undefined, key: K, els: readonly ExcalidrawElement[] = sel) =>
     common(els, get, pen[key] as unknown as T);
   const has = (set: Set<string>) => [...types].some((t) => set.has(t));
@@ -137,7 +140,10 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
     hasText,
     textOnly: types.size === 1 && types.has("text"),
     stroke: value((e) => e.strokeColor, "strokeColor"),
-    fill: value((e) => e.backgroundColor, "backgroundColor", shapes),
+    fill: value((e) => e.backgroundColor, "backgroundColor", fills),
+    fillMode: common<FillMode>(fills, fillModeOf, fillModeOf(pen)),
+    fillColor: common(fills, (e) => fillColorOf(e) ?? "transparent", fillColorOf(pen) ?? "transparent"),
+    fillPattern: common(fills, (e) => (e.fillStyle === "solid" ? undefined : e.fillStyle), pen.fillStyle === "solid" ? "hachure" : pen.fillStyle),
     width: value((e) => e.strokeWidth, "strokeWidth"),
   };
 }
@@ -180,7 +186,9 @@ export function StyleBar({
   // Follow the selection without re-rendering the editor: write the position straight to the DOM.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || docked) return;
+    if (!el) return;
+    // Docked, the bar is placed by its classes; a position left from following a selection would push it off screen.
+    if (docked) return void (el.style.transform = "");
     const b = bounds(sel);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
@@ -458,29 +466,42 @@ function StrokeControls({ m, run }: { m: Model; run: Run }) {
   return <ColorPicker title={m.textOnly ? "Text colour" : "Stroke colour"} colors={STROKES} value={m.stroke} onPick={set} />;
 }
 
+/** The colour picked last, for a mode picked on a shape that has no fill yet. */
+let lastFill = "#74c0fc";
+
 function FillControls({ m, run }: { m: Model; run: Run }) {
+  const fill = (change: FillChange) => run("drawlith:fill", { change, fallback: lastFill });
   return (
     <>
-      <ColorPicker
+      <Options
         title="Fill"
+        value={m.fillMode}
+        options={[
+          ["none", "None", <FillGlyph key="n" kind="none" />, "See-through: no fill."],
+          ["semi", "Semi", <FillGlyph key="m" kind="semi" />, "A see-through tint of the fill colour."],
+          ["solid", "Solid", <FillGlyph key="s" kind="solid" />, "Exactly the fill colour."],
+          ["pattern", "Pattern", <FillGlyph key="p" kind="hachure" />, "Sketched hatching in the fill colour."],
+        ]}
+        onPick={(mode) => fill({ mode })}
+      />
+      <ColorPicker
+        title="Fill colour"
         colors={FILLS}
-        value={m.fill}
+        value={m.fillColor}
         onPick={(c) => {
-          run("changeBackgroundColor", { currentItemBackgroundColor: c });
-          // A shape getting its first fill is filled solid: a pattern is a choice, never a leftover.
-          if (m.fill === "transparent" && c !== "transparent") run("changeFillStyle", "solid");
+          if (c !== "transparent") lastFill = c;
+          fill(c === "transparent" ? { mode: "none" } : { color: c });
         }}
       />
-      {m.fill !== "transparent" && (
+      {m.fillMode === "pattern" && (
         <Options
           title="Pattern"
-          value={m.value((e) => e.fillStyle, "fillStyle", m.shapes)}
+          value={m.fillPattern}
           options={[
-            ["solid", "Solid", <FillGlyph key="s" kind="solid" />],
             ["hachure", "Hatched", <FillGlyph key="h" kind="hachure" />],
             ["cross-hatch", "Cross-hatched", <FillGlyph key="x" kind="cross" />],
           ]}
-          onPick={(v) => run("changeFillStyle", v)}
+          onPick={(pattern) => fill({ pattern })}
         />
       )}
     </>
@@ -853,12 +874,12 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
 }
 
 /** A labelled row of choices; the current choice is named next to the title. */
-function Options<T extends string | number>({ title, value, options, onPick }: { title: string; value: T | null; options: [T, string, ReactNode][]; onPick(v: T): void }) {
+function Options<T extends string | number>({ title, value, options, onPick }: { title: string; value: T | null; options: [T, string, ReactNode, string?][]; onPick(v: T): void }) {
   const current = options.find(([v]) => v === value)?.[1] ?? (value === null ? "Mixed" : "");
   return (
     <Section title={title} value={current}>
       <div role="group" aria-label={title} className="flex gap-1 rounded-[10px] bg-paper-2 p-1">
-        {options.map(([v, name, glyph]) => {
+        {options.map(([v, name, glyph, hint]) => {
           const on = value === v;
           return (
             <TooltipTrigger key={String(v)} delay={500} closeDelay={0}>
@@ -872,7 +893,7 @@ function Options<T extends string | number>({ title, value, options, onPick }: {
               >
                 {glyph}
               </AriaButton>
-              <Tip placement="top" title={name} />
+              <Tip placement="top" title={name} hint={hint} />
             </TooltipTrigger>
           );
         })}
@@ -1037,11 +1058,11 @@ function PathGlyph({ d }: { d: string }) {
     </svg>
   );
 }
-function FillGlyph({ kind }: { kind: "solid" | "hachure" | "cross" }) {
+function FillGlyph({ kind }: { kind: "none" | "semi" | "solid" | "hachure" | "cross" }) {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="13" height="13" rx="2" fill={kind === "solid" ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.3" />
-      {kind !== "solid" && <path d="M2.5 9.5l7-7M3 15.5l12.5-12.5M8.5 15.5l7-7" stroke="currentColor" strokeWidth="1" />}
+      <rect x="2.5" y="2.5" width="13" height="13" rx="2" fill={kind === "solid" || kind === "semi" ? "currentColor" : "none"} fillOpacity={kind === "semi" ? 0.35 : 1} stroke="currentColor" strokeWidth="1.3" strokeDasharray={kind === "none" ? "2.2 2" : undefined} />
+      {(kind === "hachure" || kind === "cross") && <path d="M2.5 9.5l7-7M3 15.5l12.5-12.5M8.5 15.5l7-7" stroke="currentColor" strokeWidth="1" />}
       {kind === "cross" && <path d="M8.5 2.5l7 7M3 3l12.5 12.5M2.5 8.5l7 7" stroke="currentColor" strokeWidth="1" />}
     </svg>
   );

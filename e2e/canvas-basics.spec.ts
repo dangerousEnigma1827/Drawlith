@@ -97,7 +97,7 @@ for (const theme of ["light", "dark"] as const) {
     await createBoard(page);
     await draw(page, "r", 300, 250, 200, 140);
     const panel = page.getByRole("complementary", { name: "Properties" });
-    const fill = panel.getByRole("group", { name: "Fill", exact: true });
+    const fill = panel.getByRole("group", { name: "Fill colour", exact: true });
     await fill.getByRole("button", { name: "Red", exact: true }).click();
     let r = rect(await scene(page));
     expect([r.backgroundColor, r.fillStyle, r.opacity]).toEqual(["#e03131", "solid", 100]);
@@ -116,8 +116,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.mouse.click(400, 320);
 
     // A custom hex is drawn as typed.
-    await panel.getByLabel("Fill, hex value").fill("#0000ff");
-    await panel.getByLabel("Fill, hex value").press("Enter");
+    await panel.getByLabel("Fill colour, hex value").fill("#0000ff");
+    await panel.getByLabel("Fill colour, hex value").press("Enter");
     r = rect(await scene(page));
     expect(r.backgroundColor).toBe("#0000ff");
     expect(await pixel(page, 400, 320)).toBe("#0000ff");

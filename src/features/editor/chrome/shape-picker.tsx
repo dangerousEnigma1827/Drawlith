@@ -33,7 +33,7 @@ export function ShapeGlyph({ def, size = 20, stroke = 1.6 }: { def: ShapeDef; si
   );
 }
 
-const CATEGORIES: ShapeCategory[] = ["Basic", "Flowchart", "Callouts and more"];
+const CATEGORIES: ShapeCategory[] = ["Basic", "Arrows", "Flowchart", "Callouts and more"];
 
 /**
  * The shapes button of the tray. It draws the shape used last; its chevron opens the library,

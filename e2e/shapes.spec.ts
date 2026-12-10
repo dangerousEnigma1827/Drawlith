@@ -42,7 +42,7 @@ test("the shape library: pick, draw, write in, connect, restyle and keep", async
   expect(Math.round(hex.width)).toBe(160);
 
   // Fill reaches the outline; the text box stays invisible.
-  await panel.getByRole("group", { name: "Fill", exact: true }).getByRole("button", { name: "Yellow", exact: true }).click();
+  await panel.getByRole("group", { name: "Fill colour", exact: true }).getByRole("button", { name: "Yellow", exact: true }).click();
   els = await scene(page);
   expect(els.find((e) => kind(e))!.backgroundColor).not.toBe("transparent");
   expect(els.filter(hidden).map((e) => [e.strokeColor, e.backgroundColor])).toEqual([["transparent", "transparent"]]);
