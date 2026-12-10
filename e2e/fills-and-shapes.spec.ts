@@ -19,7 +19,7 @@ const pixel = (page: Page, x: number, y: number) =>
     [x, y],
   );
 const deselect = async (page: Page) => {
-  await page.mouse.click(1100, 760);
+  await page.mouse.click(760, 640);
   await page.waitForTimeout(200);
 };
 
