@@ -28,6 +28,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
+import { readPreferences, usePreferences, type Preferences } from "@/lib/preferences";
 import { installDarkCanvas, isLightFill } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
@@ -48,8 +49,10 @@ import { loadLibrary, saveLibrary } from "./library";
 import { insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
 import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
-import { canFit, fitScene, hugging } from "./autosize";
+import { canFit, fitScene, hugging, PAD, rewrap } from "./autosize";
+import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
+import { installDrawingGuard } from "./drawing-guard";
 import { OutlinePanel } from "./chrome/outline-panel";
 import { Presenter } from "./chrome/present";
 import { TOOLS } from "./chrome/tool-tray";
@@ -110,6 +113,11 @@ function pickAppState(appState: AppState) {
 if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:pen");
 installDarkCanvas();
 
+/** The style new shapes start with, from your preferences. */
+function penFromPreferences(p: Preferences): Pen {
+  return { ...DEFAULT_PEN, roughness: p.style === "clean" ? 0 : 1, strokeWidth: p.strokeWidth, fontFamily: p.fontFamily, fontSize: p.fontSize };
+}
+
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
 
 // Rich text blocks are ours; any other link keeps the engine's own allowlist.
@@ -152,6 +160,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [findQuery, setFindQuery] = useState("");
   // F2 and the menus' Rename start renaming the board's name in its chip.
   const [renameRequest, setRenameRequest] = useState(0);
+  // A board you just made starts with its name selected, ready to type over (Escape keeps "Untitled").
+  const namedNew = useRef(false);
   const zenRef = useRef(zen);
   useEffect(() => {
     zenRef.current = zen;
@@ -159,6 +169,18 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [presenting, setPresenting] = useState(false);
   // The note whose group was entered last; double-clicking a note goes straight to its text.
   const noteEdit = useRef<string | null>(null);
+  // Containers (notes, text boxes): resizing one resizes its sheet alone, so its texts rewrap instead
+  // of scaling; Escape after writing in one goes back to the container; texts written into one get
+  // a readable ink once.
+  const boxResize = useRef<{ id: string; group: string; parts: Map<string, ExcalidrawElement> } | null>(null);
+  const boxResizing = useRef<string | null>(null);
+  const escapeTo = useRef<{ id: string; until: number } | null>(null);
+  const inked = useRef(new Set<string>());
+  // A text being added to a container through Add text: the group it joins.
+  const adding = useRef<{ groupIds: string[]; until: number } | null>(null);
+  const editContainer = useCallback((id: string) => engineRef.current?.editText(id), []);
+  // When the board was last double-clicked: entering a group then means "write here" (see onChange).
+  const doubleClicked = useRef(0);
   const [view] = useState(createViewStore);
   const [libraryItems, setLibraryItems] = useState<LibraryItems>([]);
   const [folderName, setFolderName] = useState<string | null>(null);
@@ -228,13 +250,23 @@ export default function BoardEditor(props: BoardEditorProps) {
       const elements = restoreElements(local.elements as never, null);
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId && !e.isDeleted ? [e.fileId] : []));
       const loadedFiles = await files.load(imageIds);
+      // Your preferences start every board; what a board saved (its background, its grid) is kept.
+      // "Apply to all boards" puts the grid preference on each board once, the next time it opens.
+      const prefs = readPreferences();
+      const applied = Number(localStorage.getItem(`drawlith:grid-applied:${sceneId}`) ?? 0);
+      const forceGrid = !!prefs.gridAppliedAt && prefs.gridAppliedAt > applied;
+      if (forceGrid) localStorage.setItem(`drawlith:grid-applied:${sceneId}`, String(Date.now()));
+      const gridPrefs = { gridModeEnabled: prefs.grid, gridSize: prefs.gridSize };
       return {
         elements,
         appState: {
-          viewBackgroundColor: BACKGROUNDS[0][0],
-          ...penToAppState(DEFAULT_PEN),
+          viewBackgroundColor: prefs.background,
+          ...gridPrefs,
+          objectsSnapModeEnabled: prefs.snapToObjects,
+          ...penToAppState(penFromPreferences(prefs)),
           ...(props.remoteAppState ?? {}),
           ...local.appState,
+          ...(forceGrid ? gridPrefs : {}),
         } as never,
         files: loadedFiles as never,
         libraryItems: await library,
@@ -423,6 +455,96 @@ export default function BoardEditor(props: BoardEditorProps) {
     [h, enterHighlighter],
   );
 
+  /** Selects a container as one thing: its group, or (without one) just it, as the engine would. */
+  const selectWhole = (c: ExcalidrawElement, elements: readonly ExcalidrawElement[]) =>
+    c.groupIds[0]
+      ? { selectedElementIds: Object.fromEntries(partsOf(c, elements).map((e) => [e.id, true])), selectedGroupIds: { [c.groupIds[0]]: true }, editingGroupId: null }
+      : { selectedElementIds: { [c.id]: true }, selectedGroupIds: {}, editingGroupId: null };
+
+  /** Keeps notes and text boxes behaving as one thing that holds text (see containers.ts). */
+  const containerChores = useCallback(
+    (elements: readonly ExcalidrawElement[], appState: AppState) => {
+      const api = h.api;
+      if (!api) return;
+      const selected = elements.filter((e) => appState.selectedElementIds[e.id] && !e.isDeleted);
+      // Resizing a whole container: put its texts back as they were and hand the resize to its sheet.
+      if (appState.isResizing) {
+        const snap = boxResize.current;
+        if (snap && !boxResizing.current && selected.length > 1) {
+          boxResizing.current = snap.id;
+          const keys = ["x", "y", "width", "height", "fontSize", "text", "points"] as const;
+          api.updateScene({
+            elements: api.getSceneElementsIncludingDeleted().map((e) => {
+              const was = e.id !== snap.id ? snap.parts.get(e.id) : undefined;
+              return was ? newElementWith(e, Object.fromEntries(keys.filter((k) => k in was).map((k) => [k, (was as never)[k]])) as never) : e;
+            }),
+            appState: { selectedElementIds: { [snap.id]: true }, selectedGroupIds: {}, editingGroupId: snap.group } as never,
+            captureUpdate: CaptureUpdateAction.EVENTUALLY,
+          });
+        }
+        return;
+      }
+      if (boxResizing.current) {
+        const c = elements.find((e) => e.id === boxResizing.current);
+        boxResizing.current = null;
+        if (c && !c.isDeleted) {
+          // Its further texts wrap to the new width; the whole container is selected again.
+          const rewrapped = isNote(c)
+            ? membersOf(c, elements).flatMap((m) => {
+                const w = Math.max(40, c.x + c.width - PAD - m.x);
+                return !m.autoResize && Math.abs(m.width - w) > 0.5 ? [newElementWith(m, rewrap(m, w) as never)] : [];
+              })
+            : [];
+          const swap = new Map(rewrapped.map((e) => [e.id, e]));
+          api.updateScene({
+            elements: rewrapped.length ? api.getSceneElementsIncludingDeleted().map((e) => swap.get(e.id) ?? e) : undefined,
+            appState: selectWhole(c, elements) as never,
+            captureUpdate: CaptureUpdateAction.EVENTUALLY,
+          });
+          return;
+        }
+      }
+      const box = selectedContainer(selected, elements);
+      boxResize.current = box && box.groupIds[0] && selected.length > 1 ? { id: box.id, group: box.groupIds[0], parts: new Map(selected.map((e) => [e.id, e])) } : null;
+
+      // Escape after writing in a container selects the container. The engine selects the sheet as it
+      // closes its editor, possibly after this change, so the choice is held for a moment.
+      const edited = appState.editingTextElement;
+      const back = escapeTo.current;
+      if (!edited && back) {
+        const c = elements.find((e) => e.id === back.id);
+        if (!c || c.isDeleted || Date.now() > back.until) escapeTo.current = null;
+        else {
+          const want = selectWhole(c, elements);
+          const same = Object.keys(want.selectedElementIds).length === selected.length && selected.every((e) => want.selectedElementIds[e.id]);
+          if (!same) queueMicrotask(() => api.updateScene({ appState: want as never, captureUpdate: CaptureUpdateAction.NEVER }));
+        }
+      }
+      // A text written into a container: readable on its paper and, in a note, wrapped to it.
+      if (edited && !(edited as { containerId?: string | null }).containerId && !inked.current.has(edited.id)) {
+        inked.current.add(edited.id);
+        let t = elements.find((e) => e.id === edited.id);
+        // Started by Add text: it belongs to that container.
+        const add = adding.current;
+        adding.current = null;
+        if (t && add && Date.now() < add.until && t.groupIds[0] !== add.groupIds[0]) {
+          const g = add.groupIds;
+          t = newElementWith(t, { groupIds: g });
+          api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id === t!.id ? t! : e)), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+        }
+        const c = t && containerOf(t, api.getSceneElements());
+        if (t && t.type === "text" && c) {
+          const change: Record<string, unknown> = {};
+          if (t.strokeColor.toLowerCase() === BOARD_INK && inkFor(c.backgroundColor) !== BOARD_INK) change.strokeColor = inkFor(c.backgroundColor);
+          if (isNote(c) && t.autoResize) Object.assign(change, { autoResize: false, width: Math.max(40, c.x + c.width - PAD - t.x) });
+          if (Object.keys(change).length)
+            api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id === t!.id ? newElementWith(e, change as never) : e)), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+        }
+      }
+    },
+    [h],
+  );
+
   // The board as last seen, for the preview rendered when you leave.
   const lastScene = useRef<SceneSnapshot | null>(null);
   const fitQueued = useRef(false);
@@ -442,13 +564,17 @@ export default function BoardEditor(props: BoardEditorProps) {
       view.set(readView(appState));
       // In dark mode the text editor shows ink light, except on a light fill (see dark-canvas.ts).
       const holder = (appState.editingTextElement as { containerId?: string | null } | null)?.containerId;
-      const box = holder ? elements.find((e) => e.id === holder) : undefined;
+      const writing = appState.editingTextElement && elements.find((e) => e.id === appState.editingTextElement!.id);
+      const box = holder ? elements.find((e) => e.id === holder) : writing ? (containerOf(writing, elements) ?? undefined) : undefined;
       stage.current?.classList.toggle("ink-on-light", isLightFill(box?.backgroundColor));
       const group = appState.editingGroupId;
       if (!group) noteEdit.current = null;
-      else if (group !== noteEdit.current && !appState.editingTextElement) {
-        // Double-clicking a note or a library shape starts writing on it.
-        const sheet = elements.find((e) => !e.isDeleted && e.groupIds[0] === group && (isNoteSheet(e) || isShapeLabel(e)));
+      else if (group !== noteEdit.current && !appState.editingTextElement && Date.now() - doubleClicked.current < 600) {
+        // Double-clicking a note, text box or library shape starts writing on it: on the text you
+        // double-clicked, if it is one of the container's further texts, else on its own text.
+        const hit = Object.keys(appState.selectedElementIds).map((id) => elements.find((e) => e.id === id)).filter(Boolean);
+        const member = hit.length === 1 && hit[0]!.type === "text" && !(hit[0] as { containerId?: string | null }).containerId ? hit[0] : undefined;
+        const sheet = member ?? elements.find((e) => !e.isDeleted && e.groupIds[0] === group && (isContainer(e) || isShapeLabel(e)));
         if (sheet) {
           noteEdit.current = group;
           engineRef.current?.editText(sheet.id);
@@ -470,6 +596,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           api.updateScene({ elements: now.map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY });
         });
       }
+      if (canEdit) containerChores(elements, appState);
       if (armed.current && appState.activeTool.type !== "selection") disarm();
       const marker = highlighter.current;
       if (marker.on) {
@@ -509,7 +636,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm],
+    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm, containerChores],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -557,12 +684,50 @@ export default function BoardEditor(props: BoardEditorProps) {
   const runStyle = useCallback(
     (action: string, value?: unknown) => {
       if (!engine) return;
+      const api = engine.api;
+      const sel = () => api.getSceneElements().filter((e) => api.getAppState().selectedElementIds[e.id]);
+      const apply = (changed: ExcalidrawElement[], capture: (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction] = CaptureUpdateAction.IMMEDIATELY) => {
+        if (!changed.length) return;
+        const swap = new Map(changed.map((e) => [e.id, e]));
+        api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => swap.get(e.id) ?? e), captureUpdate: capture });
+      };
       if (action === "drawlith:noteColor") {
         const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
-        return recolorNote(engine.api, group, color);
+        recolorNote(api, group, color);
+        // Text that still has an automatic ink follows the paper: dark on light, light on dark.
+        const c = api.getSceneElements().find((e) => e.groupIds[0] === group && isNote(e));
+        return c && apply(reink(c, api.getSceneElements()), CaptureUpdateAction.EVENTUALLY);
+      }
+      if (action === "drawlith:textColor") {
+        const byId = new Map(api.getSceneElements().map((e) => [e.id, e]));
+        const texts = sel().flatMap((e) => (e.type === "text" ? [e] : isContainer(e) || e.boundElements?.length ? [labelOf(e, byId)].filter((t) => !!t) : []));
+        return apply([...new Map(texts.map((t) => [t!.id, newElementWith(t!, { strokeColor: value as string })])).values()]);
+      }
+      if (action === "drawlith:border") {
+        const { color, width } = value as { color?: string; width?: number };
+        return apply(sel().filter(isContainer).map((c) => newElementWith(c, { ...(color ? { strokeColor: color } : {}), ...(width ? { strokeWidth: width } : {}) })));
+      }
+      if (action === "drawlith:editText") {
+        const c = selectedContainer(sel(), api.getSceneElements());
+        return c && editContainer(c.id);
+      }
+      if (action === "drawlith:addText") {
+        const els = api.getSceneElements();
+        const c = selectedContainer(sel(), els);
+        if (!c) return;
+        // A text box without a group gets one, holding it and its own text, so further texts can join it.
+        let group = c.groupIds[0];
+        if (!group) {
+          group = crypto.randomUUID();
+          const g = group;
+          apply(partsOf(c, els).map((e) => newElementWith(e, { groupIds: [g, ...e.groupIds] })));
+        }
+        const spot = nextTextSpot(c, api.getSceneElements(), PAD);
+        escapeTo.current = null;
+        adding.current = { groupIds: [group, ...(c.groupIds[0] ? c.groupIds.slice(1) : c.groupIds)], until: Date.now() + 2000 };
+        return engine.addText(spot.x, spot.y, group);
       }
       if (action === "drawlith:highlightSize") {
-        const api = engine.api;
         return api.updateScene({
           elements: resizeHighlights(api.getSceneElementsIncludingDeleted(), api.getAppState().selectedElementIds, value as HighlightSize),
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
@@ -570,7 +735,6 @@ export default function BoardEditor(props: BoardEditorProps) {
       }
       if (action === "drawlith:highlighter") return setHighlighterSettings(value as Highlighter);
       if (action === "drawlith:sides") {
-        const api = engine.api;
         const ids = api.getAppState().selectedElementIds;
         return api.updateScene({
           elements: api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] ? withSides(e, value as number) : e)),
@@ -579,7 +743,6 @@ export default function BoardEditor(props: BoardEditorProps) {
       }
       if (action === "drawlith:fill") {
         const { change, fallback } = value as { change: FillChange; fallback: string };
-        const api = engine.api;
         const st = api.getAppState();
         const ids = st.selectedElementIds;
         if (!Object.keys(ids).length) {
@@ -588,10 +751,12 @@ export default function BoardEditor(props: BoardEditorProps) {
         }
         // Each shape keeps its own colour when only the mode changes.
         const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && takesFill(e) ? newElementWith(e, changeFill(e, change, fallback) as never) : e));
-        return api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        // A text box's texts keep reading on its new fill.
+        const now = api.getSceneElements();
+        return apply(now.filter((e) => ids[e.id] && isTextBox(e)).flatMap((c) => reink(c, now)), CaptureUpdateAction.EVENTUALLY);
       }
       if (action === "drawlith:fit") {
-        const api = engine.api;
         const ids = api.getAppState().selectedElementIds;
         const elements = api.getSceneElementsIncludingDeleted().map((e) =>
           ids[e.id] && canFit(e) ? newElementWith(e, { customData: { ...e.customData, drawlithFit: value ? (isNoteSheet(e) ? { ...NOTE_FIT } : hugging(e)) : false } }) : e,
@@ -606,7 +771,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       const boxes = keepBoxesHidden(engine.api.getSceneElementsIncludingDeleted());
       if (boxes) engine.api.updateScene({ elements: boxes, captureUpdate: CaptureUpdateAction.EVENTUALLY });
     },
-    [engine, setHighlighterSettings],
+    [engine, setHighlighterSettings, editContainer],
   );
   const panelOn = layout.panel === "full";
   const showPanel = useCallback((on: boolean) => setPanel(on ? "full" : "compact"), [setPanel]);
@@ -622,6 +787,20 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   // Bullets, checkboxes and list continuation while typing on the board.
   useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
+  // Drawings end with their gesture: a click on a shape ends an arrow there, a lost release is delivered.
+  useEffect(() => (engine && stage.current ? installDrawingGuard(stage.current, engine, () => highlighter.current.on) : undefined), [engine]);
+  useEffect(() => {
+    const el = stage.current;
+    const mark = () => (doubleClicked.current = Date.now());
+    // A click after leaving a note's text is a new choice: stop holding the note selected.
+    const release = () => (escapeTo.current = null);
+    el?.addEventListener("dblclick", mark, true);
+    window.addEventListener("pointerdown", release, true);
+    return () => {
+      el?.removeEventListener("dblclick", mark, true);
+      window.removeEventListener("pointerdown", release, true);
+    };
+  }, []);
 
   const setTool = useCallback(
     (type: string, e?: PressEvent) => {
@@ -642,9 +821,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       }
       leaveHighlighter();
       if (type === "sticky") {
-        // Entering the note's group starts typing on it (see onChange).
-        insertStickyNote(api);
+        // A new note is written straight away.
+        const note = insertStickyNote(api);
         api.setActiveTool({ type: "selection" });
+        editContainer(note.id);
       } else if (type === "richtext" || type === "code") {
         insertRichBlock(api, { code: type === "code" });
         api.setActiveTool({ type: "selection" });
@@ -657,7 +837,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else api.setActiveTool({ type } as never);
       if (type !== "image") refocus(e);
     },
-    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm],
+    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm, editContainer],
   );
 
   const openFile = useCallback(
@@ -686,7 +866,29 @@ export default function BoardEditor(props: BoardEditorProps) {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
       const target = e.target as HTMLElement | null;
+      // Whatever you do next ends the hold on the container you just left (see Escape below).
+      if (e.key !== "Escape") escapeTo.current = null;
+      // Escape while writing in a note or text box: the edit is kept and the container is selected.
+      if (e.key === "Escape" && target?.matches("textarea.excalidraw-wysiwyg") && h.api) {
+        const edited = h.api.getAppState().editingTextElement;
+        const els = h.api.getSceneElements();
+        const t = edited && els.find((x) => x.id === edited.id);
+        const c = t && ((t as { containerId?: string | null }).containerId ? els.find((x) => x.id === (t as { containerId?: string }).containerId) : containerOf(t, els));
+        escapeTo.current = c && isContainer(c) ? { id: c.id, until: Date.now() + 400 } : null;
+        // The editor closes on this Escape; the board must not also take it (it would reset the selection).
+        if (escapeTo.current) target.addEventListener("keydown", (k) => k.stopPropagation(), { once: true });
+        return;
+      }
       if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      // Enter or F2 on a selected note or text box starts writing in it.
+      const box = (e.key === "Enter" || e.key === "F2") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && canEdit && h.api
+        ? selectedContainer(h.api.getSceneElements().filter((x) => h.api!.getAppState().selectedElementIds[x.id]), h.api.getSceneElements())
+        : null;
+      if (box) {
+        e.preventDefault();
+        e.stopPropagation();
+        return editContainer(box.id);
+      }
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       let handled = true;
@@ -728,7 +930,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, setZen, role, onBoardPage, pages, sceneId, h]);
+  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, setZen, role, onBoardPage, pages, sceneId, h, editContainer]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
@@ -786,7 +988,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     if (canEdit) add("panel", layout.panel === "hidden" ? "Show the properties panel" : "Hide the properties panel", togglePanel, "sliders", `${ALT}2`, "inspector style right sidebar");
     if (canEdit && roomy) add("panel-size", layout.panel === "full" ? "Properties: small bar by the selection" : "Properties: full panel on the right", () => setPanel(layout.panel === "full" ? "compact" : "full"), "sliders", undefined, "compact inspector");
     add("tray", layout.tray === "hidden" ? "Show the toolbar" : "Hide the toolbar", toggleTray, "shapes", `${ALT}3`, "tools bottom tray");
-    add("tray-size", layout.tray === "compact" ? "Toolbar: show labels" : "Toolbar: icons only", () => setTray(layout.tray === "compact" ? "full" : "compact"), "shapes", undefined, "compact tray");
+    add("tray-full", "Toolbar: icons and labels", () => setTray("full"), "textLeft", undefined, "tray layout show labels expanded");
+    add("tray-compact", "Toolbar: icons only", () => setTray("compact"), "shapes", undefined, "tray layout compact");
     group = "Board";
     if (role === "owner" && onBoardPage) add("rename", "Rename board", () => setRenameRequest((n) => n + 1), "pen", "F2", "title name");
     if (role === "owner") add("share", "Share board", () => setDialog("share"), "user", undefined, "invite link collaborate");
@@ -794,6 +997,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`, "download png svg pdf");
     add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
     if (canEdit) add("library", "Show or hide the library", toggleLibrary, "library");
+    add("settings", "Settings", () => router.push("/settings"), "sliders", undefined, "preferences grid default theme");
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
@@ -840,10 +1044,12 @@ export default function BoardEditor(props: BoardEditorProps) {
         { id: "outline", label: "Left panel", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
         ...(canEdit ? ([{ id: "panel", label: "Properties panel", icon: "sliders", shortcut: `${ALT}2`, checked: layout.panel !== "hidden" }] as const) : []),
         { id: "tray", label: "Toolbar", icon: "shapes", shortcut: `${ALT}3`, checked: layout.tray !== "hidden" },
-        { id: "tray-labels", label: "Toolbar labels", icon: "textLeft", checked: layout.tray === "full" },
+        { id: "tray-labels", label: "Toolbar labels", icon: "textLeft", checked: (layout.tray === "hidden" ? layout.lastTray : layout.tray) === "full" },
       ],
     },
-    ...(me.isGuest ? [] : (["separator", { id: "boards", label: "All boards", icon: "boards" }] as const)),
+    "separator",
+    { id: "settings", label: "Settings", icon: "sliders" },
+    ...(me.isGuest ? [] : ([{ id: "boards", label: "All boards", icon: "boards" }] as const)),
   ];
   const onMenu = (id: string) => {
     if (id === "open") fileInput.current?.click();
@@ -856,9 +1062,11 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "zen") toggleZen();
     else if (id === "panel") togglePanel();
     else if (id === "tray") toggleTray();
-    else if (id === "tray-labels") setTray(layout.tray === "full" ? "compact" : "full");
+    // Labels on or off, and the toolbar shown so the change can be seen.
+    else if (id === "tray-labels") setTray((layout.tray === "hidden" ? layout.lastTray : layout.tray) === "full" ? "compact" : "full");
     else if (id === "rename") setRenameRequest((n) => n + 1);
     else if (id === "present") setPresenting(true);
+    else if (id === "settings") router.push("/settings");
     else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
     else if (id === "pages") pages?.setNavigatorOpen(true);
     else if (id !== "background" && id !== "layout") setDialog(id as DialogName);
@@ -883,6 +1091,19 @@ export default function BoardEditor(props: BoardEditorProps) {
   }, [ui, h]);
 
   const ready = engine && ui;
+  const prefs = usePreferences();
+  // "Keep the tool after drawing" from your preferences, once the board is up.
+  const lockedOnce = useRef(false);
+  useEffect(() => {
+    if (!engine || lockedOnce.current) return;
+    lockedOnce.current = true;
+    if (readPreferences().keepTool && !engine.api.getAppState().activeTool.locked) engine.app.toggleLock("ui");
+  }, [engine]);
+  useEffect(() => {
+    if (!ready || namedNew.current || !prefs.nameNewBoards || !isNew || role !== "owner" || !onBoardPage || props.exit || me.isGuest) return;
+    namedNew.current = true;
+    setRenameRequest((n) => n + 1);
+  }, [ready, isNew, role, onBoardPage, props.exit, me.isGuest, prefs.nameNewBoards]);
   return (
     <div className="fixed inset-0 bg-paper text-ink">
       <div ref={stage} className={`engine absolute inset-0 ${ui?.tool === "text" ? "tool-text" : ""}`}>
@@ -922,7 +1143,12 @@ export default function BoardEditor(props: BoardEditorProps) {
         )}
       </div>
 
-      {ui?.count === 0 && canEdit && !presenting && <EmptyBoardHint narrow={narrow} />}
+      {ui?.count === 0 && canEdit && !presenting && prefs.hints && <EmptyBoardHint narrow={narrow} />}
+      {ui?.drawingPath && ui.tool !== "highlighter" && prefs.hints && (
+        <p role="status" className="rise pointer-events-none fixed inset-x-0 top-16 z-30 mx-auto w-fit rounded-full bg-inst px-3.5 py-1.5 text-[13px] text-on-inst-muted shadow-inst">
+          Click to add a bend. <span className="text-on-inst">Click a shape, double-click or press Enter</span> to finish.
+        </p>
+      )}
 
       {/* While presenting, the frames get the whole screen. */}
       <div className={presenting ? "hidden" : "contents"}>
@@ -1019,8 +1245,8 @@ export default function BoardEditor(props: BoardEditorProps) {
           canEdit={canEdit}
           narrow={narrow}
           compact={!roomy || layout.tray === "compact"}
-          onCollapse={() => setTray(layout.tray === "full" && roomy ? "compact" : "hidden")}
-          collapseLabel={layout.tray === "full" && roomy ? "Icons only" : "Hide the toolbar"}
+          density={layout.tray}
+          onLayout={setTray}
           penDetected={ui?.penDetected ?? false}
           penMode={ui?.penMode ?? false}
           libraryOpen={libraryOpen}

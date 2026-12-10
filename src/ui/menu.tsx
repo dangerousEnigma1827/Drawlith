@@ -104,6 +104,7 @@ export function MenuRow({ label, note, icon, swatch, shortcut, checked }: { labe
         <span className="flex-1 truncate">{label}</span>
       )}
       {shortcut && <kbd className="pl-4 text-[12.5px] tracking-[0.02em] text-muted tabular-nums">{shortcut}</kbd>}
+      {checked !== undefined && <span className="sr-only">{checked ? ", on" : ", off"}</span>}
       {checked !== undefined && (
         <span aria-hidden="true" className={`relative ml-1 h-[18px] w-8 shrink-0 rounded-full transition-colors ${checked ? "bg-cobalt" : "bg-paper-3"}`}>
           <span className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[16px]" : "translate-x-[2px]"}`} />

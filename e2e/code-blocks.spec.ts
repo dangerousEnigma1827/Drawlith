@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createBoard, localElements, newSignedInPage, shareToken } from "./helpers";
+import { createBoard, localElements, newSignedInPage, shareToken, addPage } from "./helpers";
 
 const doc = (page: Page) => page.getByRole("textbox", { name: "Document" });
 const code = (page: Page, n = 0) => doc(page).locator(".code-block").nth(n);
@@ -25,8 +25,7 @@ test("code blocks in documents: indentation, languages, highlighting, paste, set
   page.on("pageerror", (e) => errors.push(e.message));
   await createBoard(page);
   await page.getByRole("button", { name: /^Page: / }).click();
-  await page.getByRole("button", { name: "New document" }).click();
-  await page.waitForURL(/&page=/);
+  await addPage(page, "document");
   await page.getByLabel("Page title").fill("Notes");
   await page.keyboard.press("Enter");
   await expect(doc(page)).toBeFocused();

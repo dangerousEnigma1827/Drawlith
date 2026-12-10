@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { readPreferences, savePreferences } from "@/lib/preferences";
 
 export type Theme = "light" | "dark";
-const KEY = "drawlith:theme";
 
 function read(): Theme {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
@@ -18,8 +18,8 @@ export function useTheme() {
     () => "dark" as Theme,
   );
   const setTheme = useCallback((t: Theme) => {
-    document.documentElement.classList.toggle("dark", t === "dark");
-    localStorage.setItem(KEY, t);
+    // The quick switch in the menus is your theme preference too.
+    void savePreferences({ ...readPreferences(), theme: t });
     listeners.forEach((l) => l());
   }, []);
   return [theme, setTheme] as const;

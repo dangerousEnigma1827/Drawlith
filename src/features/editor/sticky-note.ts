@@ -74,7 +74,7 @@ export function selectedNote(selected: readonly ExcalidrawElement[]) {
 
 /** True for a note's shadow or fold: parts that should not be styled on their own. */
 export const isNoteDecoration = (e: ExcalidrawElement) => partOf(e) === "fold" || partOf(e) === "shadow";
-export const isNoteSheet = (e: ExcalidrawElement) => partOf(e) === "note";
+export { isNoteSheet } from "./containers";
 
 /** Changes a note's paper and fold together. */
 export function recolorNote(api: ExcalidrawImperativeAPI, group: string, color: NoteColor) {
@@ -123,7 +123,7 @@ export function freeSpot(api: ExcalidrawImperativeAPI, w: number, h: number) {
 /** A text box hugs what you write: one line tall and 240 wide to start, wrapping at 560. */
 export const TEXT_BOX_FIT: Fit = { minW: 240, minH: 0, maxW: 560 };
 
-/** A text box: a quiet bordered box to write in, which grows and shrinks with its text. */
+/** A text box: a quiet bordered box to write in, which grows and shrinks with its texts (see containers.ts). */
 export function insertTextBox(api: ExcalidrawImperativeAPI) {
   const { x, y } = freeSpot(api, 240, 54);
   const [box, ...rest] = convertToExcalidrawElements([
@@ -133,7 +133,8 @@ export function insertTextBox(api: ExcalidrawImperativeAPI) {
       y,
       width: 240,
       height: 54,
-      backgroundColor: "#ffffff",
+      // See-through by default: a text box is about its words; fill and border are one click away.
+      backgroundColor: "transparent",
       strokeColor: "#ced4da",
       fillStyle: "solid",
       strokeWidth: 1,

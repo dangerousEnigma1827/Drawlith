@@ -149,7 +149,7 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
     if (id === "rename") setRenaming(p.id);
     else if (id === "add-canvas" || id === "add-doc") {
       setCollapsed((c) => new Set([...c].filter((x) => x !== p.id)));
-      void pages.create(id === "add-doc" ? "doc" : "canvas", { parentId: p.id }).then((nid) => nid && close());
+      void pages.create(id === "add-doc" ? "doc" : "canvas", { parentId: p.id, openIt: false }).then(created);
     } else if (id === "up" || id === "down") {
       const step = stepFor(p, id);
       if (step.target) void pages.move(p.id, step.target);
@@ -164,8 +164,36 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
     }
   };
 
+  const hovered = useRef<string | null>(null);
+  // F2 renames the page your keyboard is on, else the one under the pointer, else the first match or the page you are on.
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    const inSearch = t.matches("input[type=search], input:not([aria-label='Page name'])");
+    if (t.matches("input[aria-label='Page name']")) return;
+    const links = [...e.currentTarget.querySelectorAll<HTMLElement>("nav li a")];
+    if (e.key === "F2" && pages.canEdit) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = t.closest<HTMLElement>("li[data-page]")?.dataset.page ?? hovered.current ?? (q ? rows[0]?.page.id : pages.current?.id);
+      if (id) setRenaming(id);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && (inSearch || links.includes(t))) {
+      e.preventDefault();
+      const i = inSearch ? -1 : links.indexOf(t);
+      const next = e.key === "ArrowDown" ? links[i + 1] : i > 0 ? links[i - 1] : null;
+      if (next) next.focus();
+      else if (e.key === "ArrowUp") e.currentTarget.querySelector<HTMLElement>("input")?.focus();
+    }
+  };
+  // A new page is named where it appears, then opened.
+  const [fresh, setFresh] = useState<string | null>(null);
+  const created = (id: string | null) => {
+    if (!id) return;
+    setFresh(id);
+    setRenaming(id);
+  };
+
   return (
-    <div className="flex max-h-[min(640px,calc(100vh-96px))] flex-col">
+    <div className="flex max-h-[min(640px,calc(100vh-96px))] flex-col" onKeyDown={onKeyDown}>
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <Heading slot="title" className="text-[15px] font-semibold">
           Pages
@@ -204,6 +232,9 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
             return (
               <li
                 key={p.id}
+                data-page={p.id}
+                onPointerEnter={() => (hovered.current = p.id)}
+                onPointerLeave={() => hovered.current === p.id && (hovered.current = null)}
                 draggable={canDrag}
                 title={canDrag ? "Drag to move" : undefined}
                 onDragStart={(e) => {
@@ -257,9 +288,15 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                 {renaming === p.id ? (
                   <RenameField
                     page={p}
-                    onDone={(title) => {
+                    onDone={async (title) => {
                       setRenaming(null);
-                      if (title !== null && title.trim() && title.trim() !== p.title) void pages.rename(p.id, title);
+                      const named = title !== null && title.trim() && title.trim() !== p.title ? pages.rename(p.id, title) : null;
+                      if (fresh === p.id) {
+                        setFresh(null);
+                        await named;
+                        pages.open(p.id);
+                        close();
+                      }
                     }}
                   />
                 ) : (
@@ -270,12 +307,6 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                     onDoubleClick={(e) => {
                       if (!pages.canEdit) return;
                       e.preventDefault();
-                      setRenaming(p.id);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key !== "F2" || !pages.canEdit) return;
-                      e.preventDefault();
-                      e.stopPropagation();
                       setRenaming(p.id);
                     }}
                     className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[6px] pr-1 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
@@ -309,8 +340,8 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
 
       {pages.canEdit && (
         <div className={`grid gap-1.5 border-t border-rule p-2 ${DOCS ? "grid-cols-2" : ""}`}>
-          <NewPageButton kind="canvas" pages={pages} close={close} />
-          {DOCS && <NewPageButton kind="doc" pages={pages} close={close} />}
+          <NewPageButton kind="canvas" pages={pages} onCreated={created} />
+          {DOCS && <NewPageButton kind="doc" pages={pages} onCreated={created} />}
         </div>
       )}
 
@@ -349,7 +380,7 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
   );
 }
 
-function NewPageButton({ kind, pages, close }: { kind: "canvas" | "doc"; pages: PagesApi; close(): void }) {
+function NewPageButton({ kind, pages, onCreated }: { kind: "canvas" | "doc"; pages: PagesApi; onCreated(id: string | null): void }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -357,9 +388,9 @@ function NewPageButton({ kind, pages, close }: { kind: "canvas" | "doc"; pages: 
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        const id = await pages.create(kind);
+        const id = await pages.create(kind, { openIt: false });
         setBusy(false);
-        if (id) close();
+        onCreated(id);
       }}
       className="flex h-9 items-center justify-center gap-2 rounded-[8px] text-[14px] font-medium hover:bg-table disabled:opacity-60"
     >

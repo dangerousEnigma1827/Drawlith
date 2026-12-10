@@ -19,10 +19,10 @@ export const viewport: Viewport = {
   themeColor: "#1a1b20",
 };
 
-// Applies the theme before first paint so there is no flash: dark unless light was chosen.
+// Applies the theme before first paint so there is no flash: dark unless light (or a light system) was chosen.
 // Marks a browser that holds an account session, so "/" opens on your boards, not the landing page.
 // Also points Excalidraw at the self-hosted fonts in /public/fonts.
-const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var d=document.documentElement,t;try{t=localStorage.getItem("drawlith:theme");for(var k in localStorage)if(/^sb-.+-auth-token$/.test(k)){var s=JSON.parse(localStorage.getItem(k));if(s&&s.user&&!s.user.is_anonymous)d.dataset.account=""}}catch(e){}if(t!=="light")d.classList.add("dark")`;
+const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var d=document.documentElement,t;try{t=localStorage.getItem("drawlith:theme");for(var k in localStorage)if(/^sb-.+-auth-token$/.test(k)){var s=JSON.parse(localStorage.getItem(k));if(s&&s.user&&!s.user.is_anonymous)d.dataset.account=""}if(/"reducedMotion":true/.test(localStorage.getItem("drawlith:prefs")||""))d.classList.add("reduce-motion")}catch(e){}if(t==="system"?matchMedia("(prefers-color-scheme: dark)").matches:t!=="light")d.classList.add("dark")`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

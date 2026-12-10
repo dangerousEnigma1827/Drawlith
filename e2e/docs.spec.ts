@@ -1,12 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { admin, createBoard, newSignedInPage, waitForSaved } from "./helpers";
+import { admin, createBoard, newSignedInPage, waitForSaved, addPage } from "./helpers";
 
 const doc = (page: Page) => page.getByRole("textbox", { name: "Document" });
 
 async function newDocument(page: Page, title: string) {
   await page.getByRole("button", { name: /^Page: / }).click();
-  await page.getByRole("button", { name: "New document" }).click();
-  await page.waitForURL(/&page=/);
+  await addPage(page, "document");
   await page.getByLabel("Page title").fill(title);
   await page.keyboard.press("Enter");
   await expect(doc(page)).toBeFocused();

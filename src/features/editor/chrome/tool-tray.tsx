@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover, TooltipTrigger, type PressEvent } from "react-aria-components";
+import { Button as AriaButton, Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, TooltipTrigger, type PressEvent } from "react-aria-components";
 import { Keys, Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import { menuItemClass, MenuRow } from "@/ui/menu";
 import { ShapeFamily } from "./shape-picker";
+import type { TrayLayout } from "../layout";
 
 export type Tool = { type: string; icon: IconName; label: string; key: string; hint: string };
 
@@ -51,8 +52,8 @@ export function ToolTray({
   onLock,
   onPenMode,
   onLibrary,
-  onCollapse,
-  collapseLabel = "Hide the toolbar",
+  density,
+  onLayout,
 }: {
   tool: string;
   locked: boolean;
@@ -67,9 +68,10 @@ export function ToolTray({
   onLock(): void;
   onPenMode(): void;
   onLibrary(): void;
-  /** Labels off, then away entirely. */
-  onCollapse?(): void;
-  collapseLabel?: string;
+  /** The toolbar's chosen density; labels show only where there is room ("compact" is then forced). */
+  density?: TrayLayout;
+  /** Labels on or off, or the toolbar away; the chevron switches labels, the More menu has all three. */
+  onLayout?(l: TrayLayout | "hidden"): void;
 }) {
   const [line, setLine] = useState<Tool>(TOOLS.arrow);
   const [text, setText] = useState<Tool>(TOOLS.text);
@@ -137,6 +139,7 @@ export function ToolTray({
               if (key === "lock") onLock();
               else if (key === "pen") onPenMode();
               else if (key === "library") onLibrary();
+              else if (key.startsWith("layout:")) onLayout?.(key.slice(7) as TrayLayout | "hidden");
               else onTool(key);
             }}
           >
@@ -158,22 +161,47 @@ export function ToolTray({
                 <MenuRow label="Draw only with the pen" icon="pen" checked={penMode} />
               </MenuItem>
             )}
+            {onLayout && !narrow && (
+              <MenuSection aria-label="Toolbar">
+                <Header className="mt-1 border-t border-rule px-2.5 pt-2 pb-1 text-[12px] font-medium text-muted">Toolbar</Header>
+                {!compact || density === "compact" ? (
+                  <>
+                    <MenuItem id="layout:full" textValue="Icons and labels" className={menuItemClass()}>
+                      <MenuRow label="Icons and labels" icon="textLeft" checked={density === "full"} />
+                    </MenuItem>
+                    <MenuItem id="layout:compact" textValue="Icons only" className={menuItemClass()}>
+                      <MenuRow label="Icons only" icon="shapes" checked={density === "compact"} />
+                    </MenuItem>
+                  </>
+                ) : null}
+                <MenuItem id="layout:hidden" textValue="Hide toolbar" className={menuItemClass()}>
+                  <MenuRow label="Hide toolbar" icon="eye" shortcut="Alt+3" />
+                </MenuItem>
+              </MenuSection>
+            )}
           </Menu>
         </Popover>
       </MenuTrigger>
-      {onCollapse && !narrow && (
+      {onLayout && !narrow && (
         <>
           <TrayDivider />
-          <TooltipTrigger delay={350} closeDelay={0}>
-            <AriaButton
-              aria-label={collapseLabel}
-              onPress={onCollapse}
-              className="grid h-12 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
-            >
-              <Icon name="down" size={16} />
-            </AriaButton>
-            <Tip placement="top" title={collapseLabel} hint="The layout menu and Alt+3 bring it back." />
-          </TooltipTrigger>
+          {(() => {
+            // Where labels can't fit, the chevron puts the toolbar away; elsewhere it switches labels on and off.
+            const next = compact && density !== "compact" ? "hidden" : density === "full" ? "compact" : "full";
+            const label = next === "hidden" ? "Hide the toolbar" : next === "compact" ? "Icons only" : "Show labels";
+            return (
+              <TooltipTrigger delay={350} closeDelay={0}>
+                <AriaButton
+                  aria-label={label}
+                  onPress={() => onLayout(next)}
+                  className="grid h-12 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
+                >
+                  <Icon name={next === "full" ? "next" : "back"} size={16} />
+                </AriaButton>
+                <Tip placement="top" title={label} hint="More layouts are under More. Alt+3 hides or shows the toolbar." />
+              </TooltipTrigger>
+            );
+          })()}
         </>
       )}
     </Tray>

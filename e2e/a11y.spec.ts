@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createBoard, drawRectangle, newSignedInPage } from "./helpers";
+import { createBoard, drawRectangle, newSignedInPage, addPage } from "./helpers";
 
 // The canvas itself is Excalidraw's; we check our own chrome around it.
 const audit = async (page: Page) => {
@@ -38,8 +38,7 @@ test("the page navigator and a document pass axe", async ({ browser }) => {
   await createBoard(page);
   await page.getByRole("button", { name: /^Page: / }).click();
   const navigator = await audit(page);
-  await page.getByRole("button", { name: "New document" }).click();
-  await page.waitForURL(/&page=/);
+  await addPage(page, "document");
   await page.getByLabel("Page title").fill("Notes");
   await page.keyboard.press("Enter");
   await page.keyboard.type("# Heading");

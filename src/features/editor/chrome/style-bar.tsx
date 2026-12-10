@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
 import { canFit, fitOf } from "../autosize";
 import { NOTE_COLORS, selectedNote } from "../sticky-note";
+import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
@@ -42,13 +43,7 @@ const FILLS: Swatch[] = [
   ...HUES.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name]),
 ];
 
-export const BACKGROUNDS = [
-  ["#ffffff", "White"],
-  ["#faf9f6", "Paper"],
-  ["#f2f3f5", "Grey"],
-  ["#eef3fb", "Blueprint"],
-  ["#eff7f1", "Mint"],
-] as const;
+export { BACKGROUNDS } from "@/lib/preferences";
 
 const WITH_FILL = new Set(["rectangle", "diamond", "ellipse", "freedraw", "line", "embeddable", "iframe"]);
 const WITH_LINE = new Set(["rectangle", "diamond", "ellipse", "freedraw", "arrow", "line", "embeddable", "iframe"]);
@@ -122,6 +117,8 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
   return {
     /** A selected sticky note is styled as a note: paper colour and text, not as its parts. */
     note: selectedNote(sel),
+    /** A selected note or text box: a container whose texts, paper and border are styled apart. */
+    box: selectedContainer(sel, [...all.values()]),
     /** Highlighter strokes are styled as a marker: its colour and thickness. */
     highlights: sel.length > 0 && sel.every(isHighlight),
     /** Regular polygons from the library, whose sides can be changed. */
@@ -145,6 +142,7 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
     fillColor: common(fills, (e) => fillColorOf(e) ?? "transparent", fillColorOf(pen) ?? "transparent"),
     fillPattern: common(fills, (e) => (e.fillStyle === "solid" ? undefined : e.fillStyle), pen.fillStyle === "solid" ? "hachure" : pen.fillStyle),
     width: value((e) => e.strokeWidth, "strokeWidth"),
+    textInk: common(texts, (e) => e.strokeColor, null as string | null),
   };
 }
 type Model = ReturnType<typeof styleModel>;
@@ -239,7 +237,12 @@ export function StyleBar({
           <HighlightControls m={m} run={run} />
         </Pop>
       )}
-      {!note && !m.highlights && !m.onlyMedia && (
+      {m.box && (
+        <Pop label="Text colour and border" face={<span className="text-[15px] leading-none font-semibold" style={{ textDecoration: "underline", textDecorationColor: m.textInk ?? undefined, textDecorationThickness: 3 }}>A</span>} onDone={onDone}>
+          <BoxControls m={m} run={run} />
+        </Pop>
+      )}
+      {!note && !m.box && !m.highlights && !m.onlyMedia && (
         <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={m.stroke} ring />} onDone={onDone}>
           <StrokeControls m={m} run={run} />
         </Pop>
@@ -268,6 +271,8 @@ export function StyleBar({
       {sel.length > 0 && (
         <>
           {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
+          {m.box && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
+          {m.box && isTextBox(m.box) && <Act icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
@@ -320,6 +325,8 @@ export function PropertiesPanel({
     ? sel.length === 1 ? "Highlight" : `${sel.length} highlights`
     : m.note
     ? "Sticky note"
+    : m.box && isTextBox(m.box)
+    ? "Text box"
     : !sel.length
     ? `Next ${(TYPE_NAMES[ui.tool] ?? "shape").toLowerCase()}`
     : oneShape(sel)
@@ -345,6 +352,8 @@ export function PropertiesPanel({
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
         {sel.length > 0 && (
           <>
+            {m.box && <PanelAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
+            {m.box && isTextBox(m.box) && <PanelAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
             <PanelAct icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
             <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           </>
@@ -359,7 +368,8 @@ export function PropertiesPanel({
         ) : (
           <>
             {m.note && <NoteControls m={m} run={run} />}
-            {!m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
+            {m.box && <BoxControls m={m} run={run} />}
+            {!m.note && !m.box && !m.onlyMedia && <StrokeControls m={m} run={run} />}
             {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
             {m.polygons.length > 0 && <SidesControl m={m} run={run} />}
             {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
@@ -389,6 +399,31 @@ function NoteControls({ m, run }: { m: Model; run: Run }) {
         onPick={(paper) => run("drawlith:noteColor", { group: note.group, color: NOTE_COLORS.find((c) => c.paper === paper) })}
       />
     </Section>
+  );
+}
+
+const BORDERS: Swatch[] = [["transparent", "None"], ...STROKES];
+
+/** A note's or text box's own text colour and border, apart from each other. */
+function BoxControls({ m, run }: { m: Model; run: Run }) {
+  const box = m.box!;
+  return (
+    <>
+      <ColorPicker title="Text colour" colors={STROKES} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />
+      <ColorPicker title="Border" colors={BORDERS} value={box.strokeColor} onPick={(color) => run("drawlith:border", { color })} />
+      {m.note && box.strokeColor !== "transparent" && (
+        <Options
+          title="Border weight"
+          value={box.strokeWidth}
+          options={[
+            [1, "Fine", <LineGlyph key="1" w={1} />],
+            [2, "Medium", <LineGlyph key="2" w={2.2} />],
+            [4, "Heavy", <LineGlyph key="4" w={4} />],
+          ]}
+          onPick={(width) => run("drawlith:border", { width })}
+        />
+      )}
+    </>
   );
 }
 
@@ -620,11 +655,11 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
       />
       {m.sel.some(canFit) && (
         <Options
-          title="Shape size"
+          title={m.box ? "Size" : "Shape size"}
           value={common(m.sel.filter(canFit), (e) => (fitOf(e) ? "fit" : "fixed"), "fixed")}
           options={[
-            ["fit", "Fits the text", <span key="f" className="text-[13px] font-medium">Fit text</span>],
-            ["fixed", "Stays as drawn", <span key="x" className="text-[13px] font-medium">Fixed</span>],
+            ["fit", "Grows and shrinks with its text", <span key="f" className="text-[13px] font-medium">Auto-fit</span>],
+            ["fixed", "Keeps the size you give it", <span key="x" className="text-[13px] font-medium">Fixed</span>],
           ]}
           onPick={(v) => run("drawlith:fit", v === "fit")}
         />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { readPreferences } from "@/lib/preferences";
 
 /**
  * How much of the screen the board's chrome takes, remembered across visits:
@@ -11,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
  * Zen mode hides all of it for this visit; your layout comes back when you leave it.
  */
 export type Size = "full" | "compact" | "hidden";
+export type TrayLayout = Exclude<Size, "hidden">;
 export type Layout = {
   outline: boolean;
   panel: Size;
@@ -22,29 +24,37 @@ export type Layout = {
 
 const KEY = "drawlith:layout";
 
+/** Settings changed the default layout: boards opened from now on start with it. */
+export function resetLayout() {
+  localStorage.removeItem(KEY);
+}
+
 function read(): Layout {
+  // Until you change the layout on a device, it is the one in your preferences.
+  const p = readPreferences();
   const base: Layout = {
-    outline: false,
-    panel:
-      localStorage.getItem("drawlith:panel") === "off" ? "compact" : "full",
-    tray: "full",
+    outline: p.outline,
+    panel: localStorage.getItem("drawlith:panel") === "off" ? "compact" : p.properties,
+    tray: p.toolbar,
     zen: false,
-    lastPanel: "full",
-    lastTray: "full",
+    lastPanel: p.properties === "compact" ? "compact" : "full",
+    lastTray: p.toolbar === "compact" ? "compact" : "full",
   };
   try {
     const saved = JSON.parse(
       localStorage.getItem(KEY) ?? "{}",
     ) as Partial<Layout>;
+    // The dashboard once kept "grid" or "list" under this key.
+    if (!saved || typeof saved !== "object") return base;
     const size = (v: unknown, d: Size): Size =>
       v === "full" || v === "compact" || v === "hidden" ? v : d;
     return {
       ...base,
-      outline: saved.outline === true,
+      outline: typeof saved.outline === "boolean" ? saved.outline : base.outline,
       panel: size(saved.panel, base.panel),
       tray: size(saved.tray, base.tray),
-      lastPanel: saved.lastPanel === "compact" ? "compact" : "full",
-      lastTray: saved.lastTray === "compact" ? "compact" : "full",
+      lastPanel: saved.lastPanel === "compact" ? "compact" : saved.lastPanel === "full" ? "full" : base.lastPanel,
+      lastTray: saved.lastTray === "compact" ? "compact" : saved.lastTray === "full" ? "full" : base.lastTray,
     };
   } catch {
     return base;

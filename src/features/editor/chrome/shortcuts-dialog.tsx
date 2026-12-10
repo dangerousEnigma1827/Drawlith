@@ -25,6 +25,8 @@ const GROUPS: [string, Row[]][] = [
       ["Text", ["T"], "or double-click the board"],
       ["Sticky note", ["N"]],
       ["Text box", ["B"]],
+      ["Write in the selected note or text box", ["Enter", "F2"], "Escape keeps it selected"],
+      ["Finish an arrow or line drawn point by point", ["Enter"], "or click a shape, or double-click"],
       ["Rich text block", ["M"]],
       ["Frame", ["F"]],
       ["Image", ["9"]],
@@ -81,7 +83,7 @@ const GROUPS: [string, Row[]][] = [
       ["Leave Zen mode", ["Esc"], "with nothing selected"],
       ["Show or hide the left panel", [`${ALT}1`]],
       ["Show or hide the properties panel", [`${ALT}2`]],
-      ["Show or hide the toolbar", [`${ALT}3`]],
+      ["Show or hide the toolbar", [`${ALT}3`], "it comes back as it was, with or without labels"],
     ],
   ],
   [
@@ -89,7 +91,7 @@ const GROUPS: [string, Row[]][] = [
     [
       ["Search commands", [`${MOD}/`]],
       ["Find text on the board", [`${MOD}F`], "Enter for the next match"],
-      ["Rename the board or page", ["F2"], "or double-click its name"],
+      ["Rename the board, or the page under the pointer in Pages", ["F2"], "or double-click its name"],
       ["Export", [`${MOD}${SHIFT}E`]],
       ["Open a file", [`${MOD}O`]],
       ["This list", ["?"]],

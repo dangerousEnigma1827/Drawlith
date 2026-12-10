@@ -13,7 +13,11 @@
  */
 
 type Tagged = CanvasRenderingContext2D & {
-  drawlith?: { element?: { type: string; containerId?: string | null }; map?: Map<string, { backgroundColor?: string }>; dark: boolean };
+  drawlith?: {
+    element?: { type: string; containerId?: string | null; groupIds?: readonly string[] };
+    map?: Map<string, { backgroundColor?: string; groupIds?: readonly string[]; isDeleted?: boolean; customData?: Record<string, unknown> }>;
+    dark: boolean;
+  };
 };
 
 const BACKGROUND: Record<string, string> = { "#ffffff": "#121212" };
@@ -34,8 +38,14 @@ export function isLightFill(color: string | undefined) {
 
 function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
   const el = tag.element;
-  if (el?.type !== "text" || !el.containerId) return false;
-  return isLightFill(tag.map?.get(el.containerId)?.backgroundColor);
+  if (el?.type !== "text") return false;
+  if (el.containerId) return isLightFill(tag.map?.get(el.containerId)?.backgroundColor);
+  // A text written into a note or text box sits on that container's paper.
+  const g = el.groupIds?.[0];
+  if (!g || !tag.map) return false;
+  for (const c of tag.map.values())
+    if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox)) return isLightFill(c.backgroundColor);
+  return false;
 }
 
 let installed = false;

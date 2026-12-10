@@ -56,7 +56,8 @@ test("rich text blocks on the canvas: write, undo, duplicate, share, export", as
 
   // Double-click to write again.
   const box = (await blocks(page).first().boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height + 200);
+  // Empty board above the block (below it is the toolbar).
+  await page.mouse.click(box.x + box.width / 2, box.y - 120);
   await page.mouse.dblclick(box.x + 40, box.y + 20);
   await expect(page.locator(".rich-block [contenteditable=true]")).toHaveCount(1);
 

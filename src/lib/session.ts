@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { setLocalUser } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
+import { pullPreferences } from "@/lib/preferences";
 
 export type SessionState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; session: Session };
 
@@ -14,6 +15,8 @@ export function useSession(): SessionState {
     const sb = supabase();
     const apply = (session: Session | null) => {
       if (session) setLocalUser(session.user.id);
+      // Preferences set on another device arrive with the account.
+      if (session && !session.user.is_anonymous) void pullPreferences();
       setState(session ? { status: "signed-in", session } : { status: "signed-out" });
     };
     sb.auth.getSession().then(({ data }) => apply(data.session));

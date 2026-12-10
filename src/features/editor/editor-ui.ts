@@ -17,6 +17,8 @@ export interface EditorUi {
   penMode: boolean;
   background: string;
   editingText: boolean;
+  /** An arrow or line is being drawn point by point (it was started with a click, not a drag). */
+  drawingPath: boolean;
   contextMenu: AppState["contextMenu"];
 }
 
@@ -118,9 +120,10 @@ export function readUi(elements: readonly ExcalidrawElement[], s: AppState): Edi
     penMode: s.penMode,
     background: s.viewBackgroundColor,
     editingText: !!s.editingTextElement,
+    drawingPath: !!s.multiElement,
     contextMenu: s.contextMenu,
   };
-  const key = JSON.stringify([ui.tool, ui.locked, ui.zoom, count, selKey, current, ui.gridOn, ui.snapOn, ui.penDetected, ui.penMode, ui.background, ui.editingText, !!ui.contextMenu]);
+  const key = JSON.stringify([ui.tool, ui.locked, ui.zoom, count, selKey, current, ui.gridOn, ui.snapOn, ui.penDetected, ui.penMode, ui.background, ui.editingText, ui.drawingPath, !!ui.contextMenu]);
   return { ...ui, key, selected };
 }
 

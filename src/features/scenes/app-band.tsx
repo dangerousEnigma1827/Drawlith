@@ -57,6 +57,7 @@ export function AppBand({ email, search, onNew }: { email: string; search?: Reac
           items={[
             { heading: email },
             { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
+            { id: "settings", label: "Settings", icon: "sliders" },
             { id: "trash", label: "Trash", icon: "trash" },
             "separator",
             { id: "signout", label: "Sign out", icon: "signout" },
@@ -64,6 +65,7 @@ export function AppBand({ email, search, onNew }: { email: string; search?: Reac
           onAction={async (id) => {
             if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
             if (id === "trash") router.push("/trash");
+            if (id === "settings") router.push("/settings");
             if (id === "signout") {
               await supabase().auth.signOut();
               router.replace("/login");

@@ -51,6 +51,11 @@ export class DocSync {
 
   constructor(private o: DocSyncOptions) {}
 
+  /** Closed for good: a page shown again (React re-runs its effects) needs a new one. */
+  get isClosed() {
+    return this.closed;
+  }
+
   private get key() {
     return `doc:${this.o.pageId}`;
   }

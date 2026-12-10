@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { admin, createBoard, drawRectangle, newSignedInPage, serverElements, waitForSaved } from "./helpers";
+import { admin, createBoard, drawRectangle, newSignedInPage, serverElements, waitForSaved, addPage } from "./helpers";
 
 const navigator = (page: Page) => page.getByRole("dialog", { name: "Pages" });
 async function openNavigator(page: Page) {
@@ -22,8 +22,7 @@ test("a board holds several canvas pages you can add, nest, rename, trash and sh
 
   // Add a second canvas page; it opens, empty, and keeps its own drawing.
   await openNavigator(page);
-  await navigator(page).getByRole("button", { name: "New canvas" }).click();
-  await page.waitForURL(/&page=/);
+  await addPage(page, "canvas");
   const second = pageId(page)!;
   await expect(page.getByRole("button", { name: "Page: Untitled canvas. Show all pages" })).toBeVisible();
   await drawRectangle(page, 500, 300);
@@ -44,6 +43,9 @@ test("a board holds several canvas pages you can add, nest, rename, trash and sh
   await navigator(page).getByRole("button", { name: "Wireframes actions" }).click();
   await page.getByRole("menuitem", { name: "Add a page inside" }).click();
   await page.getByRole("menuitem", { name: "Canvas", exact: true }).click();
+  // Named first, in place; Enter keeps the suggested name and opens it.
+  await expect(navigator(page).getByLabel("Page name")).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.waitForURL((u) => u.searchParams.get("page") !== second);
   const child = pageId(page)!;
   const rows = await admin().from("scenes").select("id, board_id, parent_page_id, title").eq("board_id", boardId);
@@ -102,4 +104,38 @@ test("a board holds several canvas pages you can add, nest, rename, trash and sh
   await expect(guest.getByText("This board isn't available")).toBeVisible();
 
   expect(errors).toEqual([]);
+});
+
+test("naming: a new board and a new page are named in place, and F2 renames a page in Pages", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const { page } = await newSignedInPage(browser, "naming");
+  await page.goto("/");
+  await page.getByRole("button", { name: "New board" }).first().click();
+  await page.waitForURL(/\/board\?id=/);
+  // The name is selected: typing replaces it, Enter keeps it.
+  const name = page.getByRole("textbox", { name: "Board name" });
+  await expect(name).toBeFocused();
+  await page.keyboard.type("Roadmap");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Board name: Roadmap. Rename" })).toBeVisible();
+  const boardId = new URL(page.url()).searchParams.get("id")!;
+  await expect.poll(async () => (await admin().from("scenes").select("name").eq("id", boardId).single()).data?.name).toBe("Roadmap");
+
+  // A new page: named first, typed name kept.
+  await openNavigator(page);
+  await navigator(page).getByRole("button", { name: "New canvas" }).click();
+  await expect(navigator(page).getByLabel("Page name")).toBeFocused();
+  await page.keyboard.type("Q1");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/&page=/);
+  await expect(page.getByRole("button", { name: "Page: Q1. Show all pages" })).toBeVisible();
+
+  // F2 in Pages renames the page under the pointer.
+  await openNavigator(page);
+  await navigator(page).getByRole("link", { name: "Q1" }).hover();
+  await page.keyboard.press("F2");
+  await expect(navigator(page).getByLabel("Page name")).toBeFocused();
+  await page.keyboard.type("Q1 plan");
+  await page.keyboard.press("Enter");
+  await expect(navigator(page).getByRole("link", { name: "Q1 plan" })).toBeVisible();
 });

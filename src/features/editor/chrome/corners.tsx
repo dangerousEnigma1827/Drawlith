@@ -123,6 +123,11 @@ export function BoardChip({
 }
 
 /** The board's name: click, double-click or F2 to rename in place. */
+/** Once named, keys go back to the board so you can start drawing straight away. */
+const backToBoard = (editing: boolean) => {
+  if (!editing && document.activeElement === document.body) document.querySelector<HTMLElement>(".excalidraw-container")?.focus();
+};
+
 function BoardName({ name, canRename, onRename, request }: { name: string; canRename: boolean; onRename(n: string): void; request: number }) {
   if (!canRename) return <h1 className="truncate px-1.5 text-[14px] font-semibold">{name}</h1>;
   return (
@@ -132,6 +137,7 @@ function BoardName({ name, canRename, onRename, request }: { name: string; canRe
       request={request}
       clickToRename
       onCommit={onRename}
+      onEditingChange={backToBoard}
       className="h-9 max-w-[min(360px,40vw)] truncate rounded-[8px] px-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
       inputClassName="mx-0.5 h-8 text-[14px] font-semibold"
     />

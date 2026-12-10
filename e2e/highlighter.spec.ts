@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createBoard, localElements, newSignedInPage, type LocalElement } from "./helpers";
+import { createBoard, localElements, newSignedInPage, type LocalElement, addPage } from "./helpers";
 
 const scene = async (page: Page) => {
   await page.waitForTimeout(400);
@@ -107,8 +107,7 @@ test("highlighting words in a document and in a rich text block", async ({ brows
 
   // In a document: the bar's highlighter, a colour of choice, and the shortcut.
   await page.getByRole("button", { name: /^Page: / }).click();
-  await page.getByRole("button", { name: "New document" }).click();
-  await page.waitForURL(/&page=/);
+  await addPage(page, "document");
   await page.getByLabel("Page title").fill("Notes");
   await page.keyboard.press("Enter");
   const doc = page.getByRole("textbox", { name: "Document" });

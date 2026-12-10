@@ -126,6 +126,11 @@ export async function createBoard(page: Page) {
   await page.getByRole("button", { name: "New board" }).first().click();
   await page.waitForURL(/\/board\?id=/);
   await expect(page.locator("canvas.interactive")).toBeVisible();
+  // A new board opens with its name ready to type; keep "Untitled" and go back to the board.
+  const name = page.getByRole("textbox", { name: "Board name" });
+  await name.waitFor({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await expect(name).toHaveCount(0);
   return sceneIdFrom(page);
 }
 
@@ -133,4 +138,16 @@ export async function shareToken(sceneId: string, role: "viewer" | "editor") {
   const { data, error } = await admin().from("share_links").select("token").eq("scene_id", sceneId).eq("role", role).single();
   if (error) throw error;
   return data.token as string;
+}
+
+/**
+ * Adds a page from the open Pages panel. A new page is named first (its name field opens,
+ * selected); Enter keeps the suggested name and opens the page.
+ */
+export async function addPage(page: Page, kind: "document" | "canvas") {
+  await page.getByRole("button", { name: `New ${kind}` }).click();
+  const name = page.getByRole("textbox", { name: "Page name" });
+  await expect(name).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/&page=/);
 }

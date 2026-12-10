@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { admin, createBoard, drawRectangle, newSignedInPage, serverElements, waitForSaved } from "./helpers";
+import { admin, createBoard, drawRectangle, newSignedInPage, serverElements, waitForSaved, addPage } from "./helpers";
 
 const doc = (page: Page) => page.getByRole("textbox", { name: "Document" });
 const block = (page: Page, n = 0) => doc(page).locator(".drawing-block").nth(n);
@@ -17,8 +17,7 @@ test("drawings in documents: new ones belong to the document, linked canvases st
 
   // A document with a new drawing.
   await page.getByRole("button", { name: /^Page: / }).click();
-  await page.getByRole("button", { name: "New document" }).click();
-  await page.waitForURL(/&page=/);
+  await addPage(page, "document");
   const docId = new URL(page.url()).searchParams.get("page")!;
   await page.getByLabel("Page title").fill("Design notes");
   await page.keyboard.press("Enter");

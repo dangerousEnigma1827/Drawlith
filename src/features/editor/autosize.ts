@@ -1,6 +1,7 @@
 import { FONT_FAMILY, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
+import { containerOf, membersOf } from "./containers";
 
 /**
  * Shapes that fit their text. A rectangle with a label grows as you type (wider up to `maxW`,
@@ -79,6 +80,13 @@ export function layout(text: Pick<ExcalidrawTextElement, "originalText" | "fontS
   return { w, h: Math.max(fit.minH, Math.ceil(th + 2 * PAD)), text: lines.join("\n"), tw, th };
 }
 
+/** A fixed-width text wrapped to a new width: its lines, width and height. */
+export function rewrap(t: ExcalidrawTextElement, width: number) {
+  const font = fontOf(t);
+  const lines = wrap(t.originalText, width, (s) => widthOf(s, font));
+  return { width, height: lines.length * t.fontSize * t.lineHeight, text: lines.join("\n") };
+}
+
 // ---------------------------------------------------------------------------
 
 const resized = new Set<string>();
@@ -92,8 +100,19 @@ export function fitScene(elements: readonly ExcalidrawElement[], s: AppState): E
   const byId = new Map(elements.map((e) => [e.id, e]));
   const edited = s.editingTextElement;
   const editing = edited && "containerId" in edited ? (edited.containerId ?? null) : null;
-  const scope = new Set([...Object.keys(s.selectedElementIds), ...(editing ? [editing] : [])]);
+  // Writing one of a container's further texts fits that container too.
+  const holder = edited && !editing ? containerOf(byId.get(edited.id) ?? edited, elements)?.id : undefined;
+  const scope = new Set([...Object.keys(s.selectedElementIds), ...(editing ? [editing] : []), ...(holder ? [holder] : [])]);
   const changed: ExcalidrawElement[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  // A sticky note's shadow follows its sheet, fitted or not.
+  const shadowTo = (c: ExcalidrawElement, rect: { x: number; y: number; width: number; height: number }) => {
+    for (const sh of elements) {
+      if (sh.isDeleted || !c.groupIds[0] || sh.groupIds[0] !== c.groupIds[0] || (sh.customData as { drawlithNote?: string } | undefined)?.drawlithNote !== "shadow") continue;
+      const want = { x: rect.x, y: rect.y + SHADOW_DROP, width: rect.width, height: rect.height };
+      if (!near(sh.x, want.x) || !near(sh.y, want.y) || !near(sh.width, want.width) || !near(sh.height, want.height)) changed.push(newElementWith(sh, want));
+    }
+  };
 
   for (const id of scope) {
     const c = byId.get(id);
@@ -114,35 +133,49 @@ export function fitScene(elements: readonly ExcalidrawElement[], s: AppState): E
     // Shapes fitted before hugging kept the size they were drawn at as a floor, so short text
     // never moved them. Writing in one now lets it follow the text; a width you dragged stays.
     else if (fit && editing === c.id && !isNote && !custom?.drawlithTextBox && fit.minW < fit.maxW && (fit.minW > 0 || fit.minH > 0)) fit = { minW: 0, minH: 0, maxW: fit.maxW };
-    if (!fit) continue;
+    if (!fit) {
+      shadowTo(c, c);
+      continue;
+    }
 
     const textId = c.boundElements!.find((b) => b.type === "text")!.id;
     const t = byId.get(textId) as ExcalidrawTextElement | undefined;
+    const members = membersOf(c, elements);
+    const hasLabel = !!t && !t.isDeleted && !!t.originalText;
     // An empty label keeps the shape as drawn, so a fresh rectangle doesn't collapse when you start.
-    if (!t || t.isDeleted || !t.originalText) continue;
-    const l = layout(t, fit);
+    if (!hasLabel && !members.length) continue;
+    const l = hasLabel ? layout(t, fit) : { w: Math.max(fit.minW, c.width), h: fit.minH, text: "", tw: 0, th: 0 };
     // Sideways the shape grows from the side its text is anchored to (centred text both ways);
     // downwards always from the top, as the engine grows it while typing. Centring vertically
     // too would chase the engine's own growth and walk the shape down the board.
-    const cx = t.textAlign === "left" ? c.x : t.textAlign === "right" ? c.x + c.width - l.w : c.x + (c.width - l.w) / 2;
+    const align = hasLabel ? t.textAlign : "left";
+    const cx = align === "left" ? c.x : align === "right" ? c.x + c.width - l.w : c.x + (c.width - l.w) / 2;
     const cy = c.y;
-    const x = t.textAlign === "left" ? cx + PAD : t.textAlign === "right" ? cx + l.w - PAD - l.tw : cx + (l.w - l.tw) / 2;
-    const y = t.verticalAlign === "top" ? cy + PAD : t.verticalAlign === "bottom" ? cy + l.h - PAD - l.th : cy + (l.h - l.th) / 2;
+    const x = align === "left" ? cx + PAD : align === "right" ? cx + l.w - PAD - l.tw : cx + (l.w - l.tw) / 2;
+    const y = !hasLabel ? cy + PAD : t.verticalAlign === "top" ? cy + PAD : t.verticalAlign === "bottom" ? cy + l.h - PAD - l.th : cy + (l.h - l.th) / 2;
 
-    const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
-    const sameFit = JSON.stringify(fitOf(c)) === JSON.stringify(fit);
-    if (!sameFit || !near(c.width, l.w) || !near(c.height, l.h) || !near(c.x, cx) || !near(c.y, cy)) {
-      changed.push(newElementWith(c, { x: cx, y: cy, width: l.w, height: l.h, customData: { ...c.customData, drawlithFit: fit } }));
+    // Further texts: ones below the label move with its bottom edge, so a growing label never covers
+    // them, and the container takes in all of them (a note only grows down; it wraps its texts).
+    const was = hasLabel ? t.y + t.height : cy;
+    const push = hasLabel ? y + l.th - was : 0;
+    let w = l.w;
+    let h = l.h;
+    for (const m of members) {
+      const my = m.y + (push && m.y >= was - 1 ? push : 0);
+      const mx = m.x + (cx - c.x);
+      if (!isNote) w = Math.max(w, Math.ceil(mx + m.width - cx + PAD));
+      h = Math.max(h, Math.ceil(my + m.height - cy + PAD));
+      if (!near(mx, m.x) || !near(my, m.y)) changed.push(newElementWith(m, { x: mx, y: my }));
     }
-    if (t.text !== l.text || !near(t.x, x) || !near(t.y, y) || !near(t.width, l.tw) || !near(t.height, l.th)) {
+
+    const sameFit = JSON.stringify(fitOf(c)) === JSON.stringify(fit);
+    if (!sameFit || !near(c.width, w) || !near(c.height, h) || !near(c.x, cx) || !near(c.y, cy)) {
+      changed.push(newElementWith(c, { x: cx, y: cy, width: w, height: h, customData: { ...c.customData, drawlithFit: fit } }));
+    }
+    if (hasLabel && (t.text !== l.text || !near(t.x, x) || !near(t.y, y) || !near(t.width, l.tw) || !near(t.height, l.th))) {
       changed.push(newElementWith(t, { text: l.text, x, y, width: l.tw, height: l.th }));
     }
-    // A sticky note's shadow follows its sheet.
-    for (const sh of elements) {
-      if (sh.isDeleted || !c.groupIds[0] || sh.groupIds[0] !== c.groupIds[0] || (sh.customData as { drawlithNote?: string } | undefined)?.drawlithNote !== "shadow") continue;
-      const want = { x: cx, y: cy + SHADOW_DROP, width: l.w, height: l.h };
-      if (!near(sh.x, want.x) || !near(sh.y, want.y) || !near(sh.width, want.width) || !near(sh.height, want.height)) changed.push(newElementWith(sh, want));
-    }
+    shadowTo(c, { x: cx, y: cy, width: w, height: h });
   }
   return changed.length ? changed : null;
 }

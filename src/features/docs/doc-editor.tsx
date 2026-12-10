@@ -68,26 +68,36 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     return { set: (e: Editor | null) => void (current = e), get: () => current };
   });
 
-  const sync = useMemo(
-    () =>
-      new DocSync({
-        pageId,
-        userId: me.userId,
-        canEdit,
-        me: { sessionId, userId: me.userId, name: me.name, color: colorFor(me.userId) },
-        text: () => live.get()?.getText({ blockSeparator: "\n" }) ?? "",
-        onStatus: setStatus,
-        onPeers: setPeers,
-      }),
-    [pageId, me.userId, me.name, canEdit, sessionId, live],
-  );
+  const make = () =>
+    new DocSync({
+      pageId,
+      userId: me.userId,
+      canEdit,
+      me: { sessionId, userId: me.userId, name: me.name, color: colorFor(me.userId) },
+      text: () => live.get()?.getText({ blockSeparator: "\n" }) ?? "",
+      onStatus: setStatus,
+      onPeers: setPeers,
+    });
+  const syncKey = `${pageId}|${me.userId}|${me.name}|${canEdit}`;
+  const [held, setHeld] = useState(() => ({ key: syncKey, sync: make() }));
+  if (held.key !== syncKey) setHeld({ key: syncKey, sync: make() });
+  const sync = held.sync;
   useEffect(() => {
+    // React may run this again for the same page (Strict Mode, or a page hidden and shown again):
+    // a closed sync can't reopen, so the page gets a new one.
+    if (sync.isClosed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time swap of a closed instance, not derived state
+      setHeld((h) => (h.sync === sync ? { key: h.key, sync: make() } : h));
+      setReady(false);
+      return;
+    }
     let alive = true;
     void sync.open().then(() => alive && setReady(true));
     return () => {
       alive = false;
       void sync.close();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- make() only reads what syncKey names
   }, [sync]);
 
   // Leaving with unsent changes: the browser asks first.

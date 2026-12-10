@@ -9,6 +9,7 @@ import { Dialog } from "@/ui/dialog";
 import { Icon, type IconName } from "@/ui/icons";
 import { DropMenu, type MenuEntry } from "@/ui/menu";
 import { InlineRename } from "@/ui/inline-rename";
+import { BOARDS_VIEW_KEY, readPreferences } from "@/lib/preferences";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import {
   createFolder,
@@ -69,10 +70,13 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; items: SceneItem[] } | null>(null);
-  const [sort, setSort] = useState<Sort>(() => (localStorage.getItem("drawlith:sort") as Sort | null) ?? "updated");
+  const [sort, setSort] = useState<Sort>(() => (localStorage.getItem("drawlith:sort") as Sort | null) ?? readPreferences().boardsSort);
   useEffect(() => localStorage.setItem("drawlith:sort", sort), [sort]);
-  const [layout, setLayout] = useState<"grid" | "list">(() => (localStorage.getItem("drawlith:layout") === "list" ? "list" : "grid"));
-  useEffect(() => localStorage.setItem("drawlith:layout", layout), [layout]);
+  const [layout, setLayout] = useState<"grid" | "list">(() => {
+    const v = localStorage.getItem(BOARDS_VIEW_KEY) ?? (localStorage.getItem("drawlith:layout") === "list" ? "list" : null);
+    return v === "list" || v === "grid" ? v : readPreferences().boardsView;
+  });
+  useEffect(() => localStorage.setItem(BOARDS_VIEW_KEY, layout), [layout]);
   // Selection belongs to the current view; navigating or searching starts fresh.
   const scope = `${folderId}|${view}|${query}`;
   const [selection, setSelection] = useState<{ scope: string; keys: Set<string> }>({ scope, keys: new Set() });

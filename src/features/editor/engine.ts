@@ -41,6 +41,8 @@ export interface Engine {
   focus(): void;
   /** Start typing into a shape's label (or a text element), as a double-click would. */
   editText(id: string): void;
+  /** Start a new text at a point on the board, as the Text tool would; inside a group, if given. */
+  addText(sceneX: number, sceneY: number, group?: string): void;
 }
 
 export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLElement): Promise<Engine> {
@@ -79,13 +81,31 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         return true;
       },
       focus: () => a.focusContainer(),
+      addText(sceneX, sceneY, group) {
+        // A new text joins the group being edited: start once the engine has rendered that.
+        api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: group ?? null } as never });
+        let tries = 0;
+        const start = () => {
+          if ((api.getAppState().editingGroupId ?? undefined) !== group && ++tries < 20) return void setTimeout(start, 16);
+          a.startTextEditing({ sceneX, sceneY, insertAtParentCenter: false });
+        };
+        setTimeout(start, 0);
+      },
       editText(id) {
         // After the engine has applied the selection that usually comes just before this.
         setTimeout(() => {
           const el = api.getSceneElements().find((e) => e.id === id);
           if (!el) return;
-          api.updateScene({ appState: { selectedElementIds: { [id]: true } } as never });
-          setTimeout(() => a.startTextEditing({ sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2, container: el.type === "text" ? undefined : el }), 0);
+          // Alone in the selection (inside its group, if it has one), so the engine edits its own text.
+          api.updateScene({ appState: { selectedElementIds: { [id]: true }, selectedGroupIds: {}, editingGroupId: el.groupIds[0] ?? null } as never });
+          // The engine reads the selection from its rendered state: start once it has landed.
+          let tries = 0;
+          const start = () => {
+            const ids = Object.keys(api.getAppState().selectedElementIds);
+            if ((ids.length !== 1 || ids[0] !== id) && ++tries < 20) return void setTimeout(start, 16);
+            a.startTextEditing({ sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2, container: el.type === "text" ? undefined : el });
+          };
+          start();
         }, 0);
       },
     });
