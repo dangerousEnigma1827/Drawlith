@@ -323,11 +323,12 @@ kbd {
   color: var(--on-inst);
 }
 
-/* Motion answers an action: instruments rise from their anchor, documents settle in. */
+/* Motion answers an action: instruments rise from their anchor, documents settle in.
+   `translate`, not `transform`: the style bar is placed by its transform, which an animated one would override. */
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    translate: 0 4px;
   }
 }
 @keyframes settle {

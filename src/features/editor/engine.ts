@@ -1,4 +1,5 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { placeCaret, type Point } from "./text-caret";
 
 /**
  * Bridge to Excalidraw's built-in actions (styling, undo, grouping, alignment, zoom, ...),
@@ -39,8 +40,8 @@ export interface Engine {
   run(name: string, value?: unknown, source?: "ui" | "contextMenu"): boolean;
   /** Give the canvas keyboard focus back (after a pointer click on Drawlith chrome). */
   focus(): void;
-  /** Start typing into a shape's label (or a text element), as a double-click would. */
-  editText(id: string): void;
+  /** Start typing into a shape's label (or a text element): at the end, or at the point double-clicked. */
+  editText(id: string, at?: Point): void;
   /** Start a new text at a point on the board, as the Text tool would; inside a group, if given. */
   addText(sceneX: number, sceneY: number, group?: string): void;
 }
@@ -91,7 +92,7 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         };
         setTimeout(start, 0);
       },
-      editText(id) {
+      editText(id, at) {
         // After the engine has applied the selection that usually comes just before this.
         setTimeout(() => {
           const el = api.getSceneElements().find((e) => e.id === id);
@@ -104,6 +105,7 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
             const ids = Object.keys(api.getAppState().selectedElementIds);
             if ((ids.length !== 1 || ids[0] !== id) && ++tries < 20) return void setTimeout(start, 16);
             a.startTextEditing({ sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2, container: el.type === "text" ? undefined : el });
+            if (at) placeCaret(container, at);
           };
           start();
         }, 0);

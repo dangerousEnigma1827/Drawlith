@@ -52,6 +52,7 @@ import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, re
 import { canFit, fitScene, hugging, PAD, rewrap } from "./autosize";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
+import { placeCaret } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
 import { OutlinePanel } from "./chrome/outline-panel";
 import { Presenter } from "./chrome/present";
@@ -179,8 +180,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   // A text being added to a container through Add text: the group it joins.
   const adding = useRef<{ groupIds: string[]; until: number } | null>(null);
   const editContainer = useCallback((id: string) => engineRef.current?.editText(id), []);
-  // When the board was last double-clicked: entering a group then means "write here" (see onChange).
-  const doubleClicked = useRef(0);
+  // When and where the board was last double-clicked: entering a group then means "write here" (see onChange).
+  const doubleClicked = useRef({ time: 0, x: 0, y: 0 });
   const [view] = useState(createViewStore);
   const [libraryItems, setLibraryItems] = useState<LibraryItems>([]);
   const [folderName, setFolderName] = useState<string | null>(null);
@@ -569,7 +570,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       stage.current?.classList.toggle("ink-on-light", isLightFill(box?.backgroundColor));
       const group = appState.editingGroupId;
       if (!group) noteEdit.current = null;
-      else if (group !== noteEdit.current && !appState.editingTextElement && Date.now() - doubleClicked.current < 600) {
+      else if (group !== noteEdit.current && !appState.editingTextElement && Date.now() - doubleClicked.current.time < 600) {
         // Double-clicking a note, text box or library shape starts writing on it: on the text you
         // double-clicked, if it is one of the container's further texts, else on its own text.
         const hit = Object.keys(appState.selectedElementIds).map((id) => elements.find((e) => e.id === id)).filter(Boolean);
@@ -577,7 +578,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         const sheet = member ?? elements.find((e) => !e.isDeleted && e.groupIds[0] === group && (isContainer(e) || isShapeLabel(e)));
         if (sheet) {
           noteEdit.current = group;
-          engineRef.current?.editText(sheet.id);
+          engineRef.current?.editText(sheet.id, doubleClicked.current);
         }
       }
       // Shapes that fit their text follow it as you type; merged into the same undo step. The fit is
@@ -791,13 +792,17 @@ export default function BoardEditor(props: BoardEditorProps) {
   useEffect(() => (engine && stage.current ? installDrawingGuard(stage.current, engine, () => highlighter.current.on) : undefined), [engine]);
   useEffect(() => {
     const el = stage.current;
-    const mark = () => (doubleClicked.current = Date.now());
+    const mark = (e: MouseEvent) => (doubleClicked.current = { time: Date.now(), x: e.clientX, y: e.clientY });
+    // By now the engine has opened its editor if it was going to (groups open theirs from onChange).
+    const caret = (e: MouseEvent) => el && e.target instanceof HTMLCanvasElement && placeCaret(el, { x: e.clientX, y: e.clientY });
     // A click after leaving a note's text is a new choice: stop holding the note selected.
     const release = () => (escapeTo.current = null);
     el?.addEventListener("dblclick", mark, true);
+    window.addEventListener("dblclick", caret);
     window.addEventListener("pointerdown", release, true);
     return () => {
       el?.removeEventListener("dblclick", mark, true);
+      window.removeEventListener("dblclick", caret);
       window.removeEventListener("pointerdown", release, true);
     };
   }, []);
