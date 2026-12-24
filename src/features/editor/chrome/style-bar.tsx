@@ -10,12 +10,13 @@ import { canFit, fitOf } from "../autosize";
 import { NOTE_COLORS, selectedNote } from "../sticky-note";
 import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
+import { Options, Section, type Run } from "./panel-parts";
+import { PositionControls } from "./position-controls";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
-export type Run = (action: string, value?: unknown) => void;
 type Swatch = readonly [string, string];
 
 /** Ten hues, each in four shades from a pale fill to a deep ink. */
@@ -284,6 +285,7 @@ export function StyleBar({
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
             <Arrange selected={sel} run={run} onLibrary={onLibrary} />
             <Opacity value={m.value((e) => e.opacity, "opacity")} onChange={(o) => run("changeOpacity", o)} />
+            <PositionControls selected={sel} all={[...all.values()]} run={run} />
           </Pop>
         </>
       )}
@@ -384,6 +386,7 @@ export function PropertiesPanel({
           </>
         )}
         {!marker && <Opacity value={sel.length ? m.value((e) => e.opacity, "opacity") : m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />}
+        {sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />}
         {sel.length > 0 && <Arrange selected={sel} run={run} onLibrary={onLibrary} />}
       </div>
     </aside>
@@ -761,18 +764,6 @@ function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) 
 // ---------------------------------------------------------------------------
 // Panel parts (paper)
 
-function Section({ title, value, children }: { title: string; value?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2.5">
-      <h3 className="flex items-baseline justify-between gap-3 text-[13px] font-semibold">
-        {title}
-        {value && <span className="truncate font-normal text-muted">{value}</span>}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 const RECENT_KEY = "drawlith:recent-colors";
 function readRecent(): string[] {
   try {
@@ -911,35 +902,6 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
         );
       })}
     </div>
-  );
-}
-
-/** A labelled row of choices; the current choice is named next to the title. */
-function Options<T extends string | number>({ title, value, options, onPick }: { title: string; value: T | null; options: [T, string, ReactNode, string?][]; onPick(v: T): void }) {
-  const current = options.find(([v]) => v === value)?.[1] ?? (value === null ? "Mixed" : "");
-  return (
-    <Section title={title} value={current}>
-      <div role="group" aria-label={title} className="flex gap-1 rounded-[10px] bg-paper-2 p-1">
-        {options.map(([v, name, glyph, hint]) => {
-          const on = value === v;
-          return (
-            <TooltipTrigger key={String(v)} delay={500} closeDelay={0}>
-              <AriaButton
-                aria-label={name}
-                aria-pressed={on}
-                onPress={() => onPick(v)}
-                className={`grid h-9 flex-1 place-items-center rounded-[7px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
-                  on ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "text-ink data-[hovered]:bg-paper-3"
-                }`}
-              >
-                {glyph}
-              </AriaButton>
-              <Tip placement="top" title={name} hint={hint} />
-            </TooltipTrigger>
-          );
-        })}
-      </div>
-    </Section>
   );
 }
 

@@ -7,6 +7,8 @@
 // 3. It selects the whole text whenever text editing starts. Now only a blank text (a new note's
 //    placeholder space) is selected, so typing replaces it; anything else opens with a caret, which
 //    a double-click places where it landed (see src/features/editor/text-caret.ts).
+// 4. It exports the engine's own move and resize helpers as one object, `drawlithEngine`, so exact
+//    positions keep arrows, labels and frames attached (see src/features/editor/geometry.ts).
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PADDING = 12;
@@ -35,4 +37,29 @@ for (const [file, pattern, replacement] of edits) {
   if (out === null) throw new Error(`patch-excalidraw: ${pattern} not found in ${file}; update this script for the new engine version`);
   writeFileSync(file, out);
 }
-console.log(`Excalidraw patched: text padding ${PADDING}px, screen drawing tagged for dark mode, text opens with a caret`);
+
+// The helpers are found by the shape of their code, because the production build renames them.
+const helpers = {
+  resizeSingleElement: /([\w$]+)=\((?:[\w$]+,){7}\{shouldInformMutation:[\w$]+=!0,shouldMaintainAspectRatio:/g,
+  resizeMultipleElements: /([\w$]+)=\((?:[\w$]+,){5}\{shouldMaintainAspectRatio:[\w$]+=!1,shouldResizeFromCenter:[\w$]+=!1,flipByX:/g,
+  updateBoundElements: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+\)=>\{let\{newSize:[\w$]+,simultaneouslyUpdated:[\w$]+\}=[\w$]+\?\?\{\}/g,
+  redrawTextBoundingBox: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+,[\w$]+=!0\)=>\{let [\w$]+,[\w$]+=\{x:/g,
+  updateFrameMembershipOfSelectedElements: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+\)=>\{let [\w$]+=[\w$]+\.scene\.getSelectedElements\(\{selectedElementIds/g,
+  getElementsInResizingFrame: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)=>\{let [\w$]+=[\w$]+\([\w$]+,[\w$]+\.id\),[\w$]+=new Set\([\w$]+\)/g,
+  replaceAllElementsInFrame: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)=>[\w$]+\([\w$]+\([\w$]+,[\w$]+\),[\w$]+,[\w$]+,[\w$]+\.state\)\.slice\(\)/g,
+};
+const MARK = "\n/* drawlithEngine */ ";
+for (const [file, prodBuild] of [[prod, true], [dev, false]]) {
+  // Written afresh each time, so a changed list replaces the old one.
+  const src = readFileSync(file, "utf8").split(MARK)[0];
+  const fields = Object.entries(helpers).map(([name, shape]) => {
+    const found = prodBuild ? [...src.matchAll(shape)].map((m) => m[1]) : src.includes(`\nvar ${name} = (`) ? [name] : [];
+    if (found.length !== 1) throw new Error(`patch-excalidraw: ${name} found ${found.length} times in ${file}; update this script for the new engine version`);
+    return `${name}: ${found[0]}`;
+  });
+  writeFileSync(file, `${src}${MARK}export const drawlithEngine = { ${fields.join(", ")} };\n`);
+  const index = `${dist}/${prodBuild ? "prod" : "dev"}/index.js`;
+  const chunk = file.split("/").pop();
+  writeFileSync(index, `${readFileSync(index, "utf8").split(MARK)[0]}${MARK}export { drawlithEngine } from "./${chunk}";\n`);
+}
+console.log(`Excalidraw patched: text padding ${PADDING}px, screen drawing tagged for dark mode, text opens with a caret, move and resize helpers exported`);

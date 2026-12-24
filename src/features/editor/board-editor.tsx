@@ -64,6 +64,7 @@ import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
+import { moveTo, rotateTo, sizeTo } from "./geometry";
 import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
@@ -769,6 +770,18 @@ export default function BoardEditor(props: BoardEditorProps) {
         const swap = new Map(changed.map((e) => [e.id, e]));
         api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => swap.get(e.id) ?? e), captureUpdate: capture });
       };
+      if (action === "drawlith:move") {
+        const { axis, value: to, done } = value as { axis: "x" | "y"; value: number; done: boolean };
+        return moveTo(engine, axis, to, done);
+      }
+      if (action === "drawlith:size") {
+        const { side, value: to, ratio, done } = value as { side: "w" | "h"; value: number; ratio: boolean; done: boolean };
+        return sizeTo(engine, side, to, ratio, done);
+      }
+      if (action === "drawlith:rotate") {
+        const { value: to, done } = value as { value: number; done: boolean };
+        return rotateTo(engine, to, done);
+      }
       if (action === "drawlith:noteColor") {
         const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
         recolorNote(api, group, color);
