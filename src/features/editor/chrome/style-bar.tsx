@@ -12,6 +12,7 @@ import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
 import { Options, Section, type Run } from "./panel-parts";
 import { PositionControls } from "./position-controls";
+import { SpacingControls } from "./spacing-controls";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
@@ -283,7 +284,7 @@ export function StyleBar({
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
-            <Arrange selected={sel} run={run} onLibrary={onLibrary} />
+            <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />
             <Opacity value={m.value((e) => e.opacity, "opacity")} onChange={(o) => run("changeOpacity", o)} />
             <PositionControls selected={sel} all={[...all.values()]} run={run} />
           </Pop>
@@ -387,7 +388,7 @@ export function PropertiesPanel({
         )}
         {!marker && <Opacity value={sel.length ? m.value((e) => e.opacity, "opacity") : m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />}
         {sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />}
-        {sel.length > 0 && <Arrange selected={sel} run={run} onLibrary={onLibrary} />}
+        {sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />}
       </div>
     </aside>
   );
@@ -962,7 +963,7 @@ function Opacity({ value, onChange }: { value: number | null; onChange(v: number
   );
 }
 
-function Arrange({ selected, run, onLibrary }: { selected: readonly ExcalidrawElement[]; run: Run; onLibrary(): void }) {
+function Arrange({ selected, editingGroup, run, onLibrary }: { selected: readonly ExcalidrawElement[]; editingGroup: string | null; run: Run; onLibrary(): void }) {
   const many = selected.length > 1;
   const grouped = selected.some((e) => e.groupIds.length > 0);
   const locked = selected.every((e) => e.locked);
@@ -1013,6 +1014,7 @@ function Arrange({ selected, run, onLibrary }: { selected: readonly ExcalidrawEl
           </div>
         </Section>
       )}
+      <SpacingControls selected={selected} editingGroup={editingGroup} run={run} />
       <div className="-mx-2 border-t border-rule pt-2">
         {many && !grouped && item("group", "Group", () => run("group"), `${MOD}G`)}
         {grouped && item("ungroup", "Ungroup", () => run("ungroup"), `${MOD}${SHIFT}G`)}

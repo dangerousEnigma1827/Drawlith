@@ -118,3 +118,37 @@ test("a frame brings its contents, a note its text and shadow, a locked shape st
   await page.getByRole("button", { name: "Lock in place" }).click();
   await expect(field(page, "X, from the left")).toBeDisabled();
 });
+
+test("spacing: an exact gap, one undo, and Tidy up treats a note as one piece", async ({ browser }) => {
+  const { page } = await newSignedInPage(browser, "spacing");
+  await createBoard(page);
+  const at = { type: "rectangle", angle: 0, version: 1, strokeColor: "#1b1d23", backgroundColor: "#d0ebff", fillStyle: "solid", width: 100, height: 60 };
+  await pasteElements(page, [
+    { ...at, id: "a", x: 0, y: 0 },
+    { ...at, id: "b", x: 130, y: 8 },
+    { ...at, id: "c", x: 300, y: 0 },
+    { ...at, id: "d", x: 6, y: 100, groupIds: ["g"] },
+    { ...at, id: "e", x: 26, y: 120, groupIds: ["g"] },
+  ]);
+  const gaps = (els: LocalElement[]) => {
+    const [a, b, c] = els;
+    return [b.x - a.x - a.width, c.x - b.x - b.width].map(Math.round);
+  };
+  await page.waitForTimeout(400);
+  let els = await elements(page);
+  expect(gaps(els)).toEqual([30, 70]);
+  await field(page, "Space across").focus();
+  await expect(page.getByText("70", { exact: true })).toBeVisible();
+  await set(page, "Space across", "24");
+  expect(gaps(await elements(page))).toEqual([24, 24]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(gaps(await elements(page))).toEqual([30, 70]);
+
+  await page.getByRole("button", { name: "Tidy up" }).click();
+  els = await elements(page);
+  const [a, b, c, d, e] = els;
+  expect([b.y, c.y]).toEqual([a.y, a.y]);
+  expect(d.x).toBeCloseTo(a.x, 1);
+  // The two grouped shapes kept their places next to each other.
+  expect([e.x - d.x, e.y - d.y].map(Math.round)).toEqual([20, 20]);
+});

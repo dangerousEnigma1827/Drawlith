@@ -64,7 +64,9 @@ import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
-import { moveTo, rotateTo, sizeTo } from "./geometry";
+import { moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
+import { spaceOut, tidyUp, type Axis } from "./arrange";
+import { GapMarks } from "./chrome/spacing-controls";
 import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
@@ -169,6 +171,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   /** The element being made (drawn, clicked point by point, or typed), until it is finished. */
   const making = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
+  /** The gaps drawn on the board while their number is being changed. */
+  const [gapAxis, setGapAxis] = useState<Axis | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
@@ -778,6 +782,13 @@ export default function BoardEditor(props: BoardEditorProps) {
         const { side, value: to, ratio, done } = value as { side: "w" | "h"; value: number; ratio: boolean; done: boolean };
         return sizeTo(engine, side, to, ratio, done);
       }
+      if (action === "drawlith:showGaps") return setGapAxis(value as Axis | null);
+      if (action === "drawlith:gap" || action === "drawlith:tidy") {
+        const units = unitsOf(sel(), st0.editingGroupId);
+        if (action === "drawlith:tidy") return moveUnits(engine, units, tidyUp(units));
+        const { axis, value: gap, done } = value as { axis: Axis; value: number; done: boolean };
+        return moveUnits(engine, units, spaceOut(units, axis, gap), done);
+      }
       if (action === "drawlith:rotate") {
         const { value: to, done } = value as { value: number; done: boolean };
         return rotateTo(engine, to, done);
@@ -1249,6 +1260,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           }
         />
         {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onPlaced={() => (pen.current = basePen.current)} onDone={() => setTool("selection")} />}
+        {gapAxis && ui && ui.selected.length > 1 && <GapMarks selected={ui.selected} editingGroup={ui.editingGroup} axis={gapAxis} view={view} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
         {ready && canEdit && !presenting && !zen && layout.panel !== "hidden" && (
           <StyleBar
