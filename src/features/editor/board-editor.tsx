@@ -66,6 +66,9 @@ import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
 import { setOpacity, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
+import { applyLook, copiedLook, copyLook, lookOf, savedStyles, type Look } from "./look";
+import { StyleRoller } from "./chrome/style-roller";
+import { PromptDialog } from "@/ui/prompt-dialog";
 import { spaceOut, tidyUp, type Axis } from "./arrange";
 import { GapMarks } from "./chrome/spacing-controls";
 import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
@@ -172,6 +175,9 @@ export default function BoardEditor(props: BoardEditorProps) {
   /** The element being made (drawn, clicked point by point, or typed), until it is finished. */
   const making = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
+  /** The style being given to other shapes by clicking them, and the one being named to save. */
+  const [roller, setRoller] = useState<Look | null>(null);
+  const [naming, setNaming] = useState<Look | null>(null);
   /** The gaps drawn on the board while their number is being changed. */
   const [gapAxis, setGapAxis] = useState<Axis | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -793,6 +799,15 @@ export default function BoardEditor(props: BoardEditorProps) {
         const { side, value: to, ratio, done } = value as { side: "w" | "h"; value: number; ratio: boolean; done: boolean };
         return sizeTo(engine, side, to, ratio, done);
       }
+      if (action === "drawlith:useStyle") return void applyLook(engine, new Set(sel().map((e) => e.id)), value as Look);
+      if (action === "drawlith:saveStyle") return setNaming(lookOf(sel(), api.getSceneElements()));
+      if (action === "drawlith:roller") {
+        const look = lookOf(sel(), api.getSceneElements());
+        if (!look) return;
+        copyLook(look);
+        api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null } as never, captureUpdate: CaptureUpdateAction.NEVER });
+        return setRoller(look);
+      }
       if (action === "drawlith:showGaps") return setGapAxis(value as Axis | null);
       if (action === "drawlith:gap" || action === "drawlith:tidy") {
         const units = unitsOf(sel(), st0.editingGroupId);
@@ -922,6 +937,32 @@ export default function BoardEditor(props: BoardEditorProps) {
   // Bullets, checkboxes and list continuation while typing on the board.
   useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
   useEffect(() => (engine ? installEngineToasts(engine.api) : undefined), [engine]);
+  // Copy and paste style, from their keys and the menu, carry everything a style is here (see look.ts).
+  useEffect(() => {
+    if (!engine || !canEdit) return;
+    const { api, app } = engine;
+    const chosen = () => api.getSceneElements().filter((e) => api.getAppState().selectedElementIds[e.id]);
+    const say = (message: string) => api.setToast({ message, duration: TOAST_MS.info, closable: true });
+    const replace = (name: string, perform: () => void) =>
+      api.registerAction({
+        ...app.actionManager.actions[name],
+        perform: () => {
+          // After the engine is done with this key, which clears its messages.
+          setTimeout(perform);
+          return false;
+        },
+      } as never);
+    replace("copyStyles", () => {
+      const look = lookOf(chosen(), api.getSceneElements());
+      if (look) copyLook(look);
+      say(look ? "Style copied. Select something else and paste it." : "Select a shape or a text to copy its style.");
+    });
+    replace("pasteStyles", () => {
+      const look = copiedLook();
+      if (look) void applyLook(engine, new Set(chosen().map((e) => e.id)), look);
+      else say("Copy a style first.");
+    });
+  }, [engine, canEdit]);
   // Drawings end with their gesture: a click on a shape ends an arrow there, a lost release is delivered.
   useEffect(() => (engine && stage.current ? installDrawingGuard(stage.current, engine, () => highlighter.current.on) : undefined), [engine]);
   // A click on text that is already selected starts writing in it.
@@ -959,6 +1000,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       const api = h.api;
       if (!api) return;
       disarm();
+      setRoller(null);
       if (type.startsWith("shape:")) {
         // Library shapes are drawn by dragging over the board (see the overlay below).
         api.setActiveTool({ type: "selection" });
@@ -1065,6 +1107,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else if (e.altKey && key === "/") {
         // The engine's statistics panel is part of its hidden interface.
       } else if (mod || e.altKey) handled = false;
+      else if (e.key === "Escape" && roller) setRoller(null);
       else if (e.key === "Escape" && armed.current) disarm();
       else if (e.key === "Escape" && zenRef.current && !Object.keys(h.api?.getAppState().selectedElementIds ?? {}).length) setZen(false);
       else if (e.key === "?") setDialog("shortcuts");
@@ -1083,7 +1126,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, setZen, role, onBoardPage, pages, sceneId, h, editContainer]);
+  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, setZen, role, onBoardPage, pages, sceneId, h, editContainer, roller]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
@@ -1285,6 +1328,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           }
         />
         {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onPlaced={() => (pen.current = basePen.current)} onDone={() => setTool("selection")} />}
+        {roller && engine && !presenting && <StyleRoller look={roller} engine={engine} onDone={() => setRoller(null)} />}
         {gapAxis && ui && ui.selected.length > 1 && <GapMarks selected={ui.selected} editingGroup={ui.editingGroup} axis={gapAxis} view={view} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
         {ready && canEdit && !presenting && !zen && layout.panel !== "hidden" && (
@@ -1501,6 +1545,16 @@ export default function BoardEditor(props: BoardEditorProps) {
         />
       )}
       {dialog === "export" && h.api && <ExportDialog api={h.api} name={name} onClose={() => setDialog(null)} />}
+      {naming && (
+        <PromptDialog
+          title="Save style"
+          label="Name"
+          initial={`Style ${savedStyles.get().length + 1}`}
+          submitLabel="Save"
+          onSubmit={(styleName) => savedStyles.set([...savedStyles.get(), { id: crypto.randomUUID(), name: styleName.slice(0, 60), look: naming }])}
+          onClose={() => setNaming(null)}
+        />
+      )}
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
       {dialog === "commands" && (
         <CommandPalette

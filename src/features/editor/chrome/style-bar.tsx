@@ -11,6 +11,8 @@ import { isNoteDecoration, NOTE_COLORS, selectedNote } from "../sticky-note";
 import { canRound } from "../finish";
 import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
+import { lookOf } from "../look";
+import { SavedStyles } from "./style-roller";
 import { Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
 import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
@@ -130,6 +132,8 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
     polygons: sel.filter((e) => shapeOf(e)?.sides),
     /** Library outlines are lines; rounding a line's corners would melt the shape into a blob. */
     outlines: sel.some((e) => e.type === "line" && shapeOf(e)),
+    /** What copying this style would copy. */
+    look: sel.length ? lookOf(sel, [...all.values()]) : null,
     sel,
     types,
     texts,
@@ -287,6 +291,7 @@ export function StyleBar({
           {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
           {m.box && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
           {m.box && isTextBox(m.box) && <Act icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+          {m.look && <Act icon="roller" label="Copy this style to others" onPress={() => run("drawlith:roller")} />}
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
@@ -370,6 +375,7 @@ export function PropertiesPanel({
           <>
             {m.box && <PanelAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
             {m.box && isTextBox(m.box) && <PanelAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+            {m.look && <PanelAct icon="roller" label="Copy this style to others" shortcut={`${MOD}${ALT}C`} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
             <PanelAct icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
             <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           </>
@@ -383,6 +389,7 @@ export function PropertiesPanel({
           <HighlightControls m={m} run={run} />
         ) : (
           <>
+            {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
             {m.note && <NoteControls m={m} run={run} />}
             {m.box && <BoxControls m={m} run={run} />}
             {!m.note && !m.box && !m.onlyMedia && <StrokeControls m={m} run={run} />}
@@ -996,6 +1003,7 @@ function Arrange({ selected, editingGroup, run, onLibrary }: { selected: readonl
         {item("flipV", "Flip vertically", () => run("flipVertical"), `${SHIFT}V`)}
         {!many && item("link", "Add link…", () => run("hyperlink"), `${MOD}K`)}
         {item(locked ? "unlock" : "lock", locked ? "Unlock" : "Lock in place", () => run("toggleElementLock"), `${MOD}${SHIFT}L`)}
+        {item("palette", "Save style…", () => run("drawlith:saveStyle"))}
         {item("library", "Add to library", () => {
           run("addToLibrary");
           onLibrary();

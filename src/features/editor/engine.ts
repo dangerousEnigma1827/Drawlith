@@ -1,3 +1,4 @@
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { TOAST_MS } from "@/lib/toast";
 import { placeCaret, type Point } from "./text-caret";
@@ -32,6 +33,8 @@ export interface EngineApp {
   /** The step positions round to while moving, drawing and resizing; null for none. */
   getEffectiveGridSize(): number | null;
   focusContainer(): void;
+  /** The topmost element at a point of the board, as a click would pick it. */
+  getElementAtPosition(x: number, y: number): ExcalidrawElement | null;
   togglePenMode(force: boolean | null): void;
   startTextEditing(opts: { sceneX: number; sceneY: number; container?: unknown; insertAtParentCenter?: boolean }): void;
   toggleLock(source?: "keyboard" | "ui"): void;
