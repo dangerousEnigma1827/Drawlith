@@ -105,7 +105,8 @@ for (const kind of KINDS)
     await page.mouse.click(...EMPTY);
     await expect.soft(panel(page), "click on the empty board deselects").toHaveCount(0, { timeout: 3000 });
 
-    // One click selects; another, later, still does not start editing.
+    // One click selects. Another, however much later, starts writing in a text, note or text box; the
+    // label of a shape or arrow still takes a double-click.
     const t = await textEl(page);
     const line = t.text.split("\n").findIndex((l) => l.includes("bravo"));
     const col = t.text.split("\n")[line].indexOf("bravo") + 3;
@@ -117,7 +118,12 @@ for (const kind of KINDS)
     await page.screenshot({ path: `test-results/selected-${kind.name.replace(" ", "-")}.png` });
     await page.mouse.click(...at);
     await page.waitForTimeout(400);
-    await expect.soft(editor(page), "a second, slow click does not edit").toHaveCount(0);
+    const label = kind.name.endsWith("label");
+    await expect.soft(editor(page), "a second, slow click").toHaveCount(label ? 0 : 1);
+    if (!label) {
+      const c = await caret(page);
+      expect.soft([c.focused, c.end - c.start], "with a caret, nothing selected").toEqual([true, 0]);
+    }
     await page.mouse.click(...EMPTY);
     await page.waitForTimeout(500);
 

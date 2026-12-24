@@ -50,6 +50,7 @@ import { activateRichBlock, insertRichBlock, RichBlock } from "@/features/docs/c
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
 import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
 import { canFit, fitScene, hugging, PAD, rewrap } from "./autosize";
+import { installClickToEdit } from "./click-to-edit";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
 import { placeCaret, type Point } from "./text-caret";
@@ -859,6 +860,11 @@ export default function BoardEditor(props: BoardEditorProps) {
   useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
   // Drawings end with their gesture: a click on a shape ends an arrow there, a lost release is delivered.
   useEffect(() => (engine && stage.current ? installDrawingGuard(stage.current, engine, () => highlighter.current.on) : undefined), [engine]);
+  // A click on text that is already selected starts writing in it.
+  useEffect(() => {
+    if (!engine || !canEdit || !stage.current) return;
+    return installClickToEdit(stage.current, engine, (e) => (noteEdit.current = e.groupIds[0] ?? null));
+  }, [engine, canEdit]);
   useEffect(() => {
     const el = stage.current;
     const mark = (e: MouseEvent) => (doubleClicked.current = { time: Date.now(), x: e.clientX, y: e.clientY });

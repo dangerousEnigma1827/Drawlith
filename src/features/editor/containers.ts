@@ -10,8 +10,8 @@ import { isLightFill } from "./dark-canvas";
  * overlap. The group is the engine's own, so moving, duplicating, copying, deleting and undo keep a
  * container and its texts together, in every saved board and for every collaborator.
  *
- * Interaction: a click selects the whole container; Enter, F2 or a double-click edit its text (a
- * double-click on one of its texts edits that one); Escape after editing returns to the container.
+ * Interaction: a click selects the whole container; a second click, a double-click, Enter or F2 edit
+ * its text (a click on one of its texts edits that one); Escape after editing returns to the container.
  */
 
 type Custom = { drawlithNote?: string; drawlithTextBox?: boolean } | undefined;
