@@ -1,16 +1,9 @@
 "use client";
 
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useState } from "react";
 import { IconButton, Keys } from "@/ui/button";
-
-/** Frames in reading order: top to bottom, then left to right. */
-export function slidesOf(elements: readonly ExcalidrawElement[]) {
-  return elements
-    .filter((e) => !e.isDeleted && (e.type === "frame" || e.type === "magicframe"))
-    .sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x));
-}
+import { slidesOf } from "../frames";
 
 /**
  * Presenting: each frame fills the screen in turn, the rest of the interface steps aside, and

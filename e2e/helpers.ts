@@ -151,3 +151,16 @@ export async function addPage(page: Page, kind: "document" | "canvas") {
   await page.keyboard.press("Enter");
   await page.waitForURL(/&page=/);
 }
+
+/** Pastes elements around a point of the board, keeping their places relative to each other. */
+export async function pasteElements(page: Page, elements: Record<string, unknown>[], at: [number, number] = [560, 380], files: Record<string, unknown> = {}) {
+  await page.mouse.move(...at);
+  await page.evaluate(
+    ([els, f]) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", JSON.stringify({ type: "excalidraw/clipboard", elements: els, files: f }));
+      document.querySelector("canvas.interactive")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    },
+    [elements, files] as const,
+  );
+}

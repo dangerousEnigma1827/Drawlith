@@ -2,22 +2,23 @@ import { exportToCanvas } from "@excalidraw/excalidraw";
 import type { ExcalidrawFrameLikeElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { flattenRichBlocks } from "@/features/docs/rich-flatten";
+import { slidesOf } from "./frames";
 
 /** Longest page side in pixels. High enough to print sharply at A3. */
 const MAX_SIDE = 4000;
 
 /**
- * One page per frame (in canvas order), or the whole board on one page when there are no frames.
+ * One page per frame, in the order Present shows them (or only the `chosen` frames), or the whole board on one page when there are no frames.
  * shortcut: pages are rasterised (exact rendering incl. hand-drawn fonts) rather than vector,
  * because svg2pdf cannot embed Excalidraw's WOFF2 fonts. Switch to vector if that changes.
  */
-export async function exportPdf(api: ExcalidrawImperativeAPI, name: string) {
+export async function exportPdf(api: ExcalidrawImperativeAPI, name: string, chosen?: ReadonlySet<string>) {
   const { jsPDF } = await import("jspdf");
   const elements = flattenRichBlocks(api.getSceneElements());
   if (!elements.length) return;
   const appState = { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false };
   const files = api.getFiles();
-  const frames = elements.filter((e) => e.type === "frame" || e.type === "magicframe") as unknown as ExcalidrawFrameLikeElement[];
+  const frames = slidesOf(elements).filter((f) => !chosen?.size || chosen.has(f.id));
   const targets: (ExcalidrawFrameLikeElement | null)[] = frames.length ? frames : [null];
 
   let pdf: InstanceType<typeof jsPDF> | null = null;

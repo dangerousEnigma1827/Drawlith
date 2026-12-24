@@ -1,12 +1,12 @@
 "use client";
 
 import { exportToBlob, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { exportPdf } from "../export-pdf";
+import { exportSelection, isFrame } from "../frames";
 import { flattenRichBlocks } from "@/features/docs/rich-flatten";
 
 type Format = "png" | "svg" | "pdf" | "file";
@@ -26,12 +26,9 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** The selection plus any text living inside selected shapes. */
-function pick(api: ExcalidrawImperativeAPI, selectionOnly: boolean): readonly ExcalidrawElement[] {
+function pick(api: ExcalidrawImperativeAPI, selectionOnly: boolean) {
   const all = api.getSceneElements();
-  if (!selectionOnly) return all;
-  const ids = api.getAppState().selectedElementIds;
-  return all.filter((e) => ids[e.id] || (e.type === "text" && e.containerId && ids[e.containerId]));
+  return selectionOnly ? exportSelection(all, api.getAppState().selectedElementIds) : { elements: all, frame: null };
 }
 
 export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperativeAPI; name: string; onClose(): void }) {
@@ -44,12 +41,14 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
   const [busy, setBusy] = useState(false);
   const preview = useRef<HTMLDivElement>(null);
   const image = format === "png" || format === "svg";
-  const only = selectionOnly && format !== "pdf";
+  const selectedIds = api.getAppState().selectedElementIds;
+  const chosenFrames = api.getSceneElements().filter((e) => isFrame(e) && selectedIds[e.id]);
+  const only = selectionOnly && (format !== "pdf" || chosenFrames.length > 0);
   const empty = api.getSceneElements().length === 0;
 
   useEffect(() => {
     let live = true;
-    const elements = pick(api, only);
+    const { elements, frame } = pick(api, only);
     if (!elements.length) {
       preview.current?.replaceChildren();
       return;
@@ -58,7 +57,8 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
       elements: flattenRichBlocks(elements),
       appState: { ...api.getAppState(), exportBackground: background || !image, exportWithDarkMode: dark && image },
       files: api.getFiles(),
-      exportPadding: 16,
+      exportPadding: frame ? 0 : 16,
+      exportingFrame: frame,
     }).then((svg: SVGSVGElement) => {
       if (!live || !preview.current) return;
       svg.setAttribute("width", "100%");
@@ -74,7 +74,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
   const run = async () => {
     setBusy(true);
     try {
-      const elements = pick(api, only);
+      const { elements, frame } = pick(api, only);
       const appState = { ...api.getAppState(), exportBackground: background, exportWithDarkMode: dark };
       const files = api.getFiles();
       if (format === "png") {
@@ -83,17 +83,18 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
           appState,
           files,
           mimeType: "image/png",
-          exportPadding: 16,
+          exportPadding: frame ? 0 : 16,
+          exportingFrame: frame,
           getDimensions: (w: number, h: number) => ({ width: w * scale, height: h * scale, scale }),
         });
         download(blob, `${filename}.png`);
       } else if (format === "svg") {
-        const svg = await exportToSvg({ elements: flattenRichBlocks(elements), appState, files, exportPadding: 16 });
+        const svg = await exportToSvg({ elements: flattenRichBlocks(elements), appState, files, exportPadding: frame ? 0 : 16, exportingFrame: frame });
         download(new Blob([svg.outerHTML], { type: "image/svg+xml" }), `${filename}.svg`);
       } else if (format === "pdf") {
-        await exportPdf(api, filename);
+        await exportPdf(api, filename, only ? new Set(chosenFrames.map((f) => f.id)) : undefined);
       } else {
-        const json = serializeAsJSON(elements, api.getAppState(), files, "local");
+        const json = serializeAsJSON(frame ? elements.filter((e) => e.id === frame.id || e.frameId === frame.id) : elements, api.getAppState(), files, "local");
         download(new Blob([json], { type: "application/json" }), `${filename}.excalidraw`);
       }
       onClose();
@@ -179,10 +180,10 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
               )}
             </fieldset>
           )}
-          {format === "file" && hasSelection && (
+          {((format === "file" && hasSelection) || (format === "pdf" && chosenFrames.length > 0)) && (
             <fieldset>
               <legend className="mb-2 text-[13px] font-semibold">Options</legend>
-              <Check label="Only the selection" on={selectionOnly} onChange={setSelectionOnly} />
+              <Check label={format === "pdf" ? (chosenFrames.length === 1 ? "Only the selected frame" : "Only the selected frames") : "Only the selection"} on={selectionOnly} onChange={setSelectionOnly} />
             </fieldset>
           )}
         </div>
