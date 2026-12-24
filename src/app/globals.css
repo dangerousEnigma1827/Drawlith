@@ -536,3 +536,29 @@ body:not(:has(.engine canvas.interactive:hover)) .excalidraw-tooltip {
 .engine.tool-text canvas.interactive {
   cursor: text !important;
 }
+
+/* The text size ruler: a slider lying over its drawn scale, whose marker is the drawing's own. */
+.ruler {
+  left: 10%;
+  width: 80%;
+  height: 20px;
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+  border-radius: 4px;
+}
+.ruler::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 20px;
+  opacity: 0;
+}
+.ruler::-moz-range-thumb {
+  width: 1px;
+  height: 20px;
+  border: 0;
+  opacity: 0;
+}
+.ruler:focus-visible {
+  outline: 2px solid var(--cobalt);
+}

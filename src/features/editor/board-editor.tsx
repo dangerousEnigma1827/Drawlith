@@ -65,6 +65,7 @@ import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
+import { setOpacity, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
 import { spaceOut, tidyUp, type Axis } from "./arrange";
 import { GapMarks } from "./chrome/spacing-controls";
 import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
@@ -769,6 +770,16 @@ export default function BoardEditor(props: BoardEditorProps) {
         penWrite.current = true;
         setTimeout(() => (penWrite.current = false));
       };
+      /** One of the engine's own actions, leaving the next shape's style as it was. */
+      const native = (action: string, value: unknown) => {
+        const keep = forPen ? null : penToAppState(penFrom(st0));
+        if (forPen) writePen();
+        engine.run(action, value);
+        if (keep) engine.api.updateScene({ appState: keep as never });
+        // A shape's text box stays invisible whatever colour the shape takes.
+        const boxes = keepBoxesHidden(engine.api.getSceneElementsIncludingDeleted());
+        if (boxes) engine.api.updateScene({ elements: boxes, captureUpdate: CaptureUpdateAction.EVENTUALLY });
+      };
       const apply = (changed: ExcalidrawElement[], capture: (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction] = CaptureUpdateAction.IMMEDIATELY) => {
         if (!changed.length) return;
         const swap = new Map(changed.map((e) => [e.id, e]));
@@ -792,6 +803,20 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (action === "drawlith:rotate") {
         const { value: to, done } = value as { value: number; done: boolean };
         return rotateTo(engine, to, done);
+      }
+      // Any size, spacing, radius or opacity for the selection; for the next shape, the engine's own setting.
+      if (action === "drawlith:typeface") {
+        const change = () => native("changeFontFamily", { currentItemFontFamily: value });
+        return forPen ? change() : setTypeface(engine, value as number, change);
+      }
+      if (action === "drawlith:spacing") return setSpacing(engine, value as Spacing);
+      if (action === "drawlith:lineHeight" || action === "drawlith:textSize" || action === "drawlith:radius" || action === "drawlith:opacity") {
+        const { value: to, done } = value as { value: number; done: boolean };
+        if (action === "drawlith:lineHeight") return setText(engine, () => ({ lineHeight: to }), done);
+        if (action === "drawlith:radius") return setRadius(engine, to, done);
+        const text = action === "drawlith:textSize";
+        if (Object.keys(st0.selectedElementIds).length && !st0.editingTextElement) return text ? setText(engine, () => ({ fontSize: to }), done) : setOpacity(engine, to, done);
+        return native(text ? "changeFontSize" : "changeOpacity", to);
       }
       if (action === "drawlith:noteColor") {
         const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
@@ -866,13 +891,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         );
         return api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       }
-      const keep = forPen ? null : penToAppState(penFrom(st0));
-      if (forPen) writePen();
-      engine.run(action, value);
-      if (keep) engine.api.updateScene({ appState: keep as never });
-      // A shape's text box stays invisible whatever colour the shape takes.
-      const boxes = keepBoxesHidden(engine.api.getSceneElementsIncludingDeleted());
-      if (boxes) engine.api.updateScene({ elements: boxes, captureUpdate: CaptureUpdateAction.EVENTUALLY });
+      native(action, value);
     },
     [engine, setHighlighterSettings, editContainer],
   );
@@ -888,6 +907,12 @@ export default function BoardEditor(props: BoardEditorProps) {
   const refocus = useCallback((e?: PressEvent) => {
     if (!e || e.pointerType !== "keyboard") engineRef.current?.focus();
   }, []);
+  // A closed dialog leaves the keyboard nowhere: give it back to the board, unless something else took it.
+  useEffect(() => {
+    if (dialog) return;
+    const t = setTimeout(() => (!document.activeElement || document.activeElement === document.body) && engineRef.current?.focus());
+    return () => clearTimeout(t);
+  }, [dialog]);
   const toggleLibrary = useCallback(() => setLibraryOpen((o) => !o), []);
   const exitPresenting = useCallback(() => setPresenting(false), []);
   // Stable on purpose: the history panel re-runs its load effect whenever this changes, and every

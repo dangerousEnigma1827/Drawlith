@@ -89,7 +89,7 @@ const TOOLS: Tool[] = [
     restyle: async (panel) => {
       await pick(panel, "Text colour", "Red");
       await pick(panel, "Typeface", "Mono");
-      await pick(panel, "Size", "Large");
+      await pick(panel, "Size", "Heading");
       await pick(panel, "Align", "Right");
     },
   },
@@ -177,7 +177,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator("textarea.excalidraw-wysiwyg")).toBeFocused();
     await page.keyboard.type("Big");
     await page.getByRole("toolbar", { name: /^Style of the/ }).getByRole("button", { name: "Text", exact: true }).click();
-    await pick(page.getByRole("dialog", { name: "Text" }), "Size", "Extra large");
+    await pick(page.getByRole("dialog", { name: "Text" }), "Size", "Title");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await deselect(page);
@@ -305,13 +305,13 @@ test("a \"Next shape\" choice is for exactly one element, made and kept", async 
 
   // Text: a text left empty is no text, so the size waits for one that is written; the next is plain.
   await page.keyboard.press("t");
-  await next(page, "Text", "Size", "Large");
+  await next(page, "Text", "Size", "Heading");
   await page.mouse.click(560, 200);
   await expect(page.locator("textarea.excalidraw-wysiwyg")).toBeFocused();
   await page.keyboard.press("Escape");
   await deselect(page);
   await page.keyboard.press("t");
-  expect(await shown(page, "Text", "Size")).toBe("Large");
+  expect(await shown(page, "Text", "Size")).toBe("Heading");
   await page.mouse.click(560, 280);
   await expect(page.locator("textarea.excalidraw-wysiwyg")).toBeFocused();
   await page.keyboard.type("Big");

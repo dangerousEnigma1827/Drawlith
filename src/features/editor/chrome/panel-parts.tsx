@@ -179,3 +179,30 @@ export function NumberField({
     </label>
   );
 }
+
+/** A slider whose whole drag, or held arrow key, is one change: `done` comes with the release. */
+export function Slider({ label, value, min, max, step = 1, text, onChange, className = "" }: { label: string; value: number; min: number; max: number; step?: number; text?: string; onChange(v: number, done: boolean): void; className?: string }) {
+  const moved = useRef<number | null>(null);
+  const finish = () => {
+    if (moved.current === null) return;
+    onChange(moved.current, true);
+    moved.current = null;
+  };
+  return (
+    <input
+      type="range"
+      aria-label={label}
+      aria-valuetext={text}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange((moved.current = Number(e.target.value)), false)}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onKeyUp={finish}
+      onBlur={finish}
+      className={`block h-6 w-full cursor-pointer accent-[var(--cobalt)] ${className}`}
+    />
+  );
+}

@@ -152,7 +152,7 @@ export default function SettingsPage() {
                 <Choice label="Typeface" value={prefs.fontFamily} options={[[5, "Hand"], [6, "Sans"], [8, "Mono"]]} onChange={(v) => void set("fontFamily", v)} />
               </Row>
               <Row label="Text size">
-                <Choice label="Text size" value={prefs.fontSize} options={[[16, "S"], [20, "M"], [28, "L"], [36, "XL"]]} onChange={(v) => void set("fontSize", v)} />
+                <Choice label="Text size" value={prefs.fontSize} options={[[16, "Caption"], [20, "Body"], [28, "Heading"], [36, "Title"]]} onChange={(v) => void set("fontSize", v)} />
               </Row>
               <Row label="Keep the tool after drawing" hint="Draw one shape after another without picking the tool again. Each shape still ends when you let go.">
                 <Toggle label="Keep the tool after drawing" on={prefs.keepTool} onChange={(v) => void set("keepTool", v)} />

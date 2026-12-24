@@ -7,10 +7,13 @@ import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
 import { canFit, fitOf } from "../autosize";
-import { NOTE_COLORS, selectedNote } from "../sticky-note";
+import { isNoteDecoration, NOTE_COLORS, selectedNote } from "../sticky-note";
+import { canRound } from "../finish";
 import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
 import { Options, Section, type Run } from "./panel-parts";
+import { CornerControl, OpacityControl } from "./finish-controls";
+import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
 import { SpacingControls } from "./spacing-controls";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
@@ -144,6 +147,8 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
     fillColor: common(fills, (e) => fillColorOf(e) ?? "transparent", fillColorOf(pen) ?? "transparent"),
     fillPattern: common(fills, (e) => (e.fillStyle === "solid" ? undefined : e.fillStyle), pen.fillStyle === "solid" ? "hachure" : pen.fillStyle),
     width: value((e) => e.strokeWidth, "strokeWidth"),
+    /** A note's shadow keeps its own faintness, so it doesn't make the opacity "mixed". */
+    opacity: value((e) => (isNoteDecoration(e) ? undefined : e.opacity), "opacity"),
     textInk: common(texts, (e) => e.strokeColor, null as string | null),
   };
 }
@@ -181,6 +186,7 @@ export function StyleBar({
   /** The highlighter's settings, offered while it is the tool. */
   highlighter?: Highlighter;
 }) {
+  const setOpacity = (value: number, done: boolean) => run("drawlith:opacity", { value, done });
   const v = useSyncExternalStore(view.subscribe, view.get, view.get);
   const ref = useRef<HTMLDivElement>(null);
   const sel = ui.selected;
@@ -285,14 +291,14 @@ export function StyleBar({
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
             <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />
-            <Opacity value={m.value((e) => e.opacity, "opacity")} onChange={(o) => run("changeOpacity", o)} />
+            <OpacityControl value={m.opacity} onChange={setOpacity} />
             <PositionControls selected={sel} all={[...all.values()]} run={run} />
           </Pop>
         </>
       )}
       {!sel.length && !marker && (
         <Pop label="Opacity" face={<span className="text-[13px] font-medium tabular-nums">{m.pen.opacity}%</span>} onDone={onDone}>
-          <Opacity value={m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />
+          <OpacityControl value={m.pen.opacity} onChange={setOpacity} />
         </Pop>
       )}
       {onShowPanel && <Act icon="sliders" label="Show properties" hint="Every property of the selection, in a panel on the right." onPress={onShowPanel} />}
@@ -325,6 +331,7 @@ export function PropertiesPanel({
 }) {
   const m = styleModel(ui, all);
   const marker = ui.tool === "highlighter" && !ui.selected.length;
+  const setOpacity = (value: number, done: boolean) => run("drawlith:opacity", { value, done });
   if (!m.types.size && !marker) return null;
   const sel = m.sel;
   const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
@@ -386,7 +393,7 @@ export function PropertiesPanel({
             {m.hasText && <TextControls m={m} run={run} />}
           </>
         )}
-        {!marker && <Opacity value={sel.length ? m.value((e) => e.opacity, "opacity") : m.pen.opacity} onChange={(o) => run("changeOpacity", o)} />}
+        {!marker && <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />}
         {sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />}
         {sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />}
       </div>
@@ -459,7 +466,7 @@ function MarkerControls({ value, onChange }: { value: Highlighter; onChange(h: H
         ]}
         onPick={(v) => onChange({ ...value, straight: v === "straight" })}
       />
-      <Opacity value={value.opacity} onChange={(opacity) => onChange({ ...value, opacity })} />
+      <OpacityControl value={value.opacity} onChange={(opacity) => onChange({ ...value, opacity })} />
     </>
   );
 }
@@ -590,7 +597,9 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
           onPick={(v) => run("changeSloppiness", v)}
         />
       )}
-      {m.has(WITH_CORNERS) && !m.outlines && (
+      {m.sel.some(canRound) && m.sel.every((e) => canRound(e) || !WITH_CORNERS.has(e.type)) && !m.outlines ? (
+        <CornerControl shapes={m.sel.filter(canRound)} run={run} />
+      ) : m.has(WITH_CORNERS) && !m.outlines && (
         <Options
           title="Corners"
           value={m.value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
@@ -630,29 +639,12 @@ function ArrowControls({ m, run }: { m: Model; run: Run }) {
 }
 
 function TextControls({ m, run }: { m: Model; run: Run }) {
+  const family = m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.textEls);
   return (
     <>
-      <Options
-        title="Typeface"
-        value={m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.textEls)}
-        options={[
-          [6, "Sans", <span key="6" className="text-[15px]" style={{ fontFamily: "Nunito" }}>Sans</span>],
-          [5, "Hand", <span key="5" className="text-[15px]" style={{ fontFamily: "Excalifont" }}>Hand</span>],
-          [8, "Mono", <span key="8" className="text-[14px]" style={{ fontFamily: "Comic Shanns, monospace" }}>Mono</span>],
-        ]}
-        onPick={(f) => run("changeFontFamily", { currentItemFontFamily: f })}
-      />
-      <Options
-        title="Size"
-        value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)}
-        options={[
-          [16, "Small", <span key="s" className="text-[13px] font-semibold">S</span>],
-          [20, "Medium", <span key="m" className="text-[14px] font-semibold">M</span>],
-          [28, "Large", <span key="l" className="text-[16px] font-semibold">L</span>],
-          [36, "Extra large", <span key="x" className="text-[18px] font-semibold">XL</span>],
-        ]}
-        onPick={(v) => run("changeFontSize", v)}
-      />
+      <TypefaceControl value={family} run={run} />
+      <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
+      {m.texts.length > 0 && <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />}
       <Options
         title="Align"
         value={m.value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", m.textEls)}
@@ -941,24 +933,6 @@ function Heads({ title, value, onPick, flip = false }: { title: string; value: s
           );
         })}
       </div>
-    </Section>
-  );
-}
-
-function Opacity({ value, onChange }: { value: number | null; onChange(v: number): void }) {
-  return (
-    <Section title="Opacity" value={value === null ? "Mixed" : `${value}%`}>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={10}
-        value={value ?? 100}
-        aria-label="Opacity"
-        aria-valuetext={value === null ? "Mixed" : `${value}%`}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="block h-6 w-full cursor-pointer accent-[var(--cobalt)]"
-      />
     </Section>
   );
 }
