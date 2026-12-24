@@ -1,7 +1,7 @@
 "use client";
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
@@ -156,6 +156,7 @@ export function StyleBar({
   all,
   run,
   view,
+  pressed,
   narrow,
   onDone,
   onLibrary,
@@ -167,6 +168,8 @@ export function StyleBar({
   all: ReadonlyMap<string, ExcalidrawElement>;
   run: Run;
   view: ViewStore;
+  /** Where the board was last pressed: the bar never opens there, under a double-click. */
+  pressed: RefObject<{ x: number; y: number } | null>;
   narrow: boolean;
   /** After a pointer choice, give the keyboard back to the canvas. */
   onDone(): void;
@@ -196,8 +199,11 @@ export function StyleBar({
     const bottom = (b.y2 + v.scrollY) * v.zoom;
     const below = bottom + 20;
     const above = top - h - 44; // clear the rotation handle
-    const y = below + h < v.height - 96 ? below : above > 64 ? above : 64;
     const x = Math.min(Math.max((left + right) / 2 - w / 2, 12), v.width - w - 12);
+    // No room beside a tall selection: over its top, or its bottom if the top is where you clicked.
+    const at = pressed.current;
+    const onTop = !at || at.y > 64 + h + 8 || at.x < x - 8 || at.x > x + w + 8 ? 64 : v.height - 96 - h;
+    const y = below + h < v.height - 96 ? below : above > 64 ? above : onTop;
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   });
 

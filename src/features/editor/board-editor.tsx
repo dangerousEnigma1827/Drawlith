@@ -46,13 +46,13 @@ import { Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { loadLibrary, saveLibrary } from "./library";
-import { insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
+import { activateRichBlock, insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
 import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
 import { canFit, fitScene, hugging, PAD, rewrap } from "./autosize";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
-import { placeCaret } from "./text-caret";
+import { placeCaret, type Point } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
 import { OutlinePanel } from "./chrome/outline-panel";
 import { Presenter } from "./chrome/present";
@@ -190,6 +190,10 @@ export default function BoardEditor(props: BoardEditorProps) {
   const editContainer = useCallback((id: string) => engineRef.current?.editText(id), []);
   // When and where the board was last double-clicked: entering a group then means "write here" (see onChange).
   const doubleClicked = useRef({ time: 0, x: 0, y: 0 });
+  // Where the board was last pressed. Controls that open on selecting something must not open there:
+  // they would take the second click of a double-click, and cover the text it is meant to edit.
+  const pressed = useRef<Point | null>(null);
+  const [panelAside, setPanelAside] = useState(false);
   const [view] = useState(createViewStore);
   const [libraryItems, setLibraryItems] = useState<LibraryItems>([]);
   const [folderName, setFolderName] = useState<string | null>(null);
@@ -596,13 +600,25 @@ export default function BoardEditor(props: BoardEditorProps) {
       else if (group !== noteEdit.current && !appState.editingTextElement && Date.now() - doubleClicked.current.time < 600) {
         // Double-clicking a note, text box or library shape starts writing on it: on the text you
         // double-clicked, if it is one of the container's further texts, else on its own text.
-        const hit = Object.keys(appState.selectedElementIds).map((id) => elements.find((e) => e.id === id)).filter(Boolean);
-        const member = hit.length === 1 && hit[0]!.type === "text" && !(hit[0] as { containerId?: string | null }).containerId ? hit[0] : undefined;
-        const sheet = member ?? elements.find((e) => !e.isDeleted && e.groupIds[0] === group && (isContainer(e) || isShapeLabel(e)));
-        if (sheet) {
+        // In a group you made, it is the thing you double-clicked: a labelled shape, a rich block, or
+        // a whole note (a group of its own inside yours). Anything else only enters the group.
+        const hit = elements.filter((e) => appState.selectedElementIds[e.id]);
+        const holderId = (hit[0] as { containerId?: string | null } | undefined)?.containerId;
+        const one = hit.length !== 1 ? undefined : holderId ? elements.find((e) => e.id === holderId) : hit[0];
+        const writable = (e: ExcalidrawElement) => isContainer(e) || isShapeLabel(e);
+        const sheet =
+          (one && (one.type === "text" || one.boundElements?.some((b) => b.type === "text")) ? one : undefined) ??
+          hit.find(writable) ??
+          elements.find((e) => !e.isDeleted && e.groupIds[0] === group && writable(e));
+        if (one && isRichBlock(one) && h.api) {
           noteEdit.current = group;
+          activateRichBlock(h.api, one.id);
+        } else if (sheet) {
+          noteEdit.current = sheet.groupIds[0] ?? group;
           engineRef.current?.editText(sheet.id, doubleClicked.current);
         }
+        // Once per double-click: the engine may report this group again before the editor opens.
+        doubleClicked.current = { ...doubleClicked.current, time: 0 };
       }
       // Shapes that fit their text follow it as you type; merged into the same undo step. The fit is
       // worked out from the board as it is when applied, never from this (possibly older) snapshot,
@@ -821,8 +837,14 @@ export default function BoardEditor(props: BoardEditorProps) {
     },
     [engine, setHighlighterSettings, editContainer],
   );
-  const panelOn = layout.panel === "full";
-  const showPanel = useCallback((on: boolean) => setPanel(on ? "full" : "compact"), [setPanel]);
+  const panelOn = layout.panel === "full" && !(panelAside && ui?.selected.length);
+  const showPanel = useCallback(
+    (on: boolean) => {
+      setPanelAside(false);
+      setPanel(on ? "full" : "compact");
+    },
+    [setPanel],
+  );
   /** After a pointer click on Drawlith's chrome, keys go back to the canvas; keyboard users keep their place. */
   const refocus = useCallback((e?: PressEvent) => {
     if (!e || e.pointerType !== "keyboard") engineRef.current?.focus();
@@ -844,10 +866,18 @@ export default function BoardEditor(props: BoardEditorProps) {
     const caret = (e: MouseEvent) => el && e.target instanceof HTMLCanvasElement && placeCaret(el, { x: e.clientX, y: e.clientY });
     // A click after leaving a note's text is a new choice: stop holding the note selected.
     const release = () => (escapeTo.current = null);
+    const press = (e: PointerEvent) => {
+      if (!(e.target as Element).closest(".excalidraw")) return;
+      pressed.current = { x: e.clientX, y: e.clientY };
+      // The panel's place on the right (see its wrapper below), and a little around it for an unsteady hand.
+      setPanelAside(e.clientX > window.innerWidth - 308 && e.clientY > 60 && e.clientY < window.innerHeight - 76);
+    };
+    el?.addEventListener("pointerdown", press, true);
     el?.addEventListener("dblclick", mark, true);
     window.addEventListener("dblclick", caret);
     window.addEventListener("pointerdown", release, true);
     return () => {
+      el?.removeEventListener("pointerdown", press, true);
       el?.removeEventListener("dblclick", mark, true);
       window.removeEventListener("dblclick", caret);
       window.removeEventListener("pointerdown", release, true);
@@ -1187,6 +1217,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             all={all}
             run={runStyle}
             view={view}
+            pressed={pressed}
             narrow={narrow}
             onDone={() => refocus()}
             onLibrary={() => setLibraryOpen(true)}
