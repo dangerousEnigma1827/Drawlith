@@ -34,6 +34,7 @@ export interface PagesApi extends BoardPages {
   renameTarget: string | null;
   clearRenameTarget(): void;
   error: string | null;
+  dismissError(): void;
   open(id: string): void;
   create(kind: PageKind, opts?: { parentId?: string | null; title?: string; openIt?: boolean }): Promise<string | null>;
   rename(id: string, title: string): Promise<void>;
@@ -131,6 +132,7 @@ export function PagesProvider({
       },
       clearRenameTarget: () => setRenameTarget(null),
       error,
+      dismissError: () => setError(null),
       open,
       refresh,
       async create(kind, opts = {}) {

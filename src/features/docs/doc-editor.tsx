@@ -24,6 +24,7 @@ import type { SyncStatus } from "@/features/sync/scene-sync";
 import { kv } from "@/lib/local/db";
 import { useMedia } from "@/lib/use-media";
 import { useTheme } from "@/lib/theme";
+import { IconButton } from "@/ui/button";
 import type { MenuEntry } from "@/ui/menu";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { DocSync } from "./doc-sync";
@@ -308,9 +309,10 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
             </div>
           )}
           {error && (
-            <p role="alert" className="mt-6 text-[14px] text-danger">
+            <div role="alert" className="mt-6 flex items-center gap-2 text-[14px] text-danger">
               {error}
-            </p>
+              <IconButton icon="close" label="Dismiss" size={28} onPress={() => setError(null)} />
+            </div>
           )}
         </main>
 

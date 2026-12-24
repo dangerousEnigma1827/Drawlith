@@ -42,7 +42,8 @@ import { colorFor, joinScene, type Peer, type PointerMessage, type SceneRoom } f
 import { SceneSync, type SyncStatus } from "@/features/sync/scene-sync";
 import { supabaseTransport } from "@/features/sync/supabase-transport";
 import type { Workspace } from "@/features/scenes/api";
-import { Keys } from "@/ui/button";
+import { TOAST_MS } from "@/lib/toast";
+import { IconButton, Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { loadLibrary, saveLibrary } from "./library";
@@ -55,6 +56,7 @@ import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, lab
 import { installTextShortcuts } from "./text-shortcuts";
 import { placeCaret, type Point } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
+import { installEngineToasts } from "./engine-toasts";
 import { OutlinePanel } from "./chrome/outline-panel";
 import { Presenter } from "./chrome/present";
 import { TOOLS } from "./chrome/tool-tray";
@@ -858,6 +860,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   // Bullets, checkboxes and list continuation while typing on the board.
   useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
+  useEffect(() => (engine ? installEngineToasts(engine.api) : undefined), [engine]);
   // Drawings end with their gesture: a click on a shape ends an arrow there, a lost release is delivered.
   useEffect(() => (engine && stage.current ? installDrawingGuard(stage.current, engine, () => highlighter.current.on) : undefined), [engine]);
   // A click on text that is already selected starts writing in it.
@@ -942,9 +945,9 @@ export default function BoardEditor(props: BoardEditorProps) {
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         });
         api.scrollToContent(undefined, { fitToContent: true });
-        api.setToast({ message: `Opened ${file.name}. Undo brings back what was here before.`, duration: 6000, closable: true });
+        api.setToast({ message: `Opened ${file.name}. Undo brings back what was here before.`, duration: TOAST_MS.warning, closable: true });
       } catch {
-        api.setToast({ message: `${file.name} isn't a board file Drawlith can open.`, closable: true });
+        api.setToast({ message: `${file.name} isn't a board file Drawlith can open.`, duration: TOAST_MS.error, closable: true });
       }
     },
     [h],
@@ -1400,9 +1403,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       </p>
 
       {engineFailed && (
-        <p role="alert" className="fixed inset-x-0 top-16 z-40 mx-auto w-fit max-w-[90%] rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
+        <div role="alert" className="fixed inset-x-0 top-16 z-40 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-[10px] bg-inst py-1 pr-1 pl-4 text-[14px] text-on-inst shadow-inst">
           Some controls didn&apos;t start. Drawing still works; reload the page to try again.
-        </p>
+          <IconButton tone="inst" icon="close" label="Dismiss" onPress={() => setEngineFailed(false)} />
+        </div>
       )}
 
       <input
@@ -1443,7 +1447,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       )}
       {dialog === "find" && h.api && <FindBar key={findQuery} api={h.api} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
-      <ForbiddenNotice status={status} handles={h} name={name} />
+      {status.kind === "forbidden" && <ForbiddenNotice handles={h} name={name} />}
     </div>
   );
 }
@@ -1491,8 +1495,10 @@ function EmptyBoardHint({ narrow }: { narrow: boolean }) {
 }
 
 /** Shown when the server refuses our changes (access revoked or board deleted). */
-function ForbiddenNotice({ status, handles, name }: { status: SyncStatus; handles: Handles; name: string }) {
-  if (status.kind !== "forbidden") return null;
+function ForbiddenNotice({ handles, name }: { handles: Handles; name: string }) {
+  const [dismissed, setDismissed] = useState(false);
+  // The save pill still says "Not saved".
+  if (dismissed) return null;
   const download = () => {
     const api = handles.api;
     if (!api) return;
@@ -1510,6 +1516,7 @@ function ForbiddenNotice({ status, handles, name }: { status: SyncStatus; handle
       <button type="button" onClick={download} className="h-9 shrink-0 rounded-[8px] bg-cobalt px-3 font-semibold text-on-cobalt hover:bg-cobalt-hover">
         Download a copy
       </button>
+      <IconButton tone="inst" icon="close" label="Dismiss" size={36} onPress={() => setDismissed(true)} />
     </div>
   );
 }

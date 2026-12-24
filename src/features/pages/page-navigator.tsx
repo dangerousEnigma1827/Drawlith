@@ -333,9 +333,10 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
       </nav>
 
       {pages.error && (
-        <p role="alert" className="mx-3 mb-2 rounded-[8px] bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:bg-red-950/40 dark:text-red-200">
-          {pages.error}
-        </p>
+        <div role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-[8px] bg-red-50 py-2 pr-1.5 pl-3 text-[13px] text-red-800 dark:bg-red-950/40 dark:text-red-200">
+          <span className="flex-1">{pages.error}</span>
+          <IconButton icon="close" label="Dismiss" tooltip="top" size={28} className="-my-1" onPress={pages.dismissError} />
+        </div>
       )}
 
       {pages.canEdit && (

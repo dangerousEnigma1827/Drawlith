@@ -498,6 +498,8 @@ html[data-account] .landing {
   border-radius: 10px !important;
   box-shadow: var(--shadow-inst) !important;
   bottom: 96px !important;
+  /* Drawing goes on underneath; only the close button takes the pointer. */
+  pointer-events: none;
 }
 .engine .Toast .Toast__message {
   color: var(--on-inst) !important;
@@ -505,6 +507,11 @@ html[data-account] .landing {
 }
 .engine .Toast .close {
   color: var(--on-inst-muted) !important;
+  pointer-events: auto;
+}
+/* The engine only hides a link's tooltip when the pointer moves on the canvas, so leaving it left the tooltip up. */
+body:not(:has(.engine canvas.interactive:hover)) .excalidraw-tooltip {
+  display: none;
 }
 .engine .excalidraw-hyperlinkContainer {
   border: 1px solid var(--rule);

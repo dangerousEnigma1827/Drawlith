@@ -10,6 +10,7 @@ import { Icon, type IconName } from "@/ui/icons";
 import { DropMenu, type MenuEntry } from "@/ui/menu";
 import { InlineRename } from "@/ui/inline-rename";
 import { BOARDS_VIEW_KEY, readPreferences } from "@/lib/preferences";
+import { TOAST_MS } from "@/lib/toast";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import {
   createFolder,
@@ -94,7 +95,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const [renaming, setRenaming] = useState<{ key: string; n: number } | null>(null);
   const startRename = useCallback((key: string) => setRenaming((r) => ({ key, n: (r?.n ?? 0) + 1 })), []);
   const requestFor = (key: string) => (renaming?.key === key ? renaming.n : 0);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; ms: number } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -176,17 +177,23 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     return sortScenes(ws.scenes.filter((s) => s.folderId === folderId));
   }, [ws, results, view, folderId, sortScenes]);
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2500);
-  };
+  // The same message again keeps the one showing, and its timer.
+  const flash = (text: string, ms = TOAST_MS.info) => setToast((t) => (t?.text === text ? t : { text, ms }));
+  useEffect(() => {
+    if (!toast || toast.ms === Infinity) return;
+    const t = setTimeout(() => setToast(null), toast.ms);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const run = async (fn: () => Promise<unknown>, done?: string) => {
+    // A new attempt clears the last one's error.
+    setToast((t) => (t?.ms === Infinity ? null : t));
     try {
       await fn();
       if (done) flash(done);
     } catch {
-      flash(offline ? "You're offline. Try again when you're connected." : "That didn't work. Try again.");
+      if (offline) flash("You're offline. Try again when you're connected.", TOAST_MS.warning);
+      else flash("That didn't work. Try again.", TOAST_MS.error);
     }
     await refresh();
   };
@@ -235,6 +242,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
           startRename(key);
         }
       } else if (e.key === "Escape" && !typing) {
+        setToast((t) => (t?.ms === Infinity ? t : null));
         setSelected(new Set());
       } else if (e.key === "a" && (e.metaKey || e.ctrlKey) && !typing) {
         e.preventDefault();
@@ -259,7 +267,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     if (!data) return;
     const { folderIds, sceneIds } = JSON.parse(data) as { folderIds: string[]; sceneIds: string[] };
     const blocked = target ? folderIds.some((f) => descendants(ws?.folders ?? [], f).has(target)) : false;
-    if (blocked) return flash("A folder can't go inside itself.");
+    if (blocked) return flash("A folder can't go inside itself.", TOAST_MS.warning);
     void run(async () => {
       for (const f of folderIds) await moveFolder(f, target);
       if (sceneIds.length) await moveScenes(sceneIds, target);
@@ -622,8 +630,11 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       {/* Bulk actions and messages are instruments, floating at the bottom like the board's tray. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2 px-3">
         {toast && (
-          <div role="status" className="rise rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
-            {toast}
+          <div role={toast.ms === Infinity ? "alert" : "status"} className="rise flex items-center gap-2 rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
+            {toast.text}
+            {toast.ms === Infinity && (
+              <IconButton tone="inst" icon="close" label="Dismiss" tooltip="top" size={28} className="pointer-events-auto -my-1 -mr-2" onPress={() => setToast(null)} />
+            )}
           </div>
         )}
         {selecting && (
