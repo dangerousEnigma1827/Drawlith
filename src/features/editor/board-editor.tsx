@@ -86,6 +86,8 @@ interface Handles {
   room: SceneRoom | null;
   pullHintAfterPush: boolean;
   setStatus: ((s: SyncStatus) => void) | null;
+  /** Snap to grid on this board. The engine has no such setting, so it is saved beside the engine's. */
+  snapToGrid: boolean;
 }
 
 export interface BoardEditorProps {
@@ -106,8 +108,8 @@ export interface BoardEditorProps {
 
 const PERSISTED_APP_STATE = ["viewBackgroundColor", "gridSize", "gridStep", "gridModeEnabled"] as const;
 
-function pickAppState(appState: AppState) {
-  const out: Record<string, unknown> = {};
+function pickAppState(appState: AppState, snapToGrid: boolean) {
+  const out: Record<string, unknown> = { snapToGrid };
   for (const k of PERSISTED_APP_STATE) out[k] = appState[k];
   return out;
 }
@@ -154,6 +156,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const stage = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineFailed, setEngineFailed] = useState(false);
+  const [snapToGrid, setSnapToGrid] = useState(false);
   const [ui, setUi] = useState<EditorUi | null>(null);
   const uiKey = useRef("");
   /** The style the next shape gets. Only the "Next shape" controls change it (see onChange). */
@@ -206,7 +209,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [board] = useState(() => {
     const files = new SceneFiles(sceneId, canEdit);
     /** Live handles filled in after mount (editor API, realtime room). Read only inside callbacks. */
-    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null };
+    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false };
 
     /** Make sure every image element has its file loaded. */
     const loadMissingFiles = async (elements: readonly { type: string; fileId?: unknown; isDeleted?: boolean }[]) => {
@@ -273,6 +276,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       const forceGrid = !!prefs.gridAppliedAt && prefs.gridAppliedAt > applied;
       if (forceGrid) localStorage.setItem(`drawlith:grid-applied:${sceneId}`, String(Date.now()));
       const gridPrefs = { gridModeEnabled: prefs.grid, gridSize: prefs.gridSize };
+      const saved: Record<string, unknown> = { ...(props.remoteAppState ?? {}), ...local.appState };
+      // A board saved before Snap to grid had its own switch opens with it off.
+      h.snapToGrid = forceGrid || !("gridModeEnabled" in saved) ? prefs.snapToGrid : saved.snapToGrid === true;
       return {
         elements,
         appState: {
@@ -280,8 +286,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           ...gridPrefs,
           objectsSnapModeEnabled: prefs.snapToObjects,
           ...penToAppState(penFromPreferences(prefs)),
-          ...(props.remoteAppState ?? {}),
-          ...local.appState,
+          ...saved,
           ...(forceGrid ? gridPrefs : {}),
         } as never,
         files: loadedFiles as never,
@@ -409,10 +414,11 @@ export default function BoardEditor(props: BoardEditorProps) {
       const connect = () => {
         const el = stage.current;
         if (!el) return void setTimeout(connect, 30);
-        connectEngine(api, el).then(
+        connectEngine(api, el, () => h.snapToGrid).then(
           (e) => {
             engineRef.current = e;
             setEngine(e);
+            setSnapToGrid(h.snapToGrid);
           },
           // Excalidraw ignores keys until the board has loaded (library, images), which can take
           // seconds on a slow connection, so keep trying for a minute before calling it broken.
@@ -423,6 +429,12 @@ export default function BoardEditor(props: BoardEditorProps) {
     },
     [h],
   );
+
+  const toggleSnapToGrid = useCallback(() => {
+    h.snapToGrid = !h.snapToGrid;
+    setSnapToGrid(h.snapToGrid);
+    if (h.api) boardSync.localChange(h.api.getSceneElementsIncludingDeleted() as unknown as SyncElement[], pickAppState(h.api.getAppState(), h.snapToGrid));
+  }, [h, boardSync]);
 
   // A library shape waiting to be drawn: the overlay takes the next drag (or click) on the board.
   const armed = useRef<string | null>(null);
@@ -588,7 +600,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         tagStroke(marker0.stroke);
         marker0.stroke = null;
       }
-      boardSync.localChange(elements as unknown as SyncElement[], pickAppState(appState));
+      boardSync.localChange(elements as unknown as SyncElement[], pickAppState(appState, h.snapToGrid));
       if (!appState.isLoading) lastScene.current = { elements, appState, files };
       if (canEdit) void boardFiles.remember(files);
       if (appState.isLoading) return;
@@ -1071,6 +1083,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("zoom-reset", "Zoom to 100%", () => run("resetZoom"), "search", `${SHIFT}0`);
     add("zoom-fit", "Fit everything", () => run("zoomToFit"), "fit", `${SHIFT}1`);
     add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
+    add("snap-grid", "Snap to grid on or off", toggleSnapToGrid, "magnet");
     add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
     add("theme", theme === "dark" ? "Switch to light theme" : "Switch to dark theme", () => setTheme(theme === "dark" ? "light" : "dark"), theme === "dark" ? "sun" : "moon", "dark mode appearance");
     add("present", "Present frames", () => setPresenting(true), "present", undefined, "slides");
@@ -1093,7 +1106,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
+  }, [toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -1123,7 +1136,10 @@ export default function BoardEditor(props: BoardEditorProps) {
           },
         ] as const)
       : []),
+    { heading: "Grid on this board" },
     { id: "grid", label: "Show grid", icon: "grid", shortcut: `${MOD}'`, checked: ui?.gridOn ?? false },
+    { id: "snap-grid", label: "Snap to grid", icon: "magnet", checked: snapToGrid },
+    "separator",
     { id: "snap", label: "Snap to objects", icon: "magnet", shortcut: `${ALT}S`, checked: ui?.snapOn ?? false },
     { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
     {
@@ -1148,6 +1164,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "image") setTool("image");
     else if (id.startsWith("bg:")) run("changeViewBackgroundColor", { viewBackgroundColor: id.slice(3) });
     else if (id === "grid") run("gridMode");
+    else if (id === "snap-grid") toggleSnapToGrid();
     else if (id === "snap") run("objectsSnapMode");
     else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
     else if (id === "outline") setOutlineOpen((o) => !o);

@@ -26,6 +26,8 @@ export const BACKGROUNDS = [
 export type Preferences = {
   grid: boolean;
   gridSize: 10 | 20 | 40;
+  /** Separate from showing the grid: lines alone never hold anything. */
+  snapToGrid: boolean;
   snapToObjects: boolean;
   background: string;
   style: "sketch" | "clean";
@@ -49,6 +51,7 @@ export type Preferences = {
 export const DEFAULT_PREFERENCES: Preferences = {
   grid: false,
   gridSize: 20,
+  snapToGrid: false,
   snapToObjects: false,
   background: "#ffffff",
   style: "sketch",
@@ -79,6 +82,7 @@ export function clean(raw: unknown): Preferences {
   return {
     grid: typeof r.grid === "boolean" ? r.grid : d.grid,
     gridSize: one(r.gridSize, [10, 20, 40] as const, d.gridSize),
+    snapToGrid: typeof r.snapToGrid === "boolean" ? r.snapToGrid : d.snapToGrid,
     snapToObjects: typeof r.snapToObjects === "boolean" ? r.snapToObjects : d.snapToObjects,
     background: typeof r.background === "string" && /^#[0-9a-f]{6}$/i.test(r.background) ? r.background.toLowerCase() : d.background,
     style: one(r.style, ["sketch", "clean"] as const, d.style),

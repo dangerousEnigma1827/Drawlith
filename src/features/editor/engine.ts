@@ -21,6 +21,9 @@ export interface EngineApp {
     executeAction(action: EngineAction, source?: "ui" | "keyboard" | "contextMenu" | "api" | "commandPalette", value?: unknown): void;
   };
   props: unknown;
+  state: { gridSize: number };
+  /** The step positions round to while moving, drawing and resizing; null for none. */
+  getEffectiveGridSize(): number | null;
   focusContainer(): void;
   togglePenMode(force: boolean | null): void;
   startTextEditing(opts: { sceneX: number; sceneY: number; container?: unknown; insertAtParentCenter?: boolean }): void;
@@ -46,7 +49,7 @@ export interface Engine {
   addText(sceneX: number, sceneY: number, group?: string): void;
 }
 
-export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLElement): Promise<Engine> {
+export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLElement, snapsToGrid: () => boolean): Promise<Engine> {
   return new Promise((resolve, reject) => {
     let app: EngineApp | null = null;
     api.registerAction({
@@ -68,6 +71,19 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
     if (!a?.actionManager?.actions) {
       reject(new Error("Drawing engine bridge unavailable"));
       return;
+    }
+    // The engine snaps to the grid whenever it shows it. Drawlith has a switch for each.
+    a.getEffectiveGridSize = () => (snapsToGrid() ? a.state.gridSize : null);
+    // It also turns the grid off with Snap to objects on, and the other way round: leave the other as it was.
+    for (const [name, other] of [["gridMode", "objectsSnapModeEnabled"], ["objectsSnapMode", "gridModeEnabled"]] as const) {
+      const action = a.actionManager.actions[name] as EngineAction & { perform(...args: unknown[]): { appState: Record<string, unknown> } };
+      api.registerAction({
+        ...action,
+        perform: (elements: unknown, appState: Record<string, unknown>, ...rest: unknown[]) => {
+          const result = action.perform(elements, appState, ...rest);
+          return { ...result, appState: { ...result.appState, [other]: appState[other] } };
+        },
+      } as never);
     }
     resolve({
       api,

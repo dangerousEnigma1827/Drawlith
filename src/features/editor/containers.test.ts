@@ -43,6 +43,7 @@ describe("preferences", () => {
     expect(clean(null)).toEqual(DEFAULT_PREFERENCES);
     const p = clean({ grid: true, gridSize: 33, theme: "system", background: "#EEF3FB", toolbar: "huge", junk: 1 });
     expect(p.grid).toBe(true);
+    expect(p.snapToGrid).toBe(false); // Showing the grid, as saved before the two were separate, never turns snapping on.
     expect(p.gridSize).toBe(DEFAULT_PREFERENCES.gridSize);
     expect(p.theme).toBe("system");
     expect(p.background).toBe("#eef3fb");

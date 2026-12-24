@@ -80,7 +80,7 @@ export default function SettingsPage() {
           </nav>
 
           <div className="min-w-0 space-y-12">
-            <Section id="canvas" title="Canvas" lead="Where every new board and canvas page starts.">
+            <Section id="canvas" title="Canvas" lead="Where every new board and canvas page starts. To change the grid of a board you already have, use the menu on that board.">
               <BoardPreview prefs={prefs} />
               <Row label="Background" hint="The colour of new boards.">
                 <div role="radiogroup" aria-label="Background" className="flex gap-1.5">
@@ -99,20 +99,23 @@ export default function SettingsPage() {
                   ))}
                 </div>
               </Row>
-              <Row label="Show grid" hint="New boards open with the grid on. Shapes snap to it while it shows.">
+              <Row label="Show grid" hint="New boards open with grid lines. They are only a guide: nothing snaps to them unless Snap to grid is on.">
                 <Toggle label="Show grid" on={prefs.grid} onChange={(v) => void set("grid", v)} />
               </Row>
               <Row label="Grid size" hint="Space between grid lines.">
                 <Choice label="Grid size" value={prefs.gridSize} options={[[10, "Fine"], [20, "Medium"], [40, "Wide"]]} onChange={(v) => void set("gridSize", v)} />
               </Row>
-              <Row label="Snap to objects" hint="Shapes line up with the edges and centres of others as you move them.">
+              <Row label="Snap to grid" hint="On new boards, what you move, draw and resize lands on the grid, whether or not it shows.">
+                <Toggle label="Snap to grid" on={prefs.snapToGrid} onChange={(v) => void set("snapToGrid", v)} />
+              </Row>
+              <Row label="Snap to objects" hint="Shapes line up with the edges and centres of others as you move them. Every board opens with this setting.">
                 <Toggle label="Snap to objects" on={prefs.snapToObjects} onChange={(v) => void set("snapToObjects", v)} />
               </Row>
-              <Row label="Use on every board" hint="Boards you already have keep their own grid. This puts your grid setting on all of them the next time each opens.">
+              <Row label="Use on every board" hint="Boards you already have keep their own grid settings. This puts Show grid, Grid size and Snap to grid on all of them the next time each opens.">
                 <Button
                   size="sm"
                   onClick={() =>
-                    void set("gridAppliedAt", Date.now(), `Your grid setting (${prefs.grid ? "on" : "off"}) will be used on every board the next time it opens.`)
+                    void set("gridAppliedAt", Date.now(), `Every board will use these the next time it opens: grid ${prefs.grid ? "on" : "off"}, Snap to grid ${prefs.snapToGrid ? "on" : "off"}.`)
                   }
                 >
                   Apply to all boards

@@ -150,7 +150,7 @@ export function ContextMenu({
 
   const choose = (action: EngineAction) => {
     onClose();
-    engine.app.actionManager.executeAction(action, "contextMenu");
+    engine.run(action.name, undefined, "contextMenu");
     engine.focus();
   };
   const openGroup = (group: Group, row: HTMLElement, focus: boolean) => {
