@@ -40,18 +40,20 @@ test("the highlighter: translucent freehand and straight strokes that behave lik
   expect(hl).toHaveLength(1);
   expect(hl[0]).toMatchObject({ type: "freedraw", strokeColor: "#ffd43b", strokeWidth: 5, opacity: 45, simulatePressure: false });
 
-  // Straight, thick and green: a line, and the highlighter stays in hand for the next one.
+  // Straight, thick and green for the next stroke: a line. The highlighter stays in hand, and the
+  // stroke after it is the default marker again.
   await panel.getByRole("button", { name: "Green", exact: true }).click();
   await panel.getByRole("button", { name: "Thick", exact: true }).click();
   await panel.getByRole("button", { name: "Straight", exact: true }).click();
   await stroke(page, [300, 420], [560, 420]);
-  await stroke(page, [300, 480], [560, 480]);
+  await expect(panel.getByRole("button", { name: "Yellow", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await stroke(page, [300, 480], [560, 480], 3);
   await expect(marker).toHaveAttribute("aria-pressed", "true");
   hl = highlights(await scene(page));
   expect(hl.map((e) => [e.type, e.strokeColor, e.strokeWidth])).toEqual([
     ["freedraw", "#ffd43b", 5],
     ["line", "#69db7c", 24],
-    ["line", "#69db7c", 24],
+    ["freedraw", "#ffd43b", 5],
   ]);
 
   // Putting it down gives back the pen you had.

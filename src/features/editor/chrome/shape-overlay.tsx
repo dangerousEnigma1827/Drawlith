@@ -23,7 +23,7 @@ function rectOf(d: Drag, def: ShapeDef) {
  * Drawing a library shape: drag over the board for its size (Shift keeps its proportions), or click
  * for its usual size. The outline follows the pointer as you drag; the shape lands as one undo step.
  */
-export function ShapeOverlay({ def, api, onDone }: { def: ShapeDef; api: ExcalidrawImperativeAPI; onDone(): void }) {
+export function ShapeOverlay({ def, api, onPlaced, onDone }: { def: ShapeDef; api: ExcalidrawImperativeAPI; onPlaced(): void; onDone(): void }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const st = api.getAppState();
   const zoom = st.zoom.value;
@@ -50,6 +50,7 @@ export function ShapeOverlay({ def, api, onDone }: { def: ShapeDef; api: Excalid
       } as never,
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
+    onPlaced();
     // "Keep tool after drawing" keeps the shape in hand.
     if (!s.activeTool.locked) onDone();
   };

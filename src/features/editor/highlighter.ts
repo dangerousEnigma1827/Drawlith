@@ -29,17 +29,6 @@ export type HighlightSize = keyof typeof HIGHLIGHT_SIZES;
 export type Highlighter = { color: string; size: HighlightSize; opacity: number; straight: boolean };
 export const DEFAULT_HIGHLIGHTER: Highlighter = { color: "#ffd43b", size: "medium", opacity: 45, straight: false };
 
-const KEY = "drawlith:highlighter";
-export function readHighlighter(): Highlighter {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Highlighter>;
-    return { ...DEFAULT_HIGHLIGHTER, ...saved, size: saved.size && saved.size in HIGHLIGHT_SIZES ? saved.size : DEFAULT_HIGHLIGHTER.size };
-  } catch {
-    return DEFAULT_HIGHLIGHTER;
-  }
-}
-export const saveHighlighter = (h: Highlighter) => localStorage.setItem(KEY, JSON.stringify(h));
-
 /** The engine's next-stroke style for the highlighter. */
 export function highlighterAppState(h: Highlighter): Partial<AppState> {
   return {

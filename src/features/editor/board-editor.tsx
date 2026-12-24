@@ -33,7 +33,7 @@ import { installDarkCanvas, isLightFill } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
 import { changeFill, type FillChange } from "./fill";
-import { highlighterAppState, readHighlighter, resizeHighlights, saveHighlighter, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
+import { DEFAULT_HIGHLIGHTER, highlighterAppState, resizeHighlights, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { useMedia } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
@@ -112,6 +112,8 @@ function pickAppState(appState: AppState) {
 // Every board opens with Drawlith's defaults (solid, medium, opaque). The style once carried
 // across boards here made one dotted choice the "default" everywhere; forget what it stored.
 if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:pen");
+// The highlighter's settings, likewise: a choice there is for one stroke, never kept.
+if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:highlighter");
 installDarkCanvas();
 
 /** The style new shapes start with, from your preferences. */
@@ -153,6 +155,12 @@ export default function BoardEditor(props: BoardEditorProps) {
   const uiKey = useRef("");
   /** The style the next shape gets. Only the "Next shape" controls change it (see onChange). */
   const pen = useRef<Pen | null>(null);
+  /** Set while a "Next shape" control is applying its choice: the only time the pen may change. */
+  const penWrite = useRef(false);
+  /** The pen every new shape starts from; a "Next shape" choice lasts for one shape, then this is back. */
+  const basePen = useRef<Pen>(penFromPreferences(readPreferences()));
+  /** The element being made (drawn, clicked point by point, or typed), until it is finished. */
+  const making = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
@@ -424,7 +432,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   // The highlighter borrows the engine's freehand and line tools, with its own style; the pen
   // you had comes back when you put it down.
-  const [highlighterSettings, setHighlighterState] = useState<Highlighter>(readHighlighter);
+  const [highlighterSettings, setHighlighterState] = useState<Highlighter>(DEFAULT_HIGHLIGHTER);
   const highlighter = useRef<{ on: boolean; settings: Highlighter; pen: Pen | null; stroke: ExcalidrawElement | null }>({
     on: false,
     settings: highlighterSettings,
@@ -450,10 +458,25 @@ export default function BoardEditor(props: BoardEditorProps) {
     (settings: Highlighter) => {
       highlighter.current.settings = settings;
       setHighlighterState(settings);
-      saveHighlighter(settings);
       if (highlighter.current.on && h.api) enterHighlighter(h.api, settings);
     },
     [h, enterHighlighter],
+  );
+  // A "Next shape" choice belongs to the drawing tool it was made with: picking another drawing tool
+  // drops it. Selection, hand, eraser and the like don't count, so a cancelled drawing (which hands
+  // the board back to selection) can be retried with the same tool and still have it.
+  const lastTool = useRef<string | null>(null);
+  const toolPicked = useCallback(
+    (tool: string) => {
+      if (lastTool.current && lastTool.current !== tool) {
+        if (pen.current !== basePen.current && !highlighter.current.on)
+          h.api?.updateScene({ appState: penToAppState(basePen.current) as never, captureUpdate: CaptureUpdateAction.NEVER });
+        pen.current = basePen.current;
+        if (JSON.stringify(highlighter.current.settings) !== JSON.stringify(DEFAULT_HIGHLIGHTER)) queueMicrotask(() => setHighlighterSettings(DEFAULT_HIGHLIGHTER));
+      }
+      lastTool.current = tool;
+    },
+    [h, setHighlighterSettings],
   );
 
   /** Selects a container as one thing: its group, or (without one) just it, as the engine would. */
@@ -603,14 +626,29 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (marker.on) {
         if (appState.activeTool.type !== "freedraw" && appState.activeTool.type !== "line") leaveHighlighter();
       }
-      // New shapes start from the pen, and only the "Next shape" controls (nothing selected, a drawing
-      // tool in hand) may change it. Every other way the engine has of writing it — styling a
-      // selection, its hidden eyedropper, anything added later — is put back, so restyling one
-      // shape never restyles the next.
+      const tool = marker.on ? "highlighter" : armed.current ? `shape:${armed.current}` : appState.activeTool.type;
+      if (marker.on || armed.current || DRAWING_TOOLS.has(tool)) toolPicked(tool);
+      // New shapes start from the pen, and only the "Next shape" controls (runStyle with nothing
+      // selected) may change it. Every other way the engine has of writing it — styling a selection,
+      // its hidden eyedropper, pressing A again to cycle the arrow path, font-size keys while typing,
+      // anything added later — is put back, so restyling one shape never restyles the next.
+      // A "Next shape" choice is for one element: once one is made (and kept, not cancelled or left
+      // empty), the next starts from the defaults again. A new text is one with nothing typed yet.
+      const typing = appState.editingTextElement;
+      const inMaking = appState.newElement?.id ?? appState.multiElement?.id ?? (typing && (typing.id === making.current || ("text" in typing && !typing.text)) ? typing.id : null);
+      if (inMaking) making.current = inMaking;
+      else if (making.current) {
+        const id = making.current;
+        making.current = null;
+        if (elements.some((e) => e.id === id && !e.isDeleted)) {
+          if (marker.on) {
+            if (JSON.stringify(marker.settings) !== JSON.stringify(DEFAULT_HIGHLIGHTER)) queueMicrotask(() => setHighlighterSettings(DEFAULT_HIGHLIGHTER));
+          } else pen.current = basePen.current;
+        }
+      }
       if (!marker.on) {
         const now = penFrom(appState);
-        const nextShape = !Object.keys(appState.selectedElementIds).length && (DRAWING_TOOLS.has(appState.activeTool.type) || !!armed.current);
-        if (!pen.current || nextShape) pen.current = now;
+        if (!pen.current || penWrite.current) pen.current = now;
         else if (JSON.stringify(now) !== JSON.stringify(pen.current)) {
           const kept = penToAppState(pen.current);
           h.api?.updateScene({ appState: kept as never, captureUpdate: CaptureUpdateAction.NEVER });
@@ -637,7 +675,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm, containerChores],
+    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm, containerChores, setHighlighterSettings, toolPicked],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -687,6 +725,14 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (!engine) return;
       const api = engine.api;
       const sel = () => api.getSceneElements().filter((e) => api.getAppState().selectedElementIds[e.id]);
+      // Nothing selected and no text being typed: the choice is for the next shape. The engine commits
+      // the change before the next task, so the window closes then.
+      const st0 = api.getAppState();
+      const forPen = !Object.keys(st0.selectedElementIds).length && !st0.editingTextElement;
+      const writePen = () => {
+        penWrite.current = true;
+        setTimeout(() => (penWrite.current = false));
+      };
       const apply = (changed: ExcalidrawElement[], capture: (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction] = CaptureUpdateAction.IMMEDIATELY) => {
         if (!changed.length) return;
         const swap = new Map(changed.map((e) => [e.id, e]));
@@ -747,6 +793,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         const st = api.getAppState();
         const ids = st.selectedElementIds;
         if (!Object.keys(ids).length) {
+          if (forPen) writePen();
           const next = changeFill({ backgroundColor: st.currentItemBackgroundColor, fillStyle: st.currentItemFillStyle }, change, fallback);
           return api.updateScene({ appState: { currentItemBackgroundColor: next.backgroundColor, currentItemFillStyle: next.fillStyle } as never, captureUpdate: CaptureUpdateAction.NEVER });
         }
@@ -764,8 +811,8 @@ export default function BoardEditor(props: BoardEditorProps) {
         );
         return api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       }
-      const st = engine.api.getAppState();
-      const keep = Object.keys(st.selectedElementIds).length ? penToAppState(penFrom(st)) : null;
+      const keep = forPen ? null : penToAppState(penFrom(st0));
+      if (forPen) writePen();
       engine.run(action, value);
       if (keep) engine.api.updateScene({ appState: keep as never });
       // A shape's text box stays invisible whatever colour the shape takes.
@@ -818,6 +865,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } as never, captureUpdate: CaptureUpdateAction.NEVER });
         leaveHighlighter();
         arm(type.slice(6));
+        toolPicked(type);
         return refocus(e);
       }
       if (type === "highlighter") {
@@ -842,7 +890,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else api.setActiveTool({ type } as never);
       if (type !== "image") refocus(e);
     },
-    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm, editContainer],
+    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm, editContainer, toolPicked],
   );
 
   const openFile = useCallback(
@@ -1131,7 +1179,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             isRichBlock(element) ? <RichBlock element={element} appState={appState} api={h.api} canEdit={canEdit && !presenting} /> : null
           }
         />
-        {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onDone={() => setTool("selection")} />}
+        {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onPlaced={() => (pen.current = basePen.current)} onDone={() => setTool("selection")} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
         {ready && canEdit && !presenting && !zen && layout.panel !== "hidden" && (
           <StyleBar
