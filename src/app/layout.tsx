@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Mona_Sans } from "next/font/google";
+import { NoSavePage } from "@/ui/no-save-page";
 import { ServiceWorker } from "@/ui/service-worker";
 import "./globals.css";
 
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full">
         {children}
         <ServiceWorker />
+        <NoSavePage />
       </body>
     </html>
   );
