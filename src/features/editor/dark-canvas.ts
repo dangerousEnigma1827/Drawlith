@@ -14,7 +14,7 @@
 
 type Tagged = CanvasRenderingContext2D & {
   drawlith?: {
-    element?: { type: string; containerId?: string | null; groupIds?: readonly string[] };
+    element?: { type: string; containerId?: string | null; frameId?: string | null; groupIds?: readonly string[] };
     map?: Map<string, { backgroundColor?: string; groupIds?: readonly string[]; isDeleted?: boolean; customData?: Record<string, unknown> }>;
     dark: boolean;
   };
@@ -38,14 +38,19 @@ export function isLightFill(color: string | undefined) {
 
 function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
   const el = tag.element;
-  if (el?.type !== "text") return false;
-  if (el.containerId) return isLightFill(tag.map?.get(el.containerId)?.backgroundColor);
+  if (!el) return false;
+  // What lies on a frame with a light background of its own keeps its ink, unless its own box is dark.
+  const frame = el.frameId ? tag.map?.get(el.frameId) : undefined;
+  const onFrame = isLightFill(frame?.customData?.drawlithFrameFill as string | undefined);
+  if (el.type !== "text") return onFrame;
+  const box = el.containerId ? tag.map?.get(el.containerId)?.backgroundColor : undefined;
+  if (el.containerId) return box && box !== "transparent" ? isLightFill(box) : onFrame;
   // A text written into a note or text box sits on that container's paper.
   const g = el.groupIds?.[0];
-  if (!g || !tag.map) return false;
+  if (!g || !tag.map) return onFrame;
   for (const c of tag.map.values())
     if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox)) return isLightFill(c.backgroundColor);
-  return false;
+  return onFrame;
 }
 
 let installed = false;

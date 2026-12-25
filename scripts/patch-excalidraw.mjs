@@ -11,6 +11,11 @@
 //    positions keep arrows, labels and frames attached (see src/features/editor/geometry.ts).
 // 5. It leaves elements hidden in Drawlith's Layers list out of the scene's live elements, as it does
 //    deleted ones, so they are not drawn, clicked, snapped to or exported (see src/features/editor/layers.ts).
+// 6. It calls Drawlith's own painter, `globalThis.drawlithDraw` (see src/features/editor/draw-effects.ts),
+//    around its drawing: before an element is drawn, after one is written to SVG, beneath everything
+//    (frame backgrounds), for the room effects need on the element's cached image and around an export,
+//    for letter spacing in the font it measures with, and to redraw when a frame's background changes.
+//    Without a painter it draws as it always did.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PADDING = 12;
@@ -23,7 +28,37 @@ const SELECT_PROD = "d.value.trim()||d.select(),k();";
 const SELECT_DEV = "  if (!editable.value.trim()) {\n    editable.select();";
 const LIVE_PROD = "r.isDeleted||r.customData?.drawlithHide||(n.push(r),t.set(r.id,r))";
 const LIVE_DEV = "    if (!element.isDeleted && !element.customData?.drawlithHide) {\n      elements.push(element);\n      elementsMap.set(";
+const D = "globalThis.drawlithDraw?.";
+/** [file, the engine's code, ours]: found as is, once. */
+const hooks = [
+  // Room on the cached image.
+  [prod, 'ri=e=>{switch(e.type){case"freedraw":return e.strokeWidth*12;case"text":return e.fontSize/2;default:return 20}}', `ri=e=>(e.type==="freedraw"?e.strokeWidth*12:e.type==="text"?e.fontSize/2:20)+(${D}pad(e)??0)`],
+  [dev, 'var getCanvasPadding = (element) => {\n  switch', `var getCanvasPadding = (element) => enginePadding(element) + (${D}pad(element) ?? 0);\nvar enginePadding = (element) => {\n  switch`],
+  // Drawing an element.
+  [prod, 'ni=(e,t,n,r,o)=>{switch(e.type){case"rectangle":case"iframe"', `ni=(e,t,n,r,o)=>{if(${D}draw(e,t,n,r,o,ni,he))return;switch(e.type){case"rectangle":case"iframe"`],
+  [dev, "var drawElementOnCanvas = (element, rc, context, renderConfig, appState) => {\n", `var drawElementOnCanvas = (element, rc, context, renderConfig, appState) => {\n  if (${D}draw(element, rc, context, renderConfig, appState, drawElementOnCanvas, ShapeCache)) return;\n`],
+  // Redrawing when the frame around it changes.
+  [prod, "containingFrameOpacity:We(e,t)?.opacity||100", `containingFrameOpacity:${D}frameKey(We(e,t))??(We(e,t)?.opacity||100)`],
+  [prod, "l=We(e,t)?.opacity||100", `l=${D}frameKey(We(e,t))??(We(e,t)?.opacity||100)`],
+  [dev, "containingFrameOpacity: getContainingFrame(element, elementsMap)?.opacity || 100", `containingFrameOpacity: ${D}frameKey(getContainingFrame(element, elementsMap)) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`],
+  [dev, "const containingFrameOpacity = getContainingFrame(element, elementsMap)?.opacity || 100", `const containingFrameOpacity = ${D}frameKey(getContainingFrame(element, elementsMap)) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`],
+  // Beneath everything, on canvas and in SVG.
+  [prod, "let m=new Set;o.forEach(E=>{E.groupIds.length>0&&a.frameToHighlight", `${D}under(p,o,a);let m=new Set;o.forEach(E=>{E.groupIds.length>0&&a.frameToHighlight`],
+  [dev, "  const groupsToBeAddedToFrame = /* @__PURE__ */ new Set();\n  visibleElements.forEach(", `  ${D}under(context, visibleElements, appState);\n  const groupsToBeAddedToFrame = /* @__PURE__ */ new Set();\n  visibleElements.forEach(`],
+  [prod, "q2=(e,t,n,r,o,i)=>{r&&(e.filter(", `q2=(e,t,n,r,o,i)=>{r&&(${D}underSvg(r,e,i),e.filter(`],
+  [dev, "  if (!svgRoot) {\n    return;\n  }\n  elements.filter(", `  if (!svgRoot) {\n    return;\n  }\n  ${D}underSvg(svgRoot, elements, renderConfig);\n  elements.filter(`],
+  // Writing an element to SVG.
+  [prod, "wi=(e,t,n,r,o,i,a,s)=>{let d={x:i,y:a}", `wi=(...q)=>{let n=q[3].childNodes.length;engineSvg(...q),${D}svg(q[0],q[3],n,q[5],q[6])},engineSvg=(e,t,n,r,o,i,a,s)=>{let d={x:i,y:a}`],
+  [dev, "var renderElementToSvg = (element, elementsMap, rsvg, svgRoot, files, offsetX, offsetY, renderConfig) => {", `var renderElementToSvg = (...args) => {\n  const before = args[3].childNodes.length;\n  engineSvg(...args);\n  ${D}svg(args[0], args[3], before, args[5], args[6]);\n};\nvar engineSvg = (element, elementsMap, rsvg, svgRoot, files, offsetX, offsetY, renderConfig) => {`],
+  // Room around an export.
+  [prod, "ss=(e,t)=>{let[n,r,o,i]=$e(e),a=dt(n,o)+t*2,s=dt(r,i)+t*2;return[n,r,a,s]}", `ss=(e,t)=>{let[n,r,o,i]=$e(e),m=${D}room(e)??0,a=dt(n,o)+t*2+m*2,s=dt(r,i)+t*2+m*2;return[n-m,r-m,a,s]}`],
+  [dev, "  const height = distance(minY, maxY) + exportPadding * 2;\n  return [minX, minY, width, height];", `  const height = distance(minY, maxY) + exportPadding * 2;\n  const room = ${D}room(elements) ?? 0;\n  return [minX - room, minY - room, width + room * 2, height + room * 2];`],
+  // Letter spacing.
+  [prod, "Ee=({fontSize:e,fontFamily:t})=>`${e}px ${ea({fontFamily:t})}`", `Ee=q=>\`\${q.fontSize}px \${ea({fontFamily:q.fontFamily})}\${${D}font(q)??""}\``],
+  [dev, "var getFontString = ({\n  fontSize,\n  fontFamily\n}) => {\n  return `${fontSize}px ${getFontFamilyString({ fontFamily })}`;\n};", `var getFontString = (text) => \`\${text.fontSize}px \${getFontFamilyString({ fontFamily: text.fontFamily })}\${${D}font(text) ?? ""}\`;`],
+];
 const edits = [
+  ...hooks.map(([file, original, ours]) => [file, [original, ours], () => ours]),
   [prod, ["r.isDeleted||(n.push(r),t.set(r.id,r))", LIVE_PROD], LIVE_PROD],
   [dev, ["    if (!element.isDeleted) {\n      elements.push(element);\n      elementsMap.set(", LIVE_DEV], LIVE_DEV],
   [prod, /,Se=\d+,Vs=\.7,/, `,Se=${PADDING},Vs=.7,`],

@@ -60,6 +60,7 @@ import { installEngineToasts } from "./engine-toasts";
 import { OutlinePanel, type LeftTab } from "./chrome/outline-panel";
 import { addFrame, clearSlideOrder, moveSlide, skipSlide, type FrameSize } from "./frame-actions";
 import { isFrame } from "./frames";
+import { installEffects } from "./draw-effects";
 import { replaceImage } from "./replace-image";
 import { Presenter } from "./chrome/present";
 import { TOOLS } from "./chrome/tool-tray";
@@ -130,6 +131,7 @@ if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:pen")
 // The highlighter's settings, likewise: a choice there is for one stroke, never kept.
 if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:highlighter");
 installDarkCanvas();
+installEffects();
 
 /** The style new shapes start with, from your preferences. */
 function penFromPreferences(p: Preferences): Pen {

@@ -97,7 +97,8 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
     if (state.kind !== "ready") return;
     let cancelled = false;
     const t = setTimeout(async () => {
-      const { exportToSvg } = await import("@excalidraw/excalidraw");
+      const [{ exportToSvg }, { installEffects }] = await Promise.all([import("@excalidraw/excalidraw"), import("@/features/editor/draw-effects")]);
+      installEffects();
       if (cancelled || !holder.current) return;
       if (!state.elements.length) {
         holder.current.replaceChildren();

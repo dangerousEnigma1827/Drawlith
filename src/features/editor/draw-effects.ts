@@ -1,0 +1,389 @@
+import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
+import { dashes, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, type Fx } from "./effects";
+import { isFrame } from "./frames";
+import { radiusOf } from "./finish";
+
+/**
+ * Paints the effects in effects.ts. The engine calls in here at a few points of its drawing (see
+ * scripts/patch-excalidraw.mjs): once for each element with something of its own to draw, on screen
+ * and in PNG and PDF exports; once for each element of an SVG; and once before everything, for the
+ * backgrounds of frames. An element without effects costs one property lookup.
+ */
+type Ctx = CanvasRenderingContext2D & { drawlith?: unknown };
+type Drawable = { sets: { type: "path" | "fillPath" | "fillSketch"; ops: unknown[] }[]; options: { fill?: unknown; strokeLineDash?: number[]; strokeWidth: number; [k: string]: unknown } };
+type Rough = { draw(d: Drawable): void; constructor: new (canvas: HTMLCanvasElement) => Rough };
+type DrawFn = (e: ExcalidrawElement, rc: Rough, ctx: Ctx, cfg: unknown, app: unknown) => void;
+type Shapes = { get(e: ExcalidrawElement): Drawable | Drawable[] | null | undefined };
+
+/** The element being drawn by the engine on our behalf, so it isn't handed back to us. */
+let inner: ExcalidrawElement | null = null;
+
+const SHAPES = new Set(["rectangle", "diamond", "ellipse", "line", "arrow"]);
+
+function draw(e: ExcalidrawElement, rc: Rough, ctx: Ctx, cfg: unknown, app: unknown, engine: DrawFn, shapes: Shapes): boolean {
+  const fx = e === inner ? undefined : fxOf(e);
+  if (!fx) return false;
+  const plain = (c: Ctx, r: Rough) => {
+    inner = e;
+    try {
+      engine(e, r, c, cfg, app);
+    } finally {
+      inner = null;
+    }
+  };
+  const paint = (c: Ctx, r: Rough) => {
+    if (SHAPES.has(e.type)) paintShape(e, fx, c, r, shapes, plain);
+    else if (e.type === "image") paintPicture(e, fx, c, r, plain);
+    else if (e.type === "text") paintText(e, fx, c, () => plain(c, r));
+    else plain(c, r);
+  };
+  if (!fx.shadow) {
+    paint(ctx, rc);
+    return true;
+  }
+  // The shadow of the whole, not of its fill and its outline apart: draw it aside, then once with a shadow.
+  const { x, y, blur, color, opacity } = fx.shadow;
+  const t = ctx.getTransform();
+  const scale = Math.hypot(t.a, t.b);
+  aside(e, ctx, rc, paint, (layer, left, top) => {
+    ctx.shadowColor = rgba(color, opacity);
+    ctx.shadowBlur = blur * scale;
+    ctx.shadowOffsetX = t.a * x + t.c * y;
+    ctx.shadowOffsetY = t.b * x + t.d * y;
+    ctx.drawImage(layer, left, top);
+  });
+  return true;
+}
+
+/** Draws on a canvas of its own, just big enough for the element, then hands that back to be placed. */
+function aside(e: ExcalidrawElement, ctx: Ctx, rc: Rough, paint: (c: Ctx, r: Rough) => void, place: (layer: HTMLCanvasElement, left: number, top: number) => void) {
+  const t = ctx.getTransform();
+  const box = localBox(e);
+  const m = 12 + e.strokeWidth * 6 + ("fontSize" in e ? (e as ExcalidrawTextElement).fontSize : 0);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const px of [box.x - m, box.x + box.w + m])
+    for (const py of [box.y - m, box.y + box.h + m]) {
+      xs.push(t.a * px + t.c * py + t.e);
+      ys.push(t.b * px + t.d * py + t.f);
+    }
+  const left = Math.max(0, Math.floor(Math.min(...xs)));
+  const top = Math.max(0, Math.floor(Math.min(...ys)));
+  const width = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs))) - left;
+  const height = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys))) - top;
+  if (width <= 0 || height <= 0) return;
+  const layer = document.createElement("canvas");
+  layer.width = width;
+  layer.height = height;
+  const c = layer.getContext("2d") as Ctx;
+  c.drawlith = ctx.drawlith;
+  c.setTransform(t.a, t.b, t.c, t.d, t.e - left, t.f - top);
+  paint(c, new rc.constructor(layer));
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  place(layer, left, top);
+  ctx.restore();
+}
+
+function gradientOn(ctx: Ctx, e: ExcalidrawElement, g: NonNullable<Fx["gradient"]>) {
+  const l = gradientLine(g, localBox(e));
+  const paint = "r" in l ? ctx.createRadialGradient(l.cx, l.cy, 0, l.cx, l.cy, l.r!) : ctx.createLinearGradient(l.x1, l.y1, l.x2, l.y2);
+  g.stops.forEach((c, i) => paint.addColorStop(i / (g.stops.length - 1), c));
+  return paint;
+}
+const hasGradient = (e: ExcalidrawElement, fx: Fx) => (fx.gradient && e.backgroundColor !== "transparent" && e.fillStyle === "solid" ? fx.gradient : undefined);
+
+function paintShape(e: ExcalidrawElement, fx: Fx, ctx: Ctx, rc: Rough, shapes: Shapes, plain: (c: Ctx, r: Rough) => void) {
+  const made = shapes.get(e);
+  const g = hasGradient(e, fx);
+  if (!made || (!g && !fx.line)) return plain(ctx, rc);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const list = Array.isArray(made) ? made : [made];
+  const dash = dashes(fx.line, e.strokeWidth);
+  list.forEach((d, i) => {
+    // An arrow's heads come after its line and keep their own look.
+    if (i > 0) return rc.draw(d);
+    const options = { ...d.options, ...(g ? { fill: gradientOn(ctx, e, g) } : {}), ...(dash ? { strokeLineDash: dash } : {}) };
+    if (fx.line !== "double") return rc.draw({ ...d, options });
+    rc.draw({ ...d, sets: d.sets.filter((s) => s.type !== "path"), options });
+    const line = d.sets.filter((s) => s.type === "path");
+    aside(
+      e,
+      ctx,
+      rc,
+      (c, r) => {
+        c.lineJoin = "round";
+        c.lineCap = "butt";
+        r.draw({ ...d, sets: line, options: { ...options, strokeWidth: e.strokeWidth * 3 } });
+        c.globalCompositeOperation = "destination-out";
+        r.draw({ ...d, sets: line, options: { ...options, strokeWidth: e.strokeWidth, stroke: "#000000" } });
+      },
+      (layer, left, top) => ctx.drawImage(layer, left, top),
+    );
+  });
+}
+
+function paintPicture(e: ExcalidrawElement, fx: Fx, ctx: Ctx, rc: Rough, plain: (c: Ctx, r: Rough) => void) {
+  const matrix = fx.picture && pictureMatrix(fx.picture);
+  const cut = (c: Ctx, r: Rough) => {
+    c.save();
+    if (fx.shape) c.clip(new Path2D(shapePath(fx.shape, e.width, e.height)));
+    plain(c, r);
+    c.restore();
+  };
+  if (!matrix) return cut(ctx, rc);
+  aside(e, ctx, rc, cut, (layer, left, top) => {
+    recolour(layer, matrix);
+    ctx.drawImage(layer, left, top);
+  });
+}
+
+/** Applies a colour matrix to every pixel. Not the canvas's own filter: Safari doesn't have it. */
+function recolour(canvas: HTMLCanvasElement, m: number[]) {
+  const c = canvas.getContext("2d")!;
+  let image: ImageData;
+  try {
+    image = c.getImageData(0, 0, canvas.width, canvas.height);
+  } catch {
+    return; // A picture the browser won't let us read stays as it is.
+  }
+  const d = image.data;
+  const [r5, g5, b5] = [m[4] * 255, m[9] * 255, m[14] * 255];
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    d[i] = m[0] * r + m[1] * g + m[2] * b + r5;
+    d[i + 1] = m[5] * r + m[6] * g + m[7] * b + g5;
+    d[i + 2] = m[10] * r + m[11] * g + m[12] * b + b5;
+  }
+  c.putImageData(image, 0, 0);
+}
+
+function paintText(e: ExcalidrawTextElement, fx: Fx, ctx: Ctx, plain: () => void) {
+  const { outline, background } = fx.text ?? {};
+  if (!outline && !background) return plain();
+  // The engine lays the lines out; we paint behind each one it writes.
+  const write = ctx.fillText;
+  const line = e.fontSize * e.lineHeight;
+  if (background) {
+    const boxes: [number, number, number][] = [];
+    ctx.fillText = (t: string, x: number, y: number) => {
+      if (t.trim()) {
+        const w = ctx.measureText(t).width;
+        boxes.push([ctx.textAlign === "center" ? x - w / 2 : ctx.textAlign === "right" || ctx.textAlign === "end" ? x - w : x, y, w]);
+      }
+    };
+    plain();
+    ctx.save();
+    ctx.fillStyle = background;
+    for (const [x, y, w] of boxes) {
+      const pad = e.fontSize * 0.22;
+      ctx.beginPath();
+      ctx.roundRect(x - pad, y - e.fontSize * 0.92 - (line - e.fontSize * 1.25) / 2, w + pad * 2, Math.max(line, e.fontSize * 1.2), e.fontSize * 0.16);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.fillText = function (this: Ctx, t: string, x: number, y: number) {
+    if (outline) {
+      this.save();
+      this.lineJoin = "round";
+      this.strokeStyle = outline.color;
+      this.lineWidth = outline.width * 2;
+      this.strokeText(t, x, y);
+      this.restore();
+    }
+    write.call(this, t, x, y);
+  };
+  try {
+    plain();
+  } finally {
+    ctx.fillText = write;
+  }
+}
+
+/** The backgrounds of frames, beneath everything, lower frames first. */
+function under(ctx: Ctx, elements: readonly ExcalidrawElement[], app: { scrollX: number; scrollY: number; zoom: { value: number }; frameRendering: { outline: boolean } }) {
+  for (const f of elements) {
+    const fill = isFrame(f) && frameFillOf(f);
+    if (!fill) continue;
+    ctx.save();
+    ctx.globalAlpha = f.opacity / 100;
+    ctx.beginPath();
+    // Rounded like the frame's outline; a frame exported on its own fills its page.
+    ctx.roundRect(f.x + app.scrollX, f.y + app.scrollY, f.width, f.height, app.frameRendering.outline ? 8 / app.zoom.value : 0);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SVG
+
+const NS = "http://www.w3.org/2000/svg";
+function node(name: string, attributes: Record<string, string | number>, ...children: Node[]) {
+  const n = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attributes)) n.setAttribute(k, String(v));
+  n.append(...children);
+  return n;
+}
+
+function underSvg(root: SVGSVGElement, elements: readonly ExcalidrawElement[], cfg: { offsetX: number; offsetY: number; frameRendering: { outline: boolean } }) {
+  for (const f of elements) {
+    const fill = isFrame(f) && frameFillOf(f);
+    if (fill) root.append(node("rect", { x: f.x + cfg.offsetX, y: f.y + cfg.offsetY, width: f.width, height: f.height, rx: cfg.frameRendering.outline ? 8 : 0, fill, "fill-opacity": f.opacity / 100 }));
+  }
+}
+
+/** Adds an element's effects to the nodes the engine just wrote for it (those after the first `from`). */
+function svg(e: ExcalidrawElement, root: SVGSVGElement, from: number, x: number, y: number) {
+  const fx = fxOf(e);
+  const shaped = e.type === "image" && e.roundness;
+  if (!fx && !shaped) return;
+  const made = [...root.childNodes].slice(from).filter((n): n is SVGGraphicsElement => n instanceof SVGElement);
+  if (!made.length) return;
+  const id = (what: string) => `${what}-${e.id}`;
+  const defs = node("defs", {});
+  const all = <T extends Element>(q: string) => made.flatMap((n) => [...(n.matches(q) ? [n as unknown as T] : []), ...n.querySelectorAll<T>(q)]);
+  const g = fx && hasGradient(e, fx);
+  if (g) {
+    const l = gradientLine(g, localBox(e));
+    const stops = g.stops.map((c, i) => node("stop", { offset: i / (g.stops.length - 1), "stop-color": c }));
+    defs.append(
+      "r" in l
+        ? node("radialGradient", { id: id("fill"), gradientUnits: "userSpaceOnUse", cx: l.cx, cy: l.cy, r: l.r! }, ...stops)
+        : node("linearGradient", { id: id("fill"), gradientUnits: "userSpaceOnUse", x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2 }, ...stops),
+    );
+    for (const p of all("path")) if (p.getAttribute("fill")?.toLowerCase() === e.backgroundColor.toLowerCase() && p.getAttribute("stroke") === "none") p.setAttribute("fill", `url(#${id("fill")})`);
+  }
+  if (fx?.line && SHAPES.has(e.type)) {
+    const first = all("path").find((p) => p.getAttribute("fill") === "none");
+    const dash = dashes(fx.line, e.strokeWidth);
+    if (first && dash) first.setAttribute("stroke-dasharray", dash.join(" "));
+    if (first && fx.line === "double") {
+      const d = first.getAttribute("d")!;
+      const b = localBox(e);
+      const m = e.strokeWidth * 3 + 4;
+      const edge = { d, fill: "none", "stroke-linecap": "butt" };
+      defs.append(
+        node(
+          "mask",
+          { id: id("double"), maskUnits: "userSpaceOnUse", x: b.x - m, y: b.y - m, width: b.w + 2 * m, height: b.h + 2 * m },
+          node("path", { ...edge, stroke: "#fff", "stroke-width": e.strokeWidth * 3 + 2 }),
+          node("path", { ...edge, stroke: "#000", "stroke-width": e.strokeWidth }),
+        ),
+      );
+      first.setAttribute("stroke-width", String(e.strokeWidth * 3));
+      first.setAttribute("stroke-linecap", "butt");
+      first.setAttribute("mask", `url(#${id("double")})`);
+    }
+  }
+  if (e.type === "text" && fx?.text) {
+    const { outline, background, spacing } = fx.text;
+    for (const t of all<SVGTextElement>("text")) {
+      if (spacing) t.setAttribute("letter-spacing", String((spacing * e.fontSize) / 100));
+      if (outline) for (const [k, v] of Object.entries({ stroke: outline.color, "stroke-width": outline.width * 2, "stroke-linejoin": "round", "paint-order": "stroke" })) t.setAttribute(k, String(v));
+      if (!background || !t.textContent?.trim()) continue;
+      const w = textWidth(e, t.textContent);
+      const at = Number(t.getAttribute("x"));
+      const left = e.textAlign === "center" ? at - w / 2 : e.textAlign === "right" ? at - w : at;
+      const pad = e.fontSize * 0.22;
+      const line = e.fontSize * e.lineHeight;
+      // Behind every line, or a line's box would cover the end of the one above.
+      t.parentNode!.prepend(node("rect", { x: left - pad, y: Number(t.getAttribute("y")) - e.fontSize * 0.92 - (line - e.fontSize * 1.25) / 2, width: w + pad * 2, height: Math.max(line, e.fontSize * 1.2), rx: e.fontSize * 0.16, fill: background }));
+    }
+  }
+  // What the whole element goes through, outside in: its shadow, then its shape, then its colours.
+  let whole: SVGElement[] = made;
+  const wrap = (attributes: Record<string, string>) => {
+    const outer = node("g", attributes);
+    whole[0].before(outer);
+    outer.append(...whole);
+    whole = [outer];
+  };
+  const matrix = fx?.picture && pictureMatrix(fx.picture);
+  if (matrix) {
+    defs.append(node("filter", { id: id("look"), x: 0, y: 0, width: 1, height: 1, "color-interpolation-filters": "sRGB" }, node("feColorMatrix", { type: "matrix", values: matrix.map((v) => Number(v.toFixed(4))).join(" ") })));
+    wrap({ filter: `url(#${id("look")})` });
+  }
+  const turn = `translate(${x} ${y}) rotate(${(e.angle * 180) / Math.PI} ${e.width / 2} ${e.height / 2})`;
+  if (e.type === "image" && (fx?.shape || shaped)) {
+    const flip = e.scale[0] !== 1 || e.scale[1] !== 1 ? ` translate(${e.width / 2} ${e.height / 2}) scale(${e.scale.join(" ")}) translate(${-e.width / 2} ${-e.height / 2})` : "";
+    const d = fx?.shape ? shapePath(fx.shape, e.width, e.height) : roundedRect(e.width, e.height, radiusOf(e));
+    defs.append(node("clipPath", { id: id("shape") }, node("path", { d, transform: turn + flip })));
+    wrap({ "clip-path": `url(#${id("shape")})` });
+  }
+  if (fx?.shadow) {
+    const s = fx.shadow;
+    const a = e.angle;
+    defs.append(
+      node(
+        "filter",
+        { id: id("shadow"), filterUnits: "userSpaceOnUse", ...around(e, x, y, reach(s)), "color-interpolation-filters": "sRGB" },
+        // The shadow turns with the shape, as on the board.
+        node("feDropShadow", { dx: s.x * Math.cos(a) - s.y * Math.sin(a), dy: s.x * Math.sin(a) + s.y * Math.cos(a), stdDeviation: s.blur / 2, "flood-color": s.color, "flood-opacity": s.opacity / 100 }),
+      ),
+    );
+    wrap({ filter: `url(#${id("shadow")})` });
+  }
+  if (defs.childNodes.length) root.append(defs);
+}
+
+/** A box around the element at any angle, with room for its shadow. */
+function around(e: ExcalidrawElement, x: number, y: number, room: number) {
+  const b = localBox(e);
+  const r = Math.hypot(b.w, b.h) / 2 + room + e.strokeWidth * 3 + 20;
+  const cx = x + b.x + b.w / 2;
+  const cy = y + b.y + b.h / 2;
+  return { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r };
+}
+
+let ruler: CanvasRenderingContext2D | null = null;
+function textWidth(e: ExcalidrawTextElement, text: string) {
+  ruler ??= document.createElement("canvas").getContext("2d")!;
+  // The engine measured the widest line for us; scale from it rather than guess the font's name.
+  const lines = e.text.split("\n");
+  ruler.font = `${e.fontSize}px sans-serif`;
+  const own = Math.max(...lines.map((l) => ruler!.measureText(l).width)) || 1;
+  return lines.length === 1 ? e.width : (ruler.measureText(text).width / own) * e.width;
+}
+
+/** Letter spacing travels in the font's own text, as a comment, so that measuring and drawing agree. */
+const SPACING = /\/\*ls([\d.-]+)\*\//;
+function font(e: { fontSize: number; customData?: Record<string, unknown> }) {
+  const s = fxOf(e)?.text?.spacing;
+  return s ? ` /*ls${Number(((s * e.fontSize) / 100).toFixed(2))}*/` : "";
+}
+
+let installed = false;
+export function installEffects() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+  const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "font")!;
+  Object.defineProperty(CanvasRenderingContext2D.prototype, "font", {
+    ...d,
+    set(this: CanvasRenderingContext2D, value: string) {
+      const s = typeof value === "string" && value.includes("/*ls") ? SPACING.exec(value)?.[1] : undefined;
+      d.set!.call(this, s === undefined ? value : value.replace(SPACING, ""));
+      const next = s === undefined ? "0px" : `${s}px`;
+      if ("letterSpacing" in this && this.letterSpacing !== next) this.letterSpacing = next;
+    },
+  });
+  (globalThis as { drawlithDraw?: unknown }).drawlithDraw = {
+    draw,
+    svg,
+    under,
+    underSvg,
+    font,
+    /** Room for the shadow on the element's cached image, in screen pixels. */
+    pad: (e: ExcalidrawElement) => (e.customData ? reach(fxOf(e)?.shadow) * window.devicePixelRatio : 0),
+    /** Room for shadows around an export. */
+    room: (els: readonly ExcalidrawElement[]) => els.reduce((m, e) => Math.max(m, e.customData ? reach(fxOf(e)?.shadow) : 0), 0),
+    /** What a drawing depends on of the frame around it: a new background can change its ink. */
+    frameKey: (f?: ExcalidrawElement) => `${f?.opacity ?? 100}${(f && frameFillOf(f)) ?? ""}`,
+  };
+}
