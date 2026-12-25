@@ -83,7 +83,7 @@ Every property is laid open; nothing is folded away. Order does the work instead
 Arranging follows, then the rarer effects: gradient, more typefaces, letters and shadow.
 
 While words are selected in a text being written, the panel is titled *Selected words* and holds the
-same colour picker (for letters and for highlight), formatting and *Clear formatting*. The text stays
+same controls in the same order: colour, then highlight, formatting and *Clear formatting*. The text stays
 open and its words selected while you use it. Size and typeface are left out: the engine measures,
 wraps and edits a text in one font, so they can't be true for some of its words.
 

@@ -62,9 +62,9 @@ function WordsPanel({ at, onHide }: { at: Selected; onHide(): void }) {
         <PanelAct icon="close" label="Hide properties" hint="The bar beside the words stays. Bring the panel back from its last button." onPress={onHide} />
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-        <MarkRow on={(key) => marks[key] === true} hint="Only the selected words." onChange={(key, on) => setFormat(key, on || undefined)} />
         <ColorPicker title="Text colour" colors={strokes} value={at.color} onPick={(c) => setFormat("c", c)} />
         <ColorPicker title="Highlight" colors={bands} value={highlight} onPick={(c) => setFormat("h", c === "transparent" ? undefined : c)} />
+        <MarkRow on={(key) => marks[key] === true} hint="Only the selected words." onChange={(key, on) => setFormat(key, on || undefined)} />
         <div className="flex">
           <BoxAct icon="eraser" label="Clear formatting" hint="These words look like the rest of the text again." onPress={clearFormat} />
         </div>
