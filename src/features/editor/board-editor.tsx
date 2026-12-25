@@ -60,6 +60,7 @@ import { installEngineToasts } from "./engine-toasts";
 import { OutlinePanel, type LeftTab } from "./chrome/outline-panel";
 import { addFrame, clearSlideOrder, moveSlide, skipSlide, type FrameSize } from "./frame-actions";
 import { isFrame } from "./frames";
+import { replaceImage } from "./replace-image";
 import { Presenter } from "./chrome/present";
 import { TOOLS } from "./chrome/tool-tray";
 import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
@@ -76,7 +77,7 @@ import { GapMarks } from "./chrome/spacing-controls";
 import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
-import { LibraryPanel } from "./chrome/library-panel";
+import { LibraryPanel, type LibraryTab } from "./chrome/library-panel";
 import { BoardActions, BoardChip, Instrument, RestoreTab, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
 import { CommandPalette, type Command, type CommandGroup } from "./chrome/command-palette";
@@ -183,6 +184,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   /** The gaps drawn on the board while their number is being changed. */
   const [gapAxis, setGapAxis] = useState<Axis | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>("yours");
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
   const [leftTab, setTab] = useState<LeftTab>(() => (typeof window !== "undefined" && localStorage.getItem("drawlith:left-tab") === "layers" ? "layers" : "outline"));
@@ -223,6 +225,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [libraryItems, setLibraryItems] = useState<LibraryItems>([]);
   const [folderName, setFolderName] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null);
 
   // Created once per mounted board (the editor is keyed by scene id). Callbacks read refs lazily.
   const [board] = useState(() => {
@@ -811,6 +814,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         const from = after ? api.getSceneElements().find((e) => e.id === after) : undefined;
         return addFrame(engine, size, from && isFrame(from) ? from : undefined);
       }
+      if (action === "drawlith:replaceImage") return replaceInput.current?.click();
       if (action === "drawlith:slide") return moveSlide(engine, (value as { id: string }).id, (value as { by: number }).by);
       if (action === "drawlith:skipSlide") return skipSlide(engine, (value as { id: string }).id, (value as { skip: boolean }).skip);
       if (action === "drawlith:slideOrder") return clearSlideOrder(engine);
@@ -944,6 +948,11 @@ export default function BoardEditor(props: BoardEditorProps) {
     return () => clearTimeout(t);
   }, [dialog]);
   const toggleLibrary = useCallback(() => setLibraryOpen((o) => !o), []);
+  /** Opens the library where what was just saved is shown. */
+  const showSaved = useCallback(() => {
+    setLibraryTab("yours");
+    setLibraryOpen(true);
+  }, []);
   const exitPresenting = useCallback(() => setPresenting(false), []);
   // Stable on purpose: the history panel re-runs its load effect whenever this changes, and every
   // flush updates the sync status (a re-render), so a fresh arrow here looped forever.
@@ -1218,7 +1227,13 @@ export default function BoardEditor(props: BoardEditorProps) {
     if (canEdit) add("history", "Version history", () => setDialog("history"), "history", undefined, "restore versions");
     add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`, "download png svg pdf");
     add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
-    if (canEdit) add("library", "Show or hide the library", toggleLibrary, "library");
+    if (canEdit) {
+      add("library", "Show or hide the library", toggleLibrary, "library");
+      add("icons", "Add an icon", () => {
+        setLibraryTab("icons");
+        setLibraryOpen(true);
+      }, "library", undefined, "symbol pictogram search");
+    }
     add("settings", "Settings", () => router.push("/settings"), "sliders", undefined, "preferences grid default theme");
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
@@ -1365,7 +1380,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             pressed={pressed}
             narrow={narrow}
             onDone={() => refocus()}
-            onLibrary={() => setLibraryOpen(true)}
+            onLibrary={showSaved}
             onShowPanel={roomy && !panelOn && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame") ? () => showPanel(true) : undefined}
             highlighter={highlighterSettings}
           />
@@ -1436,7 +1451,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
       {ready && canEdit && roomy && panelOn && !zen && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame") && (
         <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
-          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} onDone={() => refocus()} highlighter={highlighterSettings} />
+          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={showSaved} onDone={() => refocus()} highlighter={highlighterSettings} />
         </div>
       )}
 
@@ -1444,7 +1459,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         <div
           className={`pointer-events-none fixed z-30 flex ${narrow ? "inset-x-2 bottom-[68px] max-h-[55dvh] justify-center" : "top-[68px] right-3 bottom-[84px]"}`}
         >
-          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} onClose={() => setLibraryOpen(false)} />
+          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} tab={libraryTab} onTab={setLibraryTab} onClose={() => setLibraryOpen(false)} />
         </div>
       )}
 
@@ -1550,6 +1565,22 @@ export default function BoardEditor(props: BoardEditorProps) {
         </div>
       )}
 
+      <input
+        ref={replaceInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          const api = h.api;
+          const id = api && Object.keys(api.getAppState().selectedElementIds)[0];
+          if (!file || !api || !id) return;
+          replaceImage(api, id, file, generateIdForFile).catch((err: unknown) =>
+            api.setToast({ message: err instanceof Error && /larger/.test(err.message) ? `${err.message}.` : "That file isn't a picture Drawlith can open.", duration: TOAST_MS.error, closable: true }),
+          );
+        }}
+      />
       <input
         ref={fileInput}
         type="file"

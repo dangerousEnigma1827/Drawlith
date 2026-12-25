@@ -3,24 +3,58 @@
 import { exportToSvg, MIME_TYPES, serializeLibraryAsJSON } from "@excalidraw/excalidraw";
 import type { LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types";
 import { useEffect, useRef } from "react";
-import { Button } from "@/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
+import { Tabs } from "@/ui/tabs";
 import type { Engine } from "../engine";
+import { IconsTab } from "./icons-tab";
 
-/** Your reusable shapes. Click to drop one in the middle of the view, or drag it to a spot. */
+export const LIBRARY_TABS = [
+  ["yours", "Yours"],
+  ["icons", "Icons"],
+] as const;
+export type LibraryTab = (typeof LIBRARY_TABS)[number][0];
+
+/** Things to put on a board: what you saved, and icons. */
 export function LibraryPanel({
   engine,
   items,
   hasSelection,
   onPointerDone,
+  tab,
+  onTab,
   onClose,
 }: {
   engine: Engine;
   items: LibraryItems;
   hasSelection: boolean;
   onPointerDone(): void;
+  tab: LibraryTab;
+  onTab(tab: LibraryTab): void;
   onClose(): void;
 }) {
+  return (
+    <aside
+      aria-label="Library"
+      className="rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
+    >
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
+        <Tabs label="Library" value={tab} onChange={onTab} tabs={LIBRARY_TABS} />
+        <IconButton icon="close" label="Close library" size={36} onPress={onClose} />
+      </header>
+      {tab === "icons" ? (
+        <div role="tabpanel" aria-label="Icons" className="flex min-h-0 flex-1 flex-col pt-3">
+          <IconsTab engine={engine} onInserted={onPointerDone} />
+        </div>
+      ) : (
+        <Yours engine={engine} items={items} hasSelection={hasSelection} onPointerDone={onPointerDone} />
+      )}
+    </aside>
+  );
+}
+
+/** Your reusable shapes. Click to drop one in the middle of the view, or drag it to a spot. */
+function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine; items: LibraryItems; hasSelection: boolean; onPointerDone(): void }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const insert = (item: LibraryItem) => {
@@ -36,21 +70,8 @@ export function LibraryPanel({
     a.click();
     URL.revokeObjectURL(a.href);
   };
-
   return (
-    <aside
-      aria-label="Library"
-      className="rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
-    >
-      <header className="flex items-start gap-2 px-4 pt-3.5 pb-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] leading-[22px] font-semibold">Library</h2>
-          <p className="text-[13px] text-muted">Shapes you reuse, on every board.</p>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close library" className="-mr-1.5 grid size-8 place-items-center rounded-[8px] text-muted hover:bg-paper-2 hover:text-ink">
-          <Icon name="close" size={18} />
-        </button>
-      </header>
+    <div role="tabpanel" aria-label="Yours" className="flex min-h-0 flex-1 flex-col pt-3">
       <div className="flex gap-1.5 px-4 pb-3">
         <Button variant="primary" size="sm" icon="plus" disabled={!hasSelection} onClick={() => engine.run("addToLibrary")}>
           Add selection
@@ -122,7 +143,7 @@ export function LibraryPanel({
           </>
         )}
       </div>
-    </aside>
+    </div>
   );
 }
 

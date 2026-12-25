@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { IconButton } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
+import { Tabs } from "@/ui/tabs";
 import type { Engine } from "../engine";
 import { slidesOf } from "../frames";
 import { isHiddenLayer } from "../hidden";
@@ -82,31 +83,7 @@ export function OutlinePanel({
   return (
     <aside aria-label="Outline" className="rise pointer-events-auto flex max-h-full w-[300px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
-        <div role="tablist" aria-label="Left panel" className="-ml-2 flex flex-1 self-stretch">
-          {(["outline", "layers"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              id={`left-tab-${t}`}
-              aria-selected={tab === t}
-              aria-controls="left-tab-panel"
-              tabIndex={tab === t ? 0 : -1}
-              onClick={() => onTab(t)}
-              onKeyDown={(e) => {
-                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                const other = t === "outline" ? "layers" : "outline";
-                onTab(other);
-                document.getElementById(`left-tab-${other}`)?.focus();
-              }}
-              className={`relative rounded-[8px] px-2 text-[15px] font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-cobalt ${
-                tab === t ? "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-cobalt" : "text-muted hover:text-ink"
-              }`}
-            >
-              {t === "outline" ? "Outline" : "Layers"}
-            </button>
-          ))}
-        </div>
+        <Tabs label="Left panel" value={tab} onChange={onTab} tabs={[["outline", "Outline"], ["layers", "Layers"]]} />
         <IconButton icon="close" label="Close outline" size={36} onPress={onClose} />
       </header>
       <div className="shrink-0 p-3 pb-1">
@@ -122,11 +99,11 @@ export function OutlinePanel({
         </label>
       </div>
       {tab === "layers" && (
-        <div id="left-tab-panel" role="tabpanel" aria-labelledby="left-tab-layers" className="flex min-h-0 flex-1 flex-col pt-1">
+        <div role="tabpanel" aria-label="Layers" className="flex min-h-0 flex-1 flex-col pt-1">
           {engine && <LayersList engine={engine} selected={selected} query={q} canEdit={canEdit} />}
         </div>
       )}
-      {tab === "outline" && <nav id="left-tab-panel" aria-label="Board contents" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      {tab === "outline" && <nav aria-label="Board contents" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {total === 0 && <p className="px-2 py-6 text-[14px] text-muted">Text you write on the board (notes, text boxes, labels) is listed here, in reading order.</p>}
         {total > 0 && shown.every((g) => !g.items.length) && <p className="px-2 py-6 text-[14px] text-muted">Nothing matches “{q.trim()}”.</p>}
         {shown.map((g) => (

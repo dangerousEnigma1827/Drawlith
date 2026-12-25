@@ -306,6 +306,7 @@ export function StyleBar({
           {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
           {m.box && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
           {m.box && isTextBox(m.box) && <Act icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+          {sel.length === 1 && sel[0].type === "image" && <Act icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />}
           {m.look && <Act icon="roller" label="Copy this style to others" onPress={() => run("drawlith:roller")} />}
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
@@ -356,6 +357,7 @@ export function PropertiesPanel({
   const frame = oneFrame(m.sel);
   if (!m.types.size && !marker && !framing) return null;
   const sel = m.sel;
+  const picture = sel.length === 1 && sel[0].type === "image";
   const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
   const title = marker
     ? "Highlighter"
@@ -416,6 +418,7 @@ export function PropertiesPanel({
                 {isTextBox(m.box) && <BoxAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
               </div>
             )}
+            {picture && <BoxAct icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} full />}
             {m.note && <NoteControls m={m} run={run} />}
             {m.box && <BoxControls m={m} run={run} />}
             {!m.note && !m.box && !m.onlyMedia && <StrokeControls m={m} run={run} />}
@@ -524,13 +527,13 @@ function oneShape(sel: readonly ExcalidrawElement[]) {
   return sel.length === 1 || (group && sel.every((e) => e.groupIds[0] === group)) ? lead : undefined;
 }
 
-function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void }) {
+function BoxAct({ icon, label, hint, shortcut, onPress, full }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void; full?: boolean }) {
   return (
     <TooltipTrigger delay={500} closeDelay={0}>
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 text-[14px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+        className={`flex h-9 items-center justify-center gap-2 rounded-[9px] bg-paper-2 text-[14px] font-medium outline-none ${full ? "w-full" : "flex-1"} data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3`}
       >
         <Icon name={icon} size={16} /> {label}
       </AriaButton>
