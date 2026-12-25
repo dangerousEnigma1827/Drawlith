@@ -95,7 +95,9 @@ const GROUPS: [string, Row[]][] = [
       ["Search commands", [`${MOD}/`]],
       ["Find text on the board", [`${MOD}F`], "Enter for the next match"],
       ["Rename the board, or the page under the pointer in Pages", ["F2"], "or double-click its name"],
+      ["Pages of this board", [`${MOD}P`]],
       ["Export", [`${MOD}${SHIFT}E`]],
+      ["Copy as a picture (PNG)", [`${SHIFT}${ALT}C`]],
       ["Open a file", [`${MOD}O`]],
       ["This list", ["?"]],
     ],
@@ -105,7 +107,7 @@ const GROUPS: [string, Row[]][] = [
 export function ShortcutsDialog({ onClose }: { onClose(): void }) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const groups = GROUPS.map(([name, rows]) => [name, q ? rows.filter(([what]) => what.toLowerCase().includes(q) || name.toLowerCase().includes(q)) : rows] as const).filter(
+  const groups = GROUPS.map(([name, rows]) => [name, q ? rows.filter(([what, combos, note = ""]) => [what, name, note, ...combos].some((t) => t.toLowerCase().includes(q))) : rows] as const).filter(
     ([, rows]) => rows.length,
   );
   return (
@@ -118,7 +120,7 @@ export function ShortcutsDialog({ onClose }: { onClose(): void }) {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search, e.g. group, zoom, arrow"
+            placeholder={`Search by name or key, e.g. zoom, ${MOD}D`}
             aria-label="Search shortcuts"
             className="field h-10 w-full rounded-[8px] pr-3 pl-10 text-[15px]"
           />

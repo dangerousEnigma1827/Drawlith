@@ -56,6 +56,7 @@ import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, lab
 import { installTextShortcuts } from "./text-shortcuts";
 import { installTextFormat } from "./text-format";
 import { FormatBar } from "./chrome/format-bar";
+import { UndoNotice } from "./chrome/undo-notice";
 import { placeCaret, type Point } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
 import { installEngineToasts } from "./engine-toasts";
@@ -1275,7 +1276,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("present", "Present frames", () => setPresenting(true), "present", undefined, "slides");
     group = "Layout";
     add("zen", zen ? "Leave Zen mode" : "Zen mode: hide everything but the board", toggleZen, "eye", `${MOD}\\`, "focus distraction free hide ui fullscreen");
-    add("outline", outlineOpen ? "Hide the left panel (outline)" : "Show the left panel (outline)", () => setOutlineOpen((o) => !o), "outline", `${ALT}1`, "sidebar contents");
+    add("outline", outlineOpen ? "Hide the outline and layers" : "Show the outline and layers", () => setOutlineOpen((o) => !o), "outline", `${ALT}1`, "left panel sidebar contents");
     add("layers", "Show layers", () => {
       setLeftTab("layers");
       setOutlineOpen(true);
@@ -1290,7 +1291,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     if (role === "owner") add("share", "Share board", () => setDialog("share"), "user", undefined, "invite link collaborate");
     if (canEdit) add("history", "Version history", () => setDialog("history"), "history", undefined, "restore versions");
     add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`, "download png svg pdf");
-    add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
+    add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image", `${SHIFT}${ALT}C`);
     if (canEdit) {
       add("palette", "Change the board's colours", () => setDialog("palette"), "palette", undefined, "palette theme recolour");
       add("save-template", "Save this board as a template", () => setTemplating("board"), "library", undefined, "reuse");
@@ -1323,7 +1324,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     { id: "export", label: "Export…", icon: "export", shortcut: `${MOD}${SHIFT}E` },
     "separator",
     ...(pages ? ([{ id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` }] as const) : []),
-    { id: "outline", label: "Outline", icon: "outline", checked: outlineOpen },
+    { id: "outline", label: "Outline and layers", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
     { id: "present", label: "Present frames", icon: "present" },
     ...(role === "owner" && onBoardPage ? ([{ id: "rename", label: "Rename board", icon: "pen", shortcut: "F2" }] as const) : []),
     { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
@@ -1338,7 +1339,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             swatch: ui?.background ?? "#ffffff",
             submenu: BACKGROUNDS.map(([c, n]) => ({ id: `bg:${c}`, label: n, swatch: c, checked: ui?.background.toLowerCase() === c ? true : undefined })),
           },
-          { id: "palette", label: "Colours…", icon: "palette" },
+          { id: "palette", label: "Board colours…", icon: "palette" },
         ] as const)
       : []),
     { heading: "Grid on this board" },
@@ -1354,7 +1355,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       submenu: [
         { id: "zen", label: "Zen mode", icon: "eye", shortcut: `${MOD}\\`, checked: zen },
         "separator",
-        { id: "outline", label: "Left panel", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
+        { id: "outline", label: "Outline and layers", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
         ...(canEdit ? ([{ id: "panel", label: "Properties panel", icon: "sliders", shortcut: `${ALT}2`, checked: layout.panel !== "hidden" }] as const) : []),
         { id: "tray", label: "Toolbar", icon: "shapes", shortcut: `${ALT}3`, checked: layout.tray !== "hidden" },
         { id: "tray-labels", label: "Toolbar labels", icon: "textLeft", checked: (layout.tray === "hidden" ? layout.lastTray : layout.tray) === "full" },
@@ -1717,6 +1718,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         />
       )}
       {canEdit && <FormatBar />}
+      <UndoNotice />
       {(dialog === "find" || dialog === "replace") && h.api && <FindBar key={`${dialog}${findQuery}`} api={h.api} engine={canEdit && engine ? engine : undefined} replace={dialog === "replace"} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
       {status.kind === "forbidden" && <ForbiddenNotice handles={h} name={name} />}

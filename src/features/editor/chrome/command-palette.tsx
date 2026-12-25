@@ -169,7 +169,7 @@ export function CommandPalette({ commands, onClose, onFind }: { commands: Comman
           return (
             <li key={row.kind === "find" ? "find" : `${row.group}-${row.command.id}`} role="presentation">
               {heading && (
-                <p role="presentation" className="px-3 pt-2.5 pb-1 text-[12.5px] font-medium text-muted first:pt-1.5">
+                <p role="presentation" className="px-3 pt-2.5 pb-1 text-[13px] font-medium text-muted first:pt-1.5">
                   {row.kind === "find" && !hits ? `No commands match “${query.trim()}”` : row.group}
                 </p>
               )}
@@ -203,7 +203,7 @@ export function CommandPalette({ commands, onClose, onFind }: { commands: Comman
           );
         })}
       </ul>
-      <footer className="flex items-center gap-4 border-t border-rule bg-paper-2/60 px-4 py-2.5 text-[12.5px] text-muted">
+      <footer className="flex items-center gap-4 border-t border-rule bg-paper-2/60 px-4 py-2.5 text-[13px] text-muted">
         <Hint keys="↑↓">move</Hint>
         <Hint keys="Enter">run</Hint>
         <Hint keys="Esc">close</Hint>

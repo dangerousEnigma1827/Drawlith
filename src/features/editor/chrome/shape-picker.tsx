@@ -76,7 +76,7 @@ export function ShapeFamily({ tool, locked, labels, onTool }: { tool: string; lo
       <DialogTrigger>
         <AriaButton
           aria-label="More shapes"
-          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
+          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none before:absolute before:-top-0.5 before:-right-0.5 before:-bottom-1.5 before:-left-1.5 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
             on ? "text-on-cobalt/80 data-[hovered]:bg-black/15" : "text-on-inst-muted data-[hovered]:bg-inst-rule data-[hovered]:text-on-inst"
           }`}
         >
@@ -104,7 +104,7 @@ export function ShapeFamily({ tool, locked, labels, onTool }: { tool: string; lo
 function Section({ title, defs, active, onPick }: { title: string; defs: ShapeDef[]; active: string; onPick(d: ShapeDef): void }) {
   return (
     <section>
-      <Heading level={3} className="mb-1.5 text-[12.5px] font-medium text-muted">
+      <Heading level={3} className="mb-1.5 text-[13px] font-medium text-muted">
         {title}
       </Heading>
       <div role="group" aria-label={title} className="grid grid-cols-7 gap-1">

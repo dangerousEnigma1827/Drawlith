@@ -112,7 +112,7 @@ const SlashMenu = forwardRef<Handle, Props>(function SlashMenu({ items, command 
           </span>
           <span className="min-w-0">
             <span className="block text-[14px] font-medium">{item.label}</span>
-            <span className="block truncate text-[12.5px] text-muted">{item.hint}</span>
+            <span className="block truncate text-[13px] text-muted">{item.hint}</span>
           </span>
         </button>
       ))}

@@ -39,6 +39,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
   const [dark, setDark] = useState(false);
   const [scale, setScale] = useState(2);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const preview = useRef<HTMLDivElement>(null);
   const image = format === "png" || format === "svg";
   const selectedIds = api.getAppState().selectedElementIds;
@@ -64,7 +65,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
       svg.setAttribute("width", "100%");
       svg.setAttribute("height", "100%");
       preview.current.replaceChildren(svg);
-    });
+    }, () => live && setError("The preview couldn't be drawn. You can still try to download."));
     return () => {
       live = false;
     };
@@ -73,6 +74,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
   const filename = (name || "Untitled").replace(/[\\/:*?"<>|]+/g, "-");
   const run = async () => {
     setBusy(true);
+    setError(null);
     try {
       const { elements, frame } = pick(api, only);
       const appState = { ...api.getAppState(), exportBackground: background, exportWithDarkMode: dark };
@@ -98,6 +100,8 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
         download(new Blob([json], { type: "application/json" }), `${filename}.excalidraw`);
       }
       onClose();
+    } catch {
+      setError(format === "png" && scale > 1 ? "That image couldn't be made. It may be too large: try a lower resolution." : "That couldn't be exported. Try again, or choose another format.");
     } finally {
       setBusy(false);
     }
@@ -112,6 +116,11 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
       onClose={onClose}
       footer={
         <>
+          {error && (
+            <p role="alert" className="mr-auto text-[14px] text-danger">
+              {error}
+            </p>
+          )}
           <Button variant="quiet" onClick={onClose}>
             Cancel
           </Button>

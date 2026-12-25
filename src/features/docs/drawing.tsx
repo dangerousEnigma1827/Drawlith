@@ -193,7 +193,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
             <Icon name="minus" size={16} />
           </BlockButton>
           <BlockButton label="Fit the drawing" onPress={() => setView(null)}>
-            <span className="min-w-10 text-[12.5px] tabular-nums">{shown ? `${Math.round(shown.s * 100)}%` : "Fit"}</span>
+            <span className="min-w-10 text-[13px] tabular-nums">{shown ? `${Math.round(shown.s * 100)}%` : "Fit"}</span>
           </BlockButton>
           <BlockButton label="Zoom in" onPress={() => zoomAt(1.25)}>
             <Icon name="plus" size={16} />

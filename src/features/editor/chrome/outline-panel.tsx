@@ -9,6 +9,7 @@ import { Tabs } from "@/ui/tabs";
 import type { Engine } from "../engine";
 import { slidesOf } from "../frames";
 import { isHiddenLayer } from "../hidden";
+import { ALT } from "./keys";
 import { LayersList } from "./layers-panel";
 import { isNoteDecoration, isNoteSheet } from "../sticky-note";
 
@@ -84,7 +85,8 @@ export function OutlinePanel({
     <aside aria-label="Outline" className="rise pointer-events-auto flex max-h-full w-[300px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
         <Tabs label="Left panel" value={tab} onChange={onTab} tabs={[["outline", "Outline"], ["layers", "Layers"]]} />
-        <IconButton icon="close" label="Close outline" size={36} onPress={onClose} />
+        <IconButton icon="close" label="Close panel"
+          shortcut={`${ALT}1`} size={36} onPress={onClose} />
       </header>
       <div className="shrink-0 p-3 pb-1">
         <label className="relative block">

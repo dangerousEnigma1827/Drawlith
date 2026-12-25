@@ -178,7 +178,7 @@ function TrayButton({ icon, label, on = false, onPress }: { icon: IconName; labe
       }`}
     >
       <Icon name={icon} size={19} />
-      <span aria-hidden="true" className="text-[12.5px] leading-4 font-medium">
+      <span aria-hidden="true" className="text-[13px] leading-4 font-medium">
         {label}
       </span>
     </button>

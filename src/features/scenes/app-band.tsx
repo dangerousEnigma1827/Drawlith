@@ -39,7 +39,7 @@ export function AppBand({ email, search, onNew }: { email: string; search?: Reac
           >
             <Icon name="plus" size={18} />
             <span className="hidden sm:inline">New board</span>
-            <kbd aria-hidden="true" className="ml-0.5 hidden h-[22px] min-w-[22px] place-items-center rounded-[5px] bg-[rgb(255_255_255/0.18)] px-1.5 text-[12px] font-semibold lg:grid dark:bg-[rgb(13_16_32/0.14)]">
+            <kbd aria-hidden="true" className="ml-0.5 hidden h-[22px] min-w-[22px] place-items-center rounded-[5px] bg-[rgb(255_255_255/0.18)] px-1.5 text-[13px] font-semibold lg:grid dark:bg-[rgb(13_16_32/0.14)]">
               N
             </kbd>
           </AriaButton>

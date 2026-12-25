@@ -1,7 +1,8 @@
 "use client";
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { Button } from "@/ui/button";
+import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
+import { buttonClass, Tip } from "@/ui/button";
 import { useAssets } from "../assets";
 import { linkedUse } from "../components";
 import { Section, type Run } from "./panel-parts";
@@ -18,17 +19,22 @@ export function ComponentControls({ selected, all, run }: { selected: readonly E
       {old && <p className="text-[13px] text-muted">The component has changed since this was placed.</p>}
       <div className="flex flex-wrap gap-1.5">
         {old && (
-          <Button variant="primary" size="sm" onClick={() => run("drawlith:component", "latest")}>
-            Get the new version
-          </Button>
+          <Act primary label="Get the latest" hint="This one takes the component's changes. Words you changed in it stay." onPress={() => run("drawlith:component", "latest")} />
         )}
-        <Button variant="quiet" size="sm" title="This becomes the component. The others on this board follow, keeping their place and any words changed in them." onClick={() => run("drawlith:component", "update")}>
-          Update all from this
-        </Button>
-        <Button variant="quiet" size="sm" title="It stays as it is and no longer follows the component." onClick={() => run("drawlith:component", "unlink")}>
-          Unlink
-        </Button>
+        <Act label="Update component" hint="This becomes the component. The others on this board follow, keeping their place and any words changed in them." onPress={() => run("drawlith:component", "update")} />
+        <Act label="Unlink" hint="It stays as it is and no longer follows the component." onPress={() => run("drawlith:component", "unlink")} />
       </div>
     </Section>
+  );
+}
+
+function Act({ label, hint, primary, onPress }: { label: string; hint: string; primary?: boolean; onPress(): void }) {
+  return (
+    <TooltipTrigger delay={350} closeDelay={0}>
+      <AriaButton onPress={onPress} className={buttonClass(primary ? "primary" : "secondary", "sm", "outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt")}>
+        {label}
+      </AriaButton>
+      <Tip placement="top" title={label} hint={hint} />
+    </TooltipTrigger>
   );
 }

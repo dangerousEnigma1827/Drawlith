@@ -59,7 +59,7 @@ function MenuPopover({ placement, items, onAction, label }: { placement: Placeme
           item === "separator" ? (
             <Separator key={`sep-${n}`} className="mx-2.5 my-1 border-t border-rule" />
           ) : "heading" in item ? (
-            <MenuItem key={`h-${n}`} id={`h-${n}`} isDisabled textValue={item.heading} className="px-2.5 pt-2.5 pb-1 text-[12.5px] font-medium text-muted outline-none">
+            <MenuItem key={`h-${n}`} id={`h-${n}`} isDisabled textValue={item.heading} className="px-2.5 pt-2.5 pb-1 text-[13px] font-medium text-muted outline-none">
               {item.heading}
             </MenuItem>
           ) : item.submenu ? (
@@ -98,12 +98,12 @@ export function MenuRow({ label, note, icon, swatch, shortcut, checked }: { labe
       {note ? (
         <span className="min-w-0 flex-1">
           <span className="block truncate">{label}</span>
-          <span className="block text-[12.5px] leading-snug text-muted">{note}</span>
+          <span className="block text-[13px] leading-snug text-muted">{note}</span>
         </span>
       ) : (
         <span className="flex-1 truncate">{label}</span>
       )}
-      {shortcut && <kbd className="pl-4 text-[12.5px] tracking-[0.02em] text-muted tabular-nums">{shortcut}</kbd>}
+      {shortcut && <kbd className="pl-4 text-[13px] tracking-[0.02em] text-muted tabular-nums">{shortcut}</kbd>}
       {checked !== undefined && <span className="sr-only">{checked ? ", on" : ", off"}</span>}
       {checked !== undefined && (
         <span aria-hidden="true" className={`relative ml-1 h-[18px] w-8 shrink-0 rounded-full transition-colors ${checked ? "bg-cobalt" : "bg-paper-3"}`}>

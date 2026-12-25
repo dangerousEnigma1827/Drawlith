@@ -18,7 +18,7 @@ import { DropMenu, menuItemClass, MenuRow, type MenuEntry } from "@/ui/menu";
 import { InlineRename } from "@/ui/inline-rename";
 import { Mark } from "@/ui/wordmark";
 import { Presence, SyncState } from "../sync-pill";
-import { MOD, SHIFT } from "./keys";
+import { ALT, MOD, SHIFT } from "./keys";
 
 /** A floating instrument: dark, compact, sitting on the canvas. */
 export function Instrument({
@@ -224,7 +224,7 @@ export function BoardActions({
             <Tip
               placement="bottom"
               title="Board menu"
-              hint="Open, export, background, grid and theme."
+              hint="Files, pages, find, colours, grid, theme and layout."
             />
           </TooltipTrigger>
         }
@@ -366,12 +366,13 @@ export function ViewControls({
           onPress={() => run("zoomIn")}
         />
       </Instrument>
-      <Instrument label="Help">
+      <Instrument label="Outline and help">
         <IconButton
           tone="inst"
           icon="outline"
           label="Outline"
-          hint="Everything written on the board, in order. Choose an item to go to it."
+          hint="Everything written on the board, in order, and its layers."
+          shortcut={`${ALT}1`}
           on={outlineOpen}
           tooltip="top"
           size={36}

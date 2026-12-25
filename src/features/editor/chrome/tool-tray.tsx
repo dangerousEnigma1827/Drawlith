@@ -25,7 +25,7 @@ export const TOOLS = {
   richtext: { type: "richtext", icon: "docPage", label: "Rich text", key: "M", hint: "A block of formatted writing: headings, lists, checklists, code. Width is yours; it grows as you write." },
   code: { type: "code", icon: "code", label: "Code block", key: "", hint: "A code block: syntax highlighting, indentation kept, a language of your choice." },
   sticky: { type: "sticky", icon: "note", label: "Note", key: "N", hint: "A sticky note in the middle of your view, ready to type on. Double-click a note to edit it." },
-  frame: { type: "frame", icon: "frame", label: "Frame", key: "F", hint: "Draw a named area. Each frame becomes a page when you export a PDF." },
+  frame: { type: "frame", icon: "frame", label: "Frame", key: "F", hint: "Draw a named area or pick a ready size. Frames are the slides when you present and the pages of a PDF." },
   image: { type: "image", icon: "image", label: "Image", key: "9", hint: "Insert a picture from your device. You can also paste or drop one." },
   eraser: { type: "eraser", icon: "eraser", label: "Eraser", key: "E", hint: "Drag across anything to erase it." },
   laser: { type: "laser", icon: "laser", label: "Laser", key: "K", hint: "Point at things while others watch. The trail fades." },
@@ -126,10 +126,10 @@ export function ToolTray({
       {btn(TOOLS.eraser)}
       {divider}
       {!narrow && (
-        <TrayToggle icon="library" label="Library" hint="Shapes you saved to reuse on any board." on={libraryOpen} onPress={onLibrary} labels={labels} />
+        <TrayToggle icon="library" label="Library" hint="What you saved, icons, and ready-made templates." on={libraryOpen} onPress={onLibrary} labels={labels} />
       )}
       <MenuTrigger>
-        <TrayToggle icon="more" label="More" hint="Laser pointer, tool locking and pen settings." on={more.some((t) => t.type === tool)} labels={labels} />
+        <TrayToggle icon="more" label="More" hint="Laser pointer, keeping the tool in hand, and how the toolbar looks." on={more.some((t) => t.type === tool)} labels={labels} />
         <Popover placement="top" offset={10} className="rise min-w-64 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
           <Menu
             aria-label="More tools"
@@ -163,7 +163,7 @@ export function ToolTray({
             )}
             {onLayout && !narrow && (
               <MenuSection aria-label="Toolbar">
-                <Header className="mt-1 border-t border-rule px-2.5 pt-2 pb-1 text-[12px] font-medium text-muted">Toolbar</Header>
+                <Header className="mt-1 border-t border-rule px-2.5 pt-2 pb-1 text-[13px] font-medium text-muted">Toolbar</Header>
                 {!compact || density === "compact" ? (
                   <>
                     <MenuItem id="layout:full" textValue="Icons and labels" className={menuItemClass()}>
@@ -278,7 +278,7 @@ function Family({
       <MenuTrigger>
         <AriaButton
           aria-label={`More ${label.toLowerCase()}`}
-          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
+          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none before:absolute before:-top-0.5 before:-right-0.5 before:-bottom-1.5 before:-left-1.5 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
             on ? "text-on-cobalt/80 data-[hovered]:bg-black/15" : "text-on-inst-muted data-[hovered]:bg-inst-rule data-[hovered]:text-on-inst"
           }`}
         >

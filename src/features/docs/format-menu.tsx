@@ -169,7 +169,7 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
               <span className="line-through">S</span>
             </Tool>
             <Tool label="Code (Ctrl E)" active={s.code} onPress={() => chain().toggleCode().run()}>
-              <span className="font-mono text-[12.5px]">{"</>"}</span>
+              <span className="font-mono text-[13px]">{"</>"}</span>
             </Tool>
             <Sep />
             <Tool
