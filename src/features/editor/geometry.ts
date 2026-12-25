@@ -95,7 +95,10 @@ function follow(changed: Els, map: ElementsMap) {
   for (const e of changed) drawlithEngine.updateBoundElements(e, map, { simultaneouslyUpdated: changed });
 }
 
-/** Puts changes made in place on the board, with everything that fits its text fitted again. */
+/**
+ * Puts changes on the board, with everything that fits its text fitted again. The engine keeps the
+ * drawing of an element it has seen: pass a copy of one whose line, corners or fill changed in place.
+ */
 export function commit(engine: Engine, done: boolean, elements?: Els) {
   const { api, app } = engine;
   const changed = new Map(elements?.map((e) => [e.id, e]));

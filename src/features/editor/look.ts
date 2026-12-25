@@ -110,13 +110,13 @@ export async function applyLook(engine: Engine, ids: ReadonlySet<string>, look: 
   // The typeface must be here before anything is measured with it.
   if (look.text) await document.fonts.load(`${look.text.fontSize}px "${FAMILY[look.text.fontFamily]}"`).catch(() => {});
   const map = engine.app.scene.getNonDeletedElementsMap() as ElementsMap;
-  let changed = 0;
+  const changed: ExcalidrawElement[] = [];
   for (const e of engine.api.getSceneElements()) {
     if (!ids.has(e.id) && !(e.type === "text" && e.containerId && ids.has(e.containerId))) continue;
     // The hidden text box of a library shape says nothing itself, but its text does.
     const change = lookFor(e, look);
     if (!change) continue;
-    changed++;
+    changed.push(e);
     const { x, width } = e;
     mutateElement(e, change as { opacity: number }, false);
     if (e.type !== "text") continue;
@@ -124,8 +124,8 @@ export async function applyLook(engine: Engine, ids: ReadonlySet<string>, look: 
     drawlithEngine.redrawTextBoundingBox(t, t.containerId ? (map.get(t.containerId) ?? null) : null, map, false);
     if (!t.containerId && t.autoResize && t.textAlign !== "left") mutateElement(t, { x: x + (width - t.width) / (t.textAlign === "center" ? 2 : 1) }, false);
   }
-  if (changed) commit(engine, true);
-  return changed;
+  if (changed.length) commit(engine, true, changed.map((e) => ({ ...e })));
+  return changed.length;
 }
 
 /** What a click there gives the style to: the thing under the pointer, or the smallest shape around it. */

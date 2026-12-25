@@ -79,8 +79,9 @@ export const maxRadius = (e: ExcalidrawElement) => Math.min(e.width, e.height) /
 export const radiusOf = (e: ExcalidrawElement) => (!e.roundness ? 0 : Math.min(e.roundness.type === 3 ? (e.roundness.value ?? 32) : Infinity, maxRadius(e)));
 
 export function setRadius(engine: Engine, radius: number, done: boolean) {
-  for (const e of scope(engine).chosen) if (canRound(e) && !isNoteDecoration(e)) mutateElement(e, { roundness: radius > 0 ? { type: 3, value: radius } : null }, false);
-  commit(engine, done);
+  const rounded = scope(engine).chosen.filter((e) => canRound(e) && !isNoteDecoration(e));
+  for (const e of rounded) mutateElement(e, { roundness: radius > 0 ? { type: 3, value: radius } : null }, false);
+  commit(engine, done, rounded.map((e) => ({ ...e })));
 }
 
 /** A note's shadow at full strength. */
