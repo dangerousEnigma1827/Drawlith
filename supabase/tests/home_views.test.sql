@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(8);
+select plan(11);
 
 insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-00000000000a', 'owner@test.local', false),
@@ -27,6 +27,8 @@ select throws_ok($$update public.home_views set zoom = 0$$, '23514', null, 'a zo
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 select is((select count(*)::int from public.home_views), 0, 'others do not see it');
+with d as (delete from public.home_views returning 1) select is((select count(*)::int from d), 0, 'nor reset it');
+select throws_ok($$insert into public.home_views (user_id, scene_id, scroll_x, scroll_y, zoom) values ('00000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 0, 0, 1)$$, '42501', null, 'nor set one for its owner');
 select throws_ok($$insert into public.home_views (scene_id, scroll_x, scroll_y, zoom) values ('10000000-0000-0000-0000-000000000001', 0, 0, 1)$$, '42501', null, 'nor keep one for a board they cannot open');
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c', true);
@@ -35,5 +37,6 @@ select throws_ok($$insert into public.home_views (scene_id, scroll_x, scroll_y, 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 delete from public.scenes where id = '10000000-0000-0000-0000-000000000001';
 select is((select count(*)::int from public.home_views), 1, 'it goes with its page');
+with d as (delete from public.home_views returning 1) select is((select count(*)::int from d), 1, 'its owner can reset it');
 select * from finish();
 rollback;

@@ -9,7 +9,7 @@ import type { CanvasView } from "./start-view";
  * board keep theirs, and a viewer can have one. On this device first, so it works offline and for
  * guests; with an account it is also on the server, for your other devices.
  */
-type Kept = CanvasView & { /** Not on the server yet. */ pending?: boolean };
+type Kept = { /** Null once it was reset. */ view: CanvasView | null; /** Not on the server yet. */ pending?: boolean };
 
 /** What the server has: null for no Home, undefined when it can't be asked. */
 export async function fetchHome(sceneId: string): Promise<CanvasView | null | undefined> {
@@ -18,26 +18,30 @@ export async function fetchHome(sceneId: string): Promise<CanvasView | null | un
   return data && { scrollX: data.scroll_x, scrollY: data.scroll_y, zoom: data.zoom };
 }
 
-/** The Home to open at. The server decides, except over one set here that it doesn't have yet. */
+/** The Home to open at. The server decides, except over a change made here that it doesn't have yet. */
 export async function openHome(sceneId: string, remote: CanvasView | null | undefined): Promise<CanvasView | null> {
-  const kept = await kv.get<Kept | null>(homeKey(sceneId));
-  if (kept?.pending || remote === undefined) return kept ?? null;
+  const kept = await kv.get<Kept>(homeKey(sceneId));
+  if (kept?.pending || remote === undefined) return kept?.view ?? null;
   // A full device must not keep the board from opening.
-  await kv.set(homeKey(sceneId), remote).catch(() => {});
+  await kv.set(homeKey(sceneId), { view: remote } satisfies Kept).catch(() => {});
   return remote;
 }
 
-export const keepHome = (sceneId: string, { scrollX, scrollY, zoom }: CanvasView) =>
-  kv.set(homeKey(sceneId), { scrollX, scrollY, zoom, pending: true } satisfies Kept);
+/** Sets the Home, or with null, goes back to having none. */
+export const keepHome = (sceneId: string, view: CanvasView | null) =>
+  kv.set(homeKey(sceneId), { view: view && { scrollX: view.scrollX, scrollY: view.scrollY, zoom: view.zoom }, pending: true } satisfies Kept);
 
-/** Sends a Home that isn't on the server yet; one that can't go now stays pending for the next time. */
+/** Sends a change the server doesn't have yet; one that can't go now stays pending for the next time. */
 export async function pushHome(sceneId: string) {
-  const kept = await kv.get<Kept | null>(homeKey(sceneId));
+  const kept = await kv.get<Kept>(homeKey(sceneId));
   if (!kept?.pending) return;
-  const { scrollX, scrollY, zoom } = kept;
-  const { error } = await supabase().from("home_views").upsert({ scene_id: sceneId, scroll_x: scrollX, scroll_y: scrollY, zoom });
+  const { view } = kept;
+  const table = supabase().from("home_views");
+  const { error } = view
+    ? await table.upsert({ scene_id: sceneId, scroll_x: view.scrollX, scroll_y: view.scrollY, zoom: view.zoom })
+    : await table.delete().eq("scene_id", sceneId);
   if (error) return;
-  // Set again meanwhile: that one still has to go.
-  const now = await kv.get<Kept | null>(homeKey(sceneId));
-  if (now?.scrollX === scrollX && now.scrollY === scrollY && now.zoom === zoom) await kv.set(homeKey(sceneId), { scrollX, scrollY, zoom });
+  // Changed again meanwhile: that change still has to go.
+  const now = await kv.get<Kept>(homeKey(sceneId));
+  if (JSON.stringify(now) === JSON.stringify(kept)) await kv.set(homeKey(sceneId), { view } satisfies Kept);
 }

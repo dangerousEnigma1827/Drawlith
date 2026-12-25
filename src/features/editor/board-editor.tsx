@@ -224,6 +224,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [libraryTab, setLibraryTab] = useState<LibraryTab>("yours");
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
+  /** Whether this page has a Home View of yours: only then can it be reset. */
+  const [hasHome, setHasHome] = useState(false);
   const outlineCovers = outlineOpen && !layout.zen && !narrow;
   const [leftTab, setTab] = useState<LeftTab>(() => (typeof window !== "undefined" && localStorage.getItem("drawlith:left-tab") === "layers" ? "layers" : "outline"));
   const setLeftTab = useCallback((t: LeftTab) => {
@@ -389,6 +391,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       await initialData;
       if (disposed) return;
       h.setStatus?.(sync.getStatus());
+      setHasHome(!!h.home);
       if (guestDraft) return;
       await sync.flush();
       if (await sync.pull()) h.unplaced = false;
@@ -1210,12 +1213,13 @@ export default function BoardEditor(props: BoardEditorProps) {
     api.updateScene({ appState: viewState(home ?? startOf(api.getSceneElements(), screenSize(outlineCovers)) ?? EMPTY_VIEW) as never, captureUpdate: CaptureUpdateAction.NEVER });
     refocus();
   }, [h, sceneId, outlineCovers, refocus]);
-  const setHome = useCallback(async () => {
+  const setHome = useCallback(async (reset = false) => {
     const api = h.api;
     if (!api) return;
     try {
-      await keepHome(sceneId, readView(api.getAppState()));
-      api.setToast({ message: "This page now opens at this view.", duration: TOAST_MS.info, closable: true });
+      await keepHome(sceneId, reset ? null : readView(api.getAppState()));
+      setHasHome(!reset);
+      api.setToast({ message: reset ? "This page now opens where its content begins." : "This page now opens at this view.", duration: TOAST_MS.info, closable: true });
     } catch {
       return api.setToast({ message: "Home couldn't be saved on this device.", duration: TOAST_MS.error, closable: true });
     }
@@ -1349,6 +1353,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("zoom-fit", "Fit everything", () => run("zoomToFit"), "fit", `${SHIFT}1`);
     add("home", "Go to Home", () => void goHome(), "home", undefined, "start beginning view position");
     add("set-home", "Set current view as Home", () => void setHome(), "home", undefined, "start opening view position");
+    if (hasHome) add("reset-home", "Reset Home View", () => void setHome(true), undefined, undefined, "remove clear automatic start position");
     add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
     add("snap-grid", "Snap to grid on or off", toggleSnapToGrid, "magnet");
     add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
@@ -1391,7 +1396,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [goHome, setHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
+  }, [goHome, setHome, hasHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -1414,6 +1419,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       ? ([
           { id: "home", label: "Go to Home", icon: "home" },
           { id: "set-home", label: "Set current view as Home" },
+          ...(hasHome ? ([{ id: "reset-home", label: "Reset Home View" }] as const) : []),
         ] as const)
       : []),
     "separator",
@@ -1470,6 +1476,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "present") setPresenting(true);
     else if (id === "home") void goHome();
     else if (id === "set-home") void setHome();
+    else if (id === "reset-home") void setHome(true);
     else if (id === "settings") router.push("/settings");
     else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
     else if (id === "pages") pages?.setNavigatorOpen(true);
@@ -1640,6 +1647,7 @@ export default function BoardEditor(props: BoardEditorProps) {
               run={run}
               onGoHome={() => void goHome()}
               onSetHome={() => void setHome()}
+              onResetHome={hasHome ? () => void setHome(true) : undefined}
               onShortcuts={() => setDialog("shortcuts")}
               outlineOpen={outlineOpen}
               onOutline={() => setOutlineOpen((o) => !o)}

@@ -255,6 +255,7 @@ export function ViewControls({
   run,
   onGoHome,
   onSetHome,
+  onResetHome,
   onShortcuts,
   outlineOpen,
   onOutline,
@@ -266,6 +267,8 @@ export function ViewControls({
   run(action: string): void;
   onGoHome(): void;
   onSetHome(): void;
+  /** Only when a Home is set. */
+  onResetHome?(): void;
   onShortcuts(): void;
   outlineOpen: boolean;
   onOutline(): void;
@@ -326,7 +329,7 @@ export function ViewControls({
             <Menu
               aria-label="Zoom"
               className="outline-none"
-              onAction={(k) => (k === "home" ? onGoHome() : k === "set-home" ? onSetHome() : run(String(k)))}
+              onAction={(k) => (k === "home" ? onGoHome() : k === "set-home" ? onSetHome() : k === "reset-home" ? onResetHome?.() : run(String(k)))}
             >
               <MenuItem
                 id="zoomToFit"
@@ -376,6 +379,15 @@ export function ViewControls({
               >
                 <MenuRow label="Set current view as Home" />
               </MenuItem>
+              {onResetHome && (
+                <MenuItem
+                  id="reset-home"
+                  textValue="Reset Home View"
+                  className={menuItemClass()}
+                >
+                  <MenuRow label="Reset Home View" />
+                </MenuItem>
+              )}
             </Menu>
           </Popover>
         </MenuTrigger>
