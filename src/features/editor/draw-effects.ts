@@ -1,6 +1,6 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { curveOf, dashes, fontMark, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, type Fx } from "./effects";
-import { fontOf, widthOf } from "./autosize";
+import { fontOf, holds, newLabel, placeText, textRoom, widthOf } from "./autosize";
 import { isFrame } from "./frames";
 import { arc } from "./curve";
 import { cornersOf, radiusOf } from "./finish";
@@ -526,6 +526,11 @@ export function installEffects() {
     },
     /** The open text editor looks like the text it writes. */
     editor: styleEditor,
+    // Text in a shape whose size Drawlith looks after (see autosize.ts): where it goes, and no growing by the engine.
+    holds,
+    newLabel,
+    textRoom: (e: ExcalidrawElement) => (holds(e) ? textRoom(e) : undefined),
+    placeText: (e: ExcalidrawElement, t: ExcalidrawTextElement) => (holds(e) ? placeText(e, t) : undefined),
     /** Room for the shadow on the element's cached image, in screen pixels. */
     pad: (e: ExcalidrawElement) => (e.customData ? reach(fxOf(e)?.shadow) * window.devicePixelRatio : 0),
     /** Room for shadows around an export. */

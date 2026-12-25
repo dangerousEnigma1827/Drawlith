@@ -16,6 +16,9 @@
 //    (frame backgrounds), for the room effects need on the element's cached image and around an export,
 //    for letter spacing in the font it measures with, and to redraw when a frame's background changes.
 //    Without a painter it draws as it always did.
+// 7. For a shape whose size Drawlith looks after (see src/features/editor/autosize.ts) it asks the same
+//    object how wide the text may be and where it goes, and never resizes the shape for its text. The
+//    height it has for text is then NaN, which fails each of the engine's "too tall" and "shrink" checks.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PADDING = 12;
@@ -64,6 +67,22 @@ const hooks = [
   // The box of a text along an arc.
   [prod, "i=B6(r,o,n);return{width:Dd(r,t),height:i}}", `i=B6(r,o,n);return ${D}measure(r,t,n)??{width:Dd(r,t),height:i}}`],
   [dev, "  const width = getTextWidth(_text, font);\n  return { width, height };", `  const width = getTextWidth(_text, font);\n  return ${D}measure(_text, font, lineHeight) ?? { width, height };`],
+  // Text in shapes that keep their size or their proportions.
+  [prod, "Tt=(e,t)=>{let{width:n}=e;", `Tt=(e,t)=>{let q=${D}textRoom(e);if(q)return q;let{width:n}=e;`],
+  [dev, "var getBoundTextMaxWidth = (container, boundTextElement) => {\n", `var getBoundTextMaxWidth = (container, boundTextElement) => {\n  const own = ${D}textRoom(container);\n  if (own) return own;\n`],
+  [prod, "Ar=(e,t)=>{let{height:n}=e;", `Ar=(e,t)=>{if(${D}holds(e))return NaN;let{height:n}=e;`],
+  [dev, "var getBoundTextMaxHeight = (container, boundTextElement) => {\n", `var getBoundTextMaxHeight = (container, boundTextElement) => {\n  if (${D}holds(container)) return NaN;\n`],
+  [prod, "R2=(e,t,n)=>{", `R2=(e,t,n)=>{let q=${D}placeText(e,t);if(q)return q;`],
+  [dev, "var computeBoundTextPosition = (container, boundTextElement, elementsMap) => {\n", `var computeBoundTextPosition = (container, boundTextElement, elementsMap) => {\n  const own = ${D}placeText(container, boundTextElement);\n  if (own) return own;\n`],
+  [prod, "if(a.width>d){let p=qa(a.width,t.type)", `if(a.width>d&&!${D}holds(t)){let p=qa(a.width,t.type)`],
+  [dev, "    if (metrics.width > maxContainerWidth) {", `    if (metrics.width > maxContainerWidth && !${D}holds(container)) {`],
+  // The first text in a shape.
+  [`${dist}/prod/index.js`, "E=Math.max(i.height,T),w=Math.max(i.width,x);P(i,", `q=${D}newLabel(i),E=q?i.height:Math.max(i.height,T),w=q?i.width:Math.max(i.width,x);P(i,`],
+  [
+    `${dist}/dev/index.js`,
+    "        const newHeight = Math.max(container.height, minHeight);\n        const newWidth = Math.max(container.width, minWidth);\n",
+    `        const keeps = ${D}newLabel(container);\n        const newHeight = keeps ? container.height : Math.max(container.height, minHeight);\n        const newWidth = keeps ? container.width : Math.max(container.width, minWidth);\n`,
+  ],
   // The open text editor, each time the engine styles it.
   [`${dist}/prod/index.js`, "maxHeight:`${qg}px`}),d.scrollTop=0,", `maxHeight:\`\${qg}px\`}),${D}editor(d,O),d.scrollTop=0,`],
   [`${dist}/dev/index.js`, "        maxHeight: `${editorMaxHeight}px`\n      });\n", `        maxHeight: \`\${editorMaxHeight}px\`\n      });\n      ${D}editor(editable, updatedTextElement);\n`],

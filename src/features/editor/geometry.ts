@@ -1,7 +1,7 @@
 import { CaptureUpdateAction, drawlithEngine, getCommonBounds, mutateElement } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawArrowElement, ExcalidrawElement, ExcalidrawTextElement, NonDeletedSceneElementsMap } from "@excalidraw/excalidraw/element/types";
 import type { Box, Move } from "./arrange";
-import { fitOf, fitScene, PAD, rewrap } from "./autosize";
+import { fitOf, fitScene, PAD, resizedFit, rewrap } from "./autosize";
 import { isNoteSheet, membersOf, selectedContainer } from "./containers";
 import type { Engine } from "./engine";
 import { isFrame } from "./frames";
@@ -105,6 +105,13 @@ export function commit(engine: Engine, done: boolean, elements?: Els) {
   const now = api.getSceneElementsIncludingDeleted().map((e) => changed.get(e.id) ?? e);
   const fitted = new Map(fitScene(now, api.getAppState())?.map((e) => [e.id, e]));
   app.syncActionResult({ elements: now.map((e) => fitted.get(e.id) ?? e), captureUpdate: done ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.EVENTUALLY });
+  followFitted(engine, [...fitted.values()]);
+}
+
+/** Arrows attached to shapes that took a new size for their text keep touching them. */
+export function followFitted(engine: Engine, fitted: Els) {
+  const map = engine.app.scene.getNonDeletedElementsMap() as NonDeletedSceneElementsMap;
+  follow(fitted.flatMap((e) => (e.boundElements?.some((b) => b.type === "arrow") ? (map.get(e.id) ?? []) : [])), map);
 }
 
 /** What lands outside its frame leaves it, as when you drag it out. */
@@ -182,7 +189,7 @@ export function sizeTo(engine: Engine, side: "w" | "h", value: number, ratio: bo
     drawlithEngine.resizeMultipleElements(selected, map, side === "w" ? "e" : "s", app.scene, originals, { nextWidth: w, nextHeight: h, shouldMaintainAspectRatio: ratio });
   }
   // A size you give a shape that fits its text is its smallest from now on, as when you drag a side.
-  for (const e of body) if (fitOf(e)) mutateElement(e, { customData: { ...e.customData, drawlithFit: { minW: e.width, minH: e.height, maxW: e.width } } }, false);
+  for (const e of body) if (fitOf(e)) mutateElement(e, { customData: { ...e.customData, drawlithFit: resizedFit(e) } }, false);
   commit(engine, done);
 }
 

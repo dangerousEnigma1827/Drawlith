@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { newLabel } from "./autosize";
 import { placeCaret, type Point } from "./text-caret";
 
 /**
@@ -104,6 +105,8 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
           console.warn(`[drawlith] engine has no action "${name}"`);
           return false;
         }
+        // A text put into a shape starts there like one written in it.
+        if (name === "bindText") for (const e of api.getSceneElements()) if (api.getAppState().selectedElementIds[e.id]) newLabel(e);
         a.actionManager.executeAction(action, source, value);
         return true;
       },

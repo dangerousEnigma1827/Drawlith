@@ -5,11 +5,81 @@ vi.mock("@excalidraw/excalidraw", () => ({
   newElementWith: (e: object, u: object) => ({ ...e, ...u, version: ((e as { version: number }).version ?? 0) + 1 }),
 }));
 
-const { layout, wrap, PAD } = await import("./autosize");
+const { fitScene, holds, layout, modeOf, newLabel, placeText, sizeFor, spills, withMode, wrap, PAD } = await import("./autosize");
 
 // 10px per character keeps the arithmetic readable.
 const m = (s: string) => s.length * 10;
 const text = (originalText: string) => ({ originalText, fontSize: 20, fontFamily: 6, lineHeight: 1.25 as never });
+
+const shape = (type: string, width: number, height: number, more: object = {}) =>
+  ({ id: "c", type, x: 0, y: 0, width, height, angle: 0, groupIds: [], boundElements: [{ id: "t", type: "text" }], ...more }) as never;
+const label = (originalText: string, more: object = {}) =>
+  ({ ...text(originalText), id: "t", type: "text", containerId: "c", x: 0, y: 0, width: 0, height: 25, angle: 0, groupIds: [], text: originalText, textAlign: "center", verticalAlign: "middle", ...more }) as never;
+
+describe("keeping proportions", () => {
+  const fit = { minW: 100, minH: 100, maxW: 200, keep: true };
+  it("keeps a circle round, grows it no more than it needs, and gives the size back", () => {
+    const circle = shape("ellipse", 100, 100);
+    const small = sizeFor(circle, label("hi"), fit, undefined, [], m);
+    expect([small.w, small.h]).toEqual([100, 100]);
+    const grown = sizeFor(circle, label("several words that need a good deal more room"), fit, undefined, [], m);
+    expect(grown.w).toBeGreaterThan(100);
+    expect(grown.w).toBe(grown.h);
+    // Every corner of the text is inside the circle.
+    expect(Math.hypot(grown.tw / 2, grown.th / 2)).toBeLessThanOrEqual(grown.w / 2);
+    expect(sizeFor(circle, label("hi"), fit, undefined, [], m).w).toBe(100);
+  });
+  it("does not break a word it can grow for", () => {
+    expect(sizeFor(shape("ellipse", 100, 100), label("important"), fit, undefined, [], m).lines).toEqual(["important"]);
+  });
+  it("gives the same size when asked again at the size it gave", () => {
+    const long = label("several words that need a good deal more room");
+    const { w, h } = sizeFor(shape("ellipse", 100, 100), long, fit, undefined, [], m);
+    expect(sizeFor(shape("ellipse", w, h), long, fit, undefined, [], m)).toMatchObject({ w, h });
+  });
+});
+
+describe("a fixed size", () => {
+  const fixed = (w: number, h: number) => shape("rectangle", w, h, { customData: { drawlithFit: false, drawlithFixed: true } });
+  it("keeps the size and every word, and says when the text runs past it", () => {
+    const words = "far more words than this small shape has room for";
+    const s = sizeFor(fixed(100, 60), label(words), false, undefined, [], m);
+    expect([s.w, s.h]).toEqual([100, 60]);
+    expect(s.lines.join(" ").replace(/\s+/g, " ")).toBe(words);
+    expect(spills(fixed(100, 60), label(words, { height: s.th }))).toBe(true);
+    expect(spills(fixed(100, 60), label("hi"))).toBe(false);
+  });
+  it("starts text that is too tall at the top", () => {
+    const at = (height: number) => placeText(fixed(100, 60), { width: 40, height, textAlign: "center", verticalAlign: "middle" }).y;
+    expect(at(20)).toBe(20);
+    expect(at(200)).toBe(PAD);
+  });
+});
+
+describe("modes", () => {
+  it("leaves older shapes to the engine until a mode is chosen", () => {
+    expect(holds(shape("ellipse", 100, 100))).toBe(false);
+    expect(holds(shape("rectangle", 100, 100, { customData: { drawlithFit: false } }))).toBe(false);
+    const state = { selectedElementIds: { c: true }, editingTextElement: null } as never;
+    expect(fitScene([shape("ellipse", 100, 180), label("old text")], state)).toBeNull();
+  });
+  it("switches both ways, without losing the size it was drawn at", () => {
+    const circle = shape("ellipse", 100, 100);
+    const keep = withMode(circle, "keep", [circle]);
+    expect([modeOf(keep), holds(keep)]).toEqual(["keep", true]);
+    const fixed = withMode(keep, "fixed", [keep]);
+    expect([modeOf(fixed), holds(fixed)]).toEqual(["fixed", true]);
+    const auto = withMode({ ...keep, width: 300, height: 300 } as never, "auto", [keep]);
+    expect(modeOf(auto)).toBe("auto");
+    expect(auto.customData!.drawlithFit).toMatchObject({ minW: 100, minH: 100 });
+    expect(auto.customData).not.toHaveProperty("drawlithFixed");
+  });
+  it("looks after a circle from its first text, and leaves a plain rectangle to resize", () => {
+    expect(newLabel(shape("ellipse", 100, 100, { id: "new" }))).toBe(true);
+    expect(holds(shape("ellipse", 100, 100, { id: "new" }))).toBe(true);
+    expect(newLabel(shape("rectangle", 100, 100))).toBe(false);
+  });
+});
 
 describe("wrap", () => {
   it("breaks between words, then inside words that are too long", () => {
