@@ -18,9 +18,9 @@ import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch"
 import { isFrame } from "../frames";
 import { GradientControl, MarkControls, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
-import { Fold, Options, Section, type Run } from "./panel-parts";
+import { Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
-import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
+import { LineSpacingControl, MoreTypefaces, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
 import { SpacingControls } from "./spacing-controls";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
@@ -274,7 +274,8 @@ export function StyleBar({
       )}
       {m.box && (
         <Pop label="Text colour and border" face={<span className="text-[15px] leading-none font-semibold" style={{ textDecoration: "underline", textDecorationColor: m.textInk ?? undefined, textDecorationThickness: 3 }}>A</span>} onDone={onDone}>
-          <BoxControls m={m} run={run} />
+          <BoxInk m={m} run={run} />
+          <BoxBorder m={m} run={run} />
         </Pop>
       )}
       {!note && !m.box && !m.highlights && !m.onlyMedia && !framing && (
@@ -285,11 +286,13 @@ export function StyleBar({
       {!note && !m.highlights && m.has(WITH_FILL) && (
         <Pop label="Fill" face={<Dot color={m.fill} />} onDone={onDone}>
           <FillControls m={m} run={run} />
+          <FillGradient m={m} run={run} />
         </Pop>
       )}
       {!note && !m.highlights && m.has(WITH_LINE) && (
         <Pop label="Line" face={<LineGlyph w={m.width === null ? 2 : Math.min(m.width, 4) * 1.1} />} onDone={onDone}>
           <LineControls m={m} run={run} />
+          <CornerControls m={m} run={run} />
         </Pop>
       )}
       {!note && m.types.has("arrow") && (
@@ -300,11 +303,7 @@ export function StyleBar({
       {m.hasText && (
         <Pop label="Text" face={<span className="text-[15px] leading-none font-semibold">Aa</span>} onDone={onDone}>
           <TextControls m={m} run={run} />
-          {m.texts.length > 0 && (
-            <TextEffects texts={m.texts} run={run}>
-              <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />
-            </TextEffects>
-          )}
+          <TextExtras m={m} run={run} />
         </Pop>
       )}
       {sel.length > 0 && sel.every((e) => e.type === "image") && (
@@ -318,15 +317,16 @@ export function StyleBar({
           {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
           {m.box && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
           {m.box && isTextBox(m.box) && <Act icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+          {sel.length === 1 && sel[0].type === "image" && <Act icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />}
           {sel.length === 1 && sel[0].type === "image" && <Act icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />}
           {m.look && <Act icon="roller" label="Copy this style to others" onPress={() => run("drawlith:roller")} />}
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
             <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />
-            <ShadowControl selected={sel} run={run} />
             <OpacityControl value={m.opacity} onChange={setOpacity} />
             <PositionControls selected={sel} all={[...all.values()]} run={run} />
+            <ShadowControl selected={sel} run={run} />
           </Pop>
         </>
       )}
@@ -373,6 +373,12 @@ export function PropertiesPanel({
   if (!m.types.size && !marker && !framing) return null;
   const sel = m.sel;
   const picture = sel.length === 1 && sel[0].type === "image";
+  // Words matter most in a text, a note or a text box; in a shape or on an arrow, the shape's own style does.
+  const textFirst = m.textOnly || !!m.box;
+  const text = m.hasText && <TextControls m={m} run={run} />;
+  const opacity = <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />;
+  const position = sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />;
+  const arrange = sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />;
   const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
   const title = marker
     ? "Highlighter"
@@ -422,41 +428,51 @@ export function PropertiesPanel({
         ) : framing ? (
           <FrameSizes run={run} />
         ) : m.highlights ? (
-          <HighlightControls m={m} run={run} />
+          <>
+            <HighlightControls m={m} run={run} />
+            {opacity}
+            {position}
+            {arrange}
+          </>
         ) : (
+          // What each kind of thing is changed by most comes first; effects come last. Nothing is folded away.
           <>
             {frame && <FrameControls frame={frame} all={[...all.values()]} run={run} />}
+            {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
             <ComponentControls selected={ui.selected} all={[...all.values()]} run={run} />
-            {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
             {m.box && (
               <div className="flex gap-2">
                 <BoxAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />
                 {isTextBox(m.box) && <BoxAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
               </div>
             )}
-            {picture && <BoxAct icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} full />}
+            {picture && (
+              <div className="flex gap-2">
+                <BoxAct icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />
+                <BoxAct icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />
+              </div>
+            )}
             {m.note && <NoteControls m={m} run={run} />}
-            {m.box && <BoxControls m={m} run={run} />}
-            {!m.note && !m.box && !m.onlyMedia && <StrokeControls m={m} run={run} />}
+            {m.box ? <BoxInk m={m} run={run} /> : !m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
+            {textFirst && text}
+            {m.box && <BoxBorder m={m} run={run} />}
             {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
-            {m.polygons.length > 0 && <SidesControl m={m} run={run} />}
             {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
             {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
-            <FinishControl selected={sel} all={[...all.values()]} run={run} />
-            {m.hasText && <TextControls m={m} run={run} />}
-            {m.texts.length > 0 && (
-            <TextEffects texts={m.texts} run={run}>
-              <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />
-            </TextEffects>
-          )}
+            {opacity}
+            {!m.note && m.has(WITH_LINE) && <CornerControls m={m} run={run} />}
+            {m.polygons.length > 0 && <SidesControl m={m} run={run} />}
+            {position}
+            {!textFirst && text}
             <PictureControls selected={sel} url={fileUrl} run={run} />
-            {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
+            <FinishControl selected={sel} all={[...all.values()]} run={run} />
+            {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
+            {arrange}
+            {!m.note && <FillGradient m={m} run={run} />}
+            {m.hasText && <TextExtras m={m} run={run} />}
             <ShadowControl selected={sel} run={run} />
           </>
         )}
-        {!marker && !framing && <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />}
-        {sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />}
-        {sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />}
       </div>
     </aside>
   );
@@ -480,13 +496,17 @@ function NoteControls({ m, run }: { m: Model; run: Run }) {
   );
 }
 
-/** A note's or text box's own text colour and border, apart from each other. */
-function BoxControls({ m, run }: { m: Model; run: Run }) {
+/** A note's or text box's own text colour, apart from its border. */
+function BoxInk({ m, run }: { m: Model; run: Run }) {
+  const { strokes } = useColours();
+  return <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />;
+}
+
+function BoxBorder({ m, run }: { m: Model; run: Run }) {
   const box = m.box!;
   const { strokes } = useColours();
   return (
     <>
-      <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />
       <ColorPicker title="Border" colors={[["transparent", "None"], ...strokes]} value={box.strokeColor} onPick={(color) => run("drawlith:border", { color })} />
       {m.note && box.strokeColor !== "transparent" && (
         <Options
@@ -543,6 +563,8 @@ function HighlightControls({ m, run }: { m: Model; run: Run }) {
   );
 }
 
+const CROP_HINT = "Drag the edges to choose the part that shows. Or double-click the picture.";
+
 /** The library shape a selection is, when it is exactly one (its outline and decoration). */
 function oneShape(sel: readonly ExcalidrawElement[]) {
   const lead = sel.find((e) => shapeLabel(e));
@@ -551,13 +573,13 @@ function oneShape(sel: readonly ExcalidrawElement[]) {
   return sel.length === 1 || (group && sel.every((e) => e.groupIds[0] === group)) ? lead : undefined;
 }
 
-function BoxAct({ icon, label, hint, shortcut, onPress, full }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void; full?: boolean }) {
+function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void }) {
   return (
     <TooltipTrigger delay={500} closeDelay={0}>
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className={`flex h-9 items-center justify-center gap-2 rounded-[9px] bg-paper-2 text-[14px] font-medium outline-none ${full ? "w-full" : "flex-1"} data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3`}
+        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 text-[14px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
       >
         <Icon name={icon} size={16} /> {label}
       </AriaButton>
@@ -635,6 +657,15 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
   const fill = (change: FillChange) => run("drawlith:fill", { change, fallback: lastFill });
   return (
     <>
+      <ColorPicker
+        title="Fill colour"
+        colors={fills}
+        value={m.fillColor}
+        onPick={(c) => {
+          if (c !== "transparent") lastFill = c;
+          fill(c === "transparent" ? { mode: "none" } : { color: c });
+        }}
+      />
       <Options
         title="Fill"
         value={m.fillMode}
@@ -645,15 +676,6 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
           ["pattern", "Pattern", <FillGlyph key="p" kind="hachure" />, "Sketched hatching in the fill colour."],
         ]}
         onPick={(mode) => fill({ mode })}
-      />
-      <ColorPicker
-        title="Fill colour"
-        colors={fills}
-        value={m.fillColor}
-        onPick={(c) => {
-          if (c !== "transparent") lastFill = c;
-          fill(c === "transparent" ? { mode: "none" } : { color: c });
-        }}
       />
       {m.fillMode === "pattern" && (
         <Options
@@ -666,16 +688,15 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
           onPick={(pattern) => fill({ pattern })}
         />
       )}
-      {m.sel.length > 0 && m.fillMode !== "pattern" && <GradientControl selected={m.sel} run={run} />}
     </>
   );
 }
 
-const LINE_NAMES: Record<string, string> = { solid: "Solid", dashed: "Dashed", dotted: "Dotted", long: "Long dashes", dashdot: "Dash and dot", double: "Double" };
+function FillGradient({ m, run }: { m: Model; run: Run }) {
+  return m.sel.length > 0 && m.has(WITH_FILL) && m.fillMode !== "pattern" ? <GradientControl selected={m.sel} run={run} /> : null;
+}
 
 function LineControls({ m, run }: { m: Model; run: Run }) {
-  const style = m.value<"strokeStyle", string>((e) => fxOf(e)?.line ?? e.strokeStyle, "strokeStyle");
-  const rough = m.value((e) => e.roughness, "roughness");
   return (
     <>
       <Options
@@ -688,61 +709,69 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
         ]}
         onPick={(v) => run("changeStrokeWidth", v)}
       />
-      {m.sel.some(canRound) && m.sel.every((e) => canRound(e) || !WITH_CORNERS.has(e.type)) && !m.outlines ? (
-        <CornerControl shapes={m.sel.filter(canRound)} run={run} />
-      ) : m.has(WITH_CORNERS) && !m.outlines && (
-        <Options
-          title="Corners"
-          value={m.value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
-          options={[
-            ["sharp", "Square", <CornerGlyph key="s" round={false} />],
-            ["round", "Rounded", <CornerGlyph key="r" round />],
-          ]}
-          onPick={(v) => run("changeRoundness", v)}
-        />
-      )}
       {m.has(WITH_LINE_STYLE) && (
-        <Fold title="Line style" id="line" value={style === null || rough === null ? "Mixed" : `${LINE_NAMES[style] ?? "Solid"}, ${["clean", "sketched", "rough"][rough] ?? "sketched"}`}>
-          <div className="space-y-4">
-            <Options
-              title="Style"
-              value={style}
-              cols={3}
-              options={[
-                ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
-                ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
-                ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
-                // Drawlith's own, for what is on the board already.
-                ...(m.sel.length
-                  ? ([
-                      ["long", "Long dashes", <LineGlyph key="l" w={1.8} dash="10 4.5" />],
-                      ["dashdot", "Dash and dot", <LineGlyph key="x" w={1.8} dash="7 4 0.1 4" />],
-                      ["double", "Double", <DoubleGlyph key="2" />],
-                    ] as [string, string, ReactNode][])
-                  : []),
-              ]}
-              onPick={(v) => (m.sel.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
-            />
-            <Options
-              title="Character"
-              value={rough}
-              options={[
-                [0, "Clean", <WaveGlyph key="0" amp={0} />],
-                [1, "Sketched", <WaveGlyph key="1" amp={1.3} />],
-                [2, "Rough", <WaveGlyph key="2" amp={2.6} />],
-              ]}
-              onPick={(v) => run("changeSloppiness", v)}
-            />
-          </div>
-        </Fold>
+        <>
+          <Options
+            title="Style"
+            value={m.value<"strokeStyle", string>((e) => fxOf(e)?.line ?? e.strokeStyle, "strokeStyle")}
+            cols={3}
+            options={[
+              ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
+              ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
+              ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
+              // Drawlith's own, for what is on the board already.
+              ...(m.sel.length
+                ? ([
+                    ["long", "Long dashes", <LineGlyph key="l" w={1.8} dash="10 4.5" />],
+                    ["dashdot", "Dash and dot", <LineGlyph key="x" w={1.8} dash="7 4 0.1 4" />],
+                    ["double", "Double", <DoubleGlyph key="2" />],
+                  ] as [string, string, ReactNode][])
+                : []),
+            ]}
+            onPick={(v) => (m.sel.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
+          />
+          <Options
+            title="Character"
+            value={m.value((e) => e.roughness, "roughness")}
+            options={[
+              [0, "Clean", <WaveGlyph key="0" amp={0} />],
+              [1, "Sketched", <WaveGlyph key="1" amp={1.3} />],
+              [2, "Rough", <WaveGlyph key="2" amp={2.6} />],
+            ]}
+            onPick={(v) => run("changeSloppiness", v)}
+          />
+        </>
       )}
     </>
+  );
+}
+
+function CornerControls({ m, run }: { m: Model; run: Run }) {
+  if (m.outlines || !m.has(WITH_CORNERS)) return null;
+  if (m.sel.some(canRound) && m.sel.every((e) => canRound(e) || !WITH_CORNERS.has(e.type))) return <CornerControl shapes={m.sel.filter(canRound)} run={run} />;
+  return (
+    <Options
+      title="Corners"
+      value={m.value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
+      options={[
+        ["sharp", "Square", <CornerGlyph key="s" round={false} />],
+        ["round", "Rounded", <CornerGlyph key="r" round />],
+      ]}
+      onPick={(v) => run("changeRoundness", v)}
+    />
   );
 }
 
 function ArrowControls({ m, run }: { m: Model; run: Run }) {
   return (
     <>
+      <Heads
+        title="Start"
+        value={m.value((e) => (e.type === "arrow" ? e.startArrowhead : undefined), "startArrowhead")}
+        flip
+        onPick={(type) => run("changeArrowhead", { position: "start", type })}
+      />
+      <Heads title="End" value={m.value((e) => (e.type === "arrow" ? e.endArrowhead : undefined), "endArrowhead")} onPick={(type) => run("changeArrowhead", { position: "end", type })} />
       <Options
         title="Path"
         value={m.value((e) => (e.type === "arrow" ? ("elbowed" in e && e.elbowed ? "elbow" : e.roundness ? "round" : "sharp") : undefined), "arrowType")}
@@ -753,24 +782,29 @@ function ArrowControls({ m, run }: { m: Model; run: Run }) {
         ]}
         onPick={(v) => run("changeArrowType", v)}
       />
-      <Heads
-        title="Start"
-        value={m.value((e) => (e.type === "arrow" ? e.startArrowhead : undefined), "startArrowhead")}
-        flip
-        onPick={(type) => run("changeArrowhead", { position: "start", type })}
-      />
-      <Heads title="End" value={m.value((e) => (e.type === "arrow" ? e.endArrowhead : undefined), "endArrowhead")} onPick={(type) => run("changeArrowhead", { position: "end", type })} />
+    </>
+  );
+}
+
+const familyOf = (m: Model) => m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.textEls);
+
+/** What a text needs less often: the other typefaces and the effects on its letters. */
+function TextExtras({ m, run }: { m: Model; run: Run }) {
+  return (
+    <>
+      <MoreTypefaces value={familyOf(m)} run={run} />
+      {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
     </>
   );
 }
 
 function TextControls({ m, run }: { m: Model; run: Run }) {
-  const family = m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.textEls);
+  const family = familyOf(m);
   return (
     <>
+      <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
       <TypefaceControl value={family} run={run} />
       {m.texts.length > 0 && <MarkControls texts={m.texts} run={run} />}
-      <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
       <Options
         title="Align"
         value={m.value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", m.textEls)}
@@ -781,6 +815,7 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
         ]}
         onPick={(v) => run("changeTextAlign", v)}
       />
+      {m.texts.length > 0 && <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />}
       {m.sel.some(canFit) && (
         <Options
           title={m.box ? "Size" : "Shape size"}

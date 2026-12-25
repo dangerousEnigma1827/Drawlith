@@ -34,7 +34,6 @@ test("text takes any size, spacing and typeface; a chosen spacing outlives a new
 
   await panel(page).getByRole("textbox", { name: "Text size" }).fill("41");
   await page.keyboard.press("Enter");
-  await panel(page).getByRole("button", { name: /^Spacing and effects/ }).click();
   await pick(page, "Line spacing", "Loose");
   let t = await text();
   expect([t.fontSize, t.lineHeight]).toEqual([41, 1.6]);

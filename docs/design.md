@@ -73,8 +73,14 @@ dashboard's trash). What can't, such as a share link or a page deleted for good,
 
 ## The properties panel
 
-Colour, fill, weight, corners, typeface, size, alignment and opacity stay open. Rarer groups are a
-`Fold` that names its current value in the heading and remembers whether you left it open.
+Every property is laid open; nothing is folded away. Order does the work instead, by what is selected:
+
+- **Shapes:** stroke colour, fill, weight, line style, opacity, corners, size and position.
+- **Text, notes and text boxes:** text colour, size, typeface, formatting, alignment, line spacing.
+- **Arrows and lines:** colour, weight, line style, arrowheads, path.
+- **Pictures:** crop, replace, opacity, size and position, look and adjustments.
+
+Arranging follows, then the rarer effects: gradient, more typefaces, letters and shadow.
 
 ## Tokens
 

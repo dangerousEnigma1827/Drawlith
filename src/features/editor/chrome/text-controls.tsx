@@ -6,28 +6,27 @@ import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { MAX_TEXT, MIN_TEXT, spacingOf, TEXT_SIZES, type Spacing } from "../finish";
 import { FACES, MORE_FACES, type Face } from "../typefaces";
-import { Fold, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
+import { NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
-/** The faces you use most, and the rest behind one more click. */
+const faceOptions = (faces: readonly Face[]) =>
+  faces.map(({ id, name, family, hint }): [number, string, ReactNode, string] => [
+    id,
+    name,
+    <span key={id} className="text-[15px] font-normal whitespace-nowrap" style={{ fontFamily: `"${family}", sans-serif` }}>
+      {name}
+    </span>,
+    hint,
+  ]);
+
+/** The faces you use most. */
 export function TypefaceControl({ value, run }: { value: number | null; run: Run }) {
-  const options = (faces: readonly Face[]) =>
-    faces.map(({ id, name, family, hint }): [number, string, ReactNode, string] => [
-      id,
-      name,
-      <span key={id} className="text-[15px] font-normal whitespace-nowrap" style={{ fontFamily: `"${family}", sans-serif` }}>
-        {name}
-      </span>,
-      hint,
-    ]);
   const more = MORE_FACES.find((f) => f.id === value);
-  return (
-    <>
-      <Options title="Typeface" cols={3} value={value} options={options(FACES)} named={more?.name} onPick={(f) => run("drawlith:typeface", f)} />
-      <Fold title="More typefaces" id="faces">
-        <Options label="More typefaces" cols={2} value={value} options={options(MORE_FACES)} onPick={(f) => run("drawlith:typeface", f)} />
-      </Fold>
-    </>
-  );
+  return <Options title="Typeface" cols={3} value={value} options={faceOptions(FACES)} named={more?.name} onPick={(f) => run("drawlith:typeface", f)} />;
+}
+
+/** The rest of the faces, further down the panel. */
+export function MoreTypefaces({ value, run }: { value: number | null; run: Run }) {
+  return <Options title="More typefaces" cols={2} value={value} options={faceOptions(MORE_FACES)} onPick={(f) => run("drawlith:typeface", f)} />;
 }
 
 // The named sizes stand at even steps along the ruler; between two of them it is graded evenly.

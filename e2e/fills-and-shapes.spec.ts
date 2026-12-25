@@ -169,7 +169,6 @@ test("every shape in the library draws, fills, groups, duplicates, undoes and re
   const panel = page.getByRole("complementary", { name: "Properties" });
   await panel.getByRole("group", { name: "Fill colour", exact: true }).getByRole("button", { name: "Yellow", exact: true }).click();
   await panel.getByRole("group", { name: "Fill", exact: true }).getByRole("button", { name: "Semi" }).click();
-  await panel.getByRole("button", { name: /^Line style/ }).click();
   await panel.getByRole("group", { name: "Character" }).getByRole("button", { name: "Clean" }).click();
   await page.screenshot({ path: "test-results/shapes-semi-clean.png" });
   await panel.getByRole("group", { name: "Fill", exact: true }).getByRole("button", { name: "Pattern" }).click();

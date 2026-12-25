@@ -9,7 +9,7 @@ import { canFx, type FxChange } from "../fx-actions";
 import { markIn } from "../runs";
 import { takesFill } from "../shapes";
 import { MARKS } from "./format-bar";
-import { Fold, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
+import { NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
 /** The value the selected things share: null when they differ. */
 function shared<T>(els: readonly ExcalidrawElement[], get: (fx: Fx | undefined) => T): T | null {
@@ -93,8 +93,7 @@ export function GradientControl({ selected, run }: { selected: readonly Excalidr
   const pick = (value: Gradient | undefined, done = true) => set({ kind: "gradient", value }, done);
   const preset = g === undefined ? "none" : (GRADIENTS.find(([, s]) => g && s.join() === g.stops.join())?.[0] ?? null);
   return (
-    <Fold title="Gradient" id="gradient" value={g === null ? "Mixed" : g ? (preset ?? "Custom") : "None"}>
-      <div className="space-y-2.5">
+    <Section title="Gradient" value={g === null ? "Mixed" : g ? (preset ?? "Custom") : "None"}>
       <Tiles
         label="Gradient"
         cols={4}
@@ -133,8 +132,7 @@ export function GradientControl({ selected, run }: { selected: readonly Excalidr
           />
         </>
       )}
-      </div>
-    </Fold>
+    </Section>
   );
 }
 
@@ -154,9 +152,8 @@ export function ShadowControl({ selected, run }: { selected: readonly Excalidraw
   const set = (value: Shadow | undefined, done = true) => setter(run)({ kind: "shadow", value }, done);
   const kind = s === null ? null : !s ? "none" : ((Object.keys(SHADOWS) as (keyof typeof SHADOWS)[]).find((k) => JSON.stringify(SHADOWS[k]) === JSON.stringify(s)) ?? ("own" as const));
   return (
-    <Fold title="Shadow" id="shadow" value={kind === null ? "Mixed" : { none: "None", soft: "Soft", lifted: "Lifted", hard: "Hard", own: "Custom" }[kind]}>
     <Options<"none" | "soft" | "lifted" | "hard" | "own">
-      label="Shadow"
+      title="Shadow"
       value={kind}
       options={[
         ["none", "None", <ShadowFace key="n" />],
@@ -164,22 +161,18 @@ export function ShadowControl({ selected, run }: { selected: readonly Excalidraw
         ["lifted", "Lifted", <ShadowFace key="l" s="0 4px 3px rgb(from var(--ink) r g b / .45)" />],
         ["hard", "Hard", <ShadowFace key="h" s="3px 3px 0 var(--ink)" />],
       ]}
+      field={s ? <Well label="Shadow colour" value={s.color} onChange={(color, done) => set({ ...s, color }, done)} /> : undefined}
       onPick={(k) => set(k === "none" || k === "own" ? undefined : SHADOWS[k])}
     >
       {s && (
-        <div className="grid grid-cols-2 gap-2 pt-1">
+        <div className="grid grid-cols-2 gap-2">
           <NumberField label="Shadow, across" mark="X" min={-200} max={200} value={s.x} onChange={(x, done) => set({ ...s, x }, done)} />
           <NumberField label="Shadow, down" mark="Y" min={-200} max={200} value={s.y} onChange={(y, done) => set({ ...s, y }, done)} />
           <NumberField label="Shadow blur" mark="Blur" min={0} max={120} value={s.blur} onChange={(blur, done) => set({ ...s, blur }, done)} />
           <NumberField label="Shadow strength" mark="Ink" unit="%" min={0} max={100} value={s.opacity} onChange={(opacity, done) => set({ ...s, opacity }, done)} />
-          <div className="col-span-2 flex items-center justify-between text-[13px] text-muted">
-            <span aria-hidden="true">Colour</span>
-            <Well label="Shadow colour" value={s.color} onChange={(color, done) => set({ ...s, color }, done)} />
-          </div>
         </div>
       )}
     </Options>
-    </Fold>
   );
 }
 
@@ -239,21 +232,19 @@ export function PictureControls({ selected, url, run }: { selected: readonly Exc
           onPick={(name) => set({ kind: "picture", value: PICTURE_LOOKS.find(([n]) => n === name)![1], whole: true })}
         />
       </Section>
-      <Fold title="Adjust picture" id="adjust">
-        <div className="space-y-2.5">
-          {ADJUST.map(([k, name]) => {
-            const v = shared(els, (fx) => fx?.picture?.[k] ?? 0);
-            const change = (value: number, done: boolean) => set({ kind: "picture", value: { [k]: value } }, done);
-            return (
-              <div key={k} className="grid grid-cols-[78px_1fr_62px] items-center gap-2 text-[13px]">
-                <span className="text-muted">{name}</span>
-                <Slider label={name} min={-100} max={100} value={v ?? 0} text={v === null ? "Mixed" : String(v)} onChange={change} />
-                <NumberField compact label={`${name}, exact`} min={-100} max={100} decimals={0} value={v} onChange={change} />
-              </div>
-            );
-          })}
-        </div>
-      </Fold>
+      <Section title="Adjust picture">
+        {ADJUST.map(([k, name]) => {
+          const v = shared(els, (fx) => fx?.picture?.[k] ?? 0);
+          const change = (value: number, done: boolean) => set({ kind: "picture", value: { [k]: value } }, done);
+          return (
+            <div key={k} className="grid grid-cols-[78px_1fr_62px] items-center gap-2 text-[13px]">
+              <span className="text-muted">{name}</span>
+              <Slider label={name} min={-100} max={100} value={v ?? 0} text={v === null ? "Mixed" : String(v)} onChange={change} />
+              <NumberField compact label={`${name}, exact`} min={-100} max={100} decimals={0} value={v} onChange={change} />
+            </div>
+          );
+        })}
+      </Section>
       <Section title="Cut to shape" value={shape === null ? "Mixed" : (SHAPES.find(([id]) => id === shape)?.[1] ?? "None")}>
         <Tiles<PictureShape | "none">
           label="Cut to shape"
@@ -309,9 +300,9 @@ export function MarkControls({ texts, run }: { texts: readonly ExcalidrawElement
 }
 
 /** Letter spacing, an outline around the letters and a band of colour behind each line. */
-export function TextEffects({ texts, run, children }: { texts: readonly ExcalidrawElement[]; run: Run; /** Goes first: the spacing of the lines. */ children?: ReactNode }) {
+export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
   const els = texts.filter((t) => t.type === "text" && canFx(t));
-  if (!els.length) return <>{children}</>;
+  if (!els.length) return null;
   const set = setter(run);
   const spacing = shared(els, (fx) => fx?.text?.spacing ?? 0);
   const outline = shared(els, (fx) => fx?.text?.outline);
@@ -326,11 +317,10 @@ export function TextEffects({ texts, run, children }: { texts: readonly Excalidr
     </label>
   );
   return (
-    <Fold title="Spacing and effects" id="letters" value={outline || background || curve ? "On" : undefined}>
+    <Section title="Letters">
       <div className="space-y-2">
-        {children && <div className="pb-1.5">{children}</div>}
         <div className="grid grid-cols-[78px_1fr_62px] items-center gap-2 text-[13px]">
-          <span className="text-muted">Letters</span>
+          <span className="text-muted">Spacing</span>
           <Slider label="Letter spacing" min={-10} max={60} value={spacing ?? 0} text={spacing === null ? "Mixed" : `${spacing}%`} onChange={(v, done) => set({ kind: "text", value: { spacing: v } }, done)} />
           <NumberField compact label="Letter spacing, percent of the size" unit="%" min={-10} max={200} decimals={0} value={spacing} onChange={(v, done) => set({ kind: "text", value: { spacing: v } }, done)} />
         </div>
@@ -358,6 +348,6 @@ export function TextEffects({ texts, run, children }: { texts: readonly Excalidr
           </div>
         )}
       </div>
-    </Fold>
+    </Section>
   );
 }

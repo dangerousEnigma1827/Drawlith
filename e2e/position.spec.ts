@@ -12,7 +12,6 @@ async function set(page: Page, name: string, value: string) {
   await field(page, name).fill(value);
   await field(page, name).press("Enter");
 }
-const open = (page: Page) => page.getByRole("button", { name: "Position and size" }).click();
 const of = (els: LocalElement[], type: string, nth = 0) => els.filter((e) => e.type === type)[nth];
 type Arrow = LocalElement & { points: [number, number][]; endBinding: unknown };
 const tip = (a: Arrow) => [a.x + a.points.at(-1)![0], a.y + a.points.at(-1)![1]];
@@ -38,7 +37,6 @@ test("exact place, size and angle; attached arrows, labels and undo keep up", as
   const tipWas = tip(of(els, "arrow") as Arrow);
 
   await page.mouse.click(600, 260);
-  await open(page);
   const x = Number(await field(page, "X, from the left").inputValue());
   await set(page, "X, from the left", String(x + 100));
   els = await elements(page);
@@ -86,7 +84,6 @@ test("a frame brings its contents, a note its text and shadow, a locked shape st
   await page.waitForTimeout(400);
   await page.keyboard.press("Escape");
   await page.mouse.click(560 - 150, 380 - 60);
-  await open(page);
   let els = await elements(page);
   const [f, inner] = [of(els, "frame"), of(els, "rectangle")];
   await set(page, "Y, from the top", String(f.y + 50));
