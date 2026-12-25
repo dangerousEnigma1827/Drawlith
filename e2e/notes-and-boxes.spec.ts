@@ -56,6 +56,9 @@ test("a note: written straight away, edited with Enter, F2 or a double-click, re
   // Resizing the note resizes the paper: free in both directions, the text keeps its size and rewraps.
   const n0 = note(els);
   await page.mouse.click(n0.x + 40, n0.y + 150);
+  await expect(editor(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveCount(0);
   const right = n0.x + n0.width;
   const bottom = n0.y + n0.height + 3;
   await page.mouse.move(right + 5, bottom + 5);

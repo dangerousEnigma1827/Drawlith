@@ -25,7 +25,9 @@ test("the roller, the keys and saved styles restyle other shapes, one undo each"
   await page.getByRole("complementary", { name: "Properties" }).getByRole("button", { name: "Copy this style to others" }).click();
   await expect(page.getByText("Click a shape to give it this style")).toBeVisible();
   await page.mouse.click(...middle(1));
-  let [a, b, c] = await rects(page);
+  const first = await rects(page);
+  const a = first[0];
+  let [, b, c] = first;
   for (const k of ["strokeColor", "backgroundColor", "opacity"]) expect(b[k]).toEqual(a[k]);
   expect(b.roundness).toEqual({ type: 3, value: 12 });
   expect(b.id).not.toBe(a.id);

@@ -43,7 +43,14 @@ async function shapeStyle(panel: Locator, page: Page, corners: boolean) {
   await lineStyle(panel, page);
   await pick(panel, "Fill colour", "Blue");
   await pick(panel, "Fill", "Pattern");
-  if (corners) await pick(panel, "Corners", "Rounded");
+  if (corners) {
+    // A radius for shapes with sides to round, a choice of two for the rest.
+    const radius = panel.getByRole("textbox", { name: "Corner radius" });
+    if (await radius.count()) {
+      await radius.fill("20");
+      await page.keyboard.press("Enter");
+    } else await pick(panel, "Corners", "Rounded");
+  }
 }
 
 const TOOLS: Tool[] = [
@@ -261,7 +268,11 @@ test("a \"Next shape\" choice is for exactly one element, made and kept", async 
   let arrows = await ofType(page, "arrow");
   expect([path(arrows[1]), arrows[1].strokeColor, arrows[1].strokeWidth]).toEqual(["elbow", "#e03131", 4]);
   await deselect(page);
-  await page.keyboard.press("a");
+  // The page may still be starting when its canvas shows.
+  await expect(async () => {
+    await page.keyboard.press("a");
+    await expect(page.getByRole("toolbar", { name: "Style of the next shape" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   expect(await shown(page, "Arrow", "Path")).toBe("Curved");
   await drag(page, 100, 260);
   arrows = await ofType(page, "arrow");
@@ -386,7 +397,11 @@ test("boards and pages each start from the defaults, and keep their own elements
   await addPage(page, "canvas");
   await page.keyboard.press("Escape");
   await expect(page.locator("canvas.interactive")).toBeVisible();
-  await page.keyboard.press("a");
+  // The page may still be starting when its canvas shows.
+  await expect(async () => {
+    await page.keyboard.press("a");
+    await expect(page.getByRole("toolbar", { name: "Style of the next shape" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   expect(await shown(page, "Arrow", "Path")).toBe("Curved");
   await drag(page, 120, 220);
   const onPage = await ofType(page, "arrow");
