@@ -30,13 +30,13 @@ import { ComponentControls } from "./component-controls";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
-type Swatch = readonly [string, string];
+export type Swatch = readonly [string, string];
 
 const SHADE_NAMES = ["pale", "light", "", "deep"];
 const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE_NAMES[i]}` : hue);
 
 /** The colours of this board's palette, by use. */
-function useColours() {
+export function useColours() {
   const palette = useBoardPalette();
   return useMemo(() => {
     const hues = huesOf(palette);
@@ -573,7 +573,7 @@ function oneShape(sel: readonly ExcalidrawElement[]) {
   return sel.length === 1 || (group && sel.every((e) => e.groupIds[0] === group)) ? lead : undefined;
 }
 
-function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void }) {
+export function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void }) {
   return (
     <TooltipTrigger delay={500} closeDelay={0}>
       <AriaButton
@@ -885,7 +885,7 @@ function Act({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: 
   );
 }
 
-function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint?: string; shortcut?: string; onPress(): void }) {
+export function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint?: string; shortcut?: string; onPress(): void }) {
   return (
     <TooltipTrigger delay={350} closeDelay={0}>
       <AriaButton
@@ -943,7 +943,7 @@ function nameOf(value: string | null, colors: readonly Swatch[], hues: readonly 
  * Colour choice: named swatches, the shades of the chosen hue, colours you mixed recently, and
  * an exact value (hex, the system picker, or the eyedropper where the browser has one).
  */
-function ColorPicker({ title, colors, value, onPick }: { title: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void }) {
+export function ColorPicker({ title, colors, value, onPick }: { title: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void }) {
   const { hues } = useColours();
   const [recent, setRecent] = useState(readRecent);
   const [draft, setDraft] = useState<string | null>(null);

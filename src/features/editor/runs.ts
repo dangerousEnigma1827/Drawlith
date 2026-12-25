@@ -55,8 +55,12 @@ export function setMark(runs: readonly Run[], from: number, to: number, key: Mar
     if (!value) delete mark[key];
     return { ...p, mark };
   });
-  const outside = runs.flatMap((r) => [{ ...r, to: Math.min(r.to, from) }, { ...r, from: Math.max(r.from, to) }]);
-  return tidy([...outside, ...inside]);
+  return tidy([...clearMarks(runs, from, to), ...inside]);
+}
+
+/** The formatting without any in the stretch from..to. */
+export function clearMarks(runs: readonly Run[], from: number, to: number): Run[] {
+  return tidy(runs.flatMap((r) => [{ ...r, to: Math.min(r.to, from) }, { ...r, from: Math.max(r.from, to) }]));
 }
 
 /** The same formatting after the words changed: what you type takes the look of the letter before it. */

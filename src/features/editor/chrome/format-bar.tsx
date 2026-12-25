@@ -1,9 +1,10 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Icon } from "@/ui/icons";
 import { huesOf, useBoardPalette } from "../palette";
 import type { Mark, MarkKey } from "../runs";
-import { formatSelection, selection } from "../text-format";
+import { formatSelection, type Selected } from "../text-format";
 import { MOD } from "./keys";
 
 export const MARKS: { key: "b" | "i" | "u" | "s"; name: string; shortcut: string; face: ReactNode }[] = [
@@ -12,18 +13,14 @@ export const MARKS: { key: "b" | "i" | "u" | "s"; name: string; shortcut: string
   { key: "u", name: "Underline", shortcut: "U", face: <u className="underline-offset-2">U</u> },
   { key: "s", name: "Strikethrough", shortcut: "Shift+X", face: <s>S</s> },
 ];
-const INKS: [string, string][] = [["#e03131", "Red"], ["#e8590c", "Orange"], ["#2f9e44", "Green"], ["#1971c2", "Blue"], ["#7048e8", "Violet"]];
-const BANDS: [string, string][] = [["#ffec99", "Yellow"], ["#b2f2bb", "Green"], ["#a5d8ff", "Blue"]];
+const INKS = ["Red", "Orange", "Green", "Blue", "Violet"];
+const BANDS = ["Yellow", "Green", "Blue"];
 
-/** Formatting for the words selected in a text being written. It never takes the caret away. */
-export function FormatBar() {
-  const at = useSyncExternalStore(selection.subscribe, selection.get, () => null);
-  const palette = useBoardPalette();
-  // The board's own colours, once it has a palette other than Drawlith's.
-  const own = (names: [string, string][], shade: number) => (palette ? names.map(([, name]): [string, string] => [huesOf(palette).find((h) => h.name === name)!.shades[shade], name]) : names);
-  if (!at) return null;
-  const { rect, marks } = at;
-  const width = Math.min(410, window.innerWidth - 16);
+/** Quick formatting beside the words selected in a text being written. It never takes the caret away. */
+export function FormatBar({ at: { rect, marks }, aside, onMore }: { at: Selected; /** Room kept free on the right, for the panel. */ aside: number; /** Opens the panel, when it isn't. */ onMore?: () => void }) {
+  const hues = huesOf(useBoardPalette());
+  const own = (names: string[], shade: number) => names.map((name): [string, string] => [hues.find((h) => h.name === name)!.shades[shade], name]);
+  const width = Math.min(onMore ? 456 : 410, window.innerWidth - 16);
   const above = rect.top > 120;
   const button = (key: MarkKey, value: Mark[MarkKey], what: string, face: ReactNode, shortcut?: string) => {
     const on = marks[key] === value;
@@ -49,9 +46,10 @@ export function FormatBar() {
     <div
       role="toolbar"
       aria-label="Format the selected words"
+      data-words
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
-      style={{ left: Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + rect.width / 2 - width / 2)), top: above ? rect.top - 58 : Math.min(window.innerHeight - 120, rect.bottom + 12) }}
+      style={{ left: Math.max(8, Math.min(window.innerWidth - width - 8 - aside, rect.left + rect.width / 2 - width / 2)), top: above ? rect.top - 58 : Math.min(window.innerHeight - 120, rect.bottom + 12) }}
       className="rise pointer-events-auto fixed z-40 flex max-w-[calc(100vw-16px)] items-center overflow-x-auto rounded-[12px] [scrollbar-width:none] bg-inst p-1 text-on-inst shadow-inst"
     >
       {MARKS.map((m) => button(m.key, true, m.name, m.face, m.shortcut))}
@@ -59,6 +57,14 @@ export function FormatBar() {
       {own(INKS, 2).map(([c, name]) => button("c", c, `${name} letters`, <span className="size-4 rounded-full shadow-[0_0_0_1.5px_rgb(255_255_255/0.85)]" style={{ background: c }} />))}
       {rule}
       {own(BANDS, 1).map(([c, name]) => button("h", c, `${name} highlight`, <span className="size-4 rounded-[4px]" style={{ background: c }} />))}
+      {onMore && (
+        <>
+          {rule}
+          <button type="button" tabIndex={-1} title="All colours and formatting" aria-label="All colours and formatting" onClick={onMore} className="grid size-9 shrink-0 place-items-center rounded-[8px] hover:bg-inst-2">
+            <Icon name="sliders" />
+          </button>
+        </>
+      )}
     </div>
   );
 }

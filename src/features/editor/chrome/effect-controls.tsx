@@ -6,7 +6,7 @@ import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { fxOf, PICTURE_LOOKS, pictureMatrix, shapePath, type Fx, type Gradient, type PictureLook, type PictureShape, type Shadow } from "../effects";
 import { canFx, type FxChange } from "../fx-actions";
-import { markIn } from "../runs";
+import { markIn, type MarkKey } from "../runs";
 import { takesFill } from "../shapes";
 import { MARKS } from "./format-bar";
 import { NumberField, Options, Section, Slider, type Run } from "./panel-parts";
@@ -273,29 +273,39 @@ export function PictureControls({ selected, url, run }: { selected: readonly Exc
 
 // ---------------------------------------------------------------------------
 
-/** Bold, italic and so on for whole texts; while writing, the same for the selected words. */
-export function MarkControls({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
-  const els = texts.filter((t): t is ExcalidrawTextElement => t.type === "text" && canFx(t));
-  if (!els.length) return null;
+/** Bold, italic, underline and strikethrough, for whole texts or for some words. */
+export function MarkRow({ on, hint, onChange }: { on(key: MarkKey): boolean; hint?: string; onChange(key: MarkKey, on: boolean): void }) {
   return (
     <div role="group" aria-label="Letters" className="flex gap-1 rounded-[10px] bg-paper-2 p-1">
       {MARKS.map(({ key, name, face }) => {
-        const on = els.every((t) => markIn(fxOf(t)?.text?.runs ?? [], 0, t.originalText.length, key) === true);
+        const is = on(key);
         return (
           <TooltipTrigger key={key} delay={400} closeDelay={0}>
             <AriaButton
               aria-label={name}
-              aria-pressed={on}
-              onPress={() => run("drawlith:fx", { change: { kind: "mark", key, value: !on }, done: true })}
-              className={`grid h-9 flex-1 place-items-center rounded-[7px] text-[15px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${on ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "data-[hovered]:bg-paper-3"}`}
+              aria-pressed={is}
+              onPress={() => onChange(key, !is)}
+              className={`grid h-9 flex-1 place-items-center rounded-[7px] text-[15px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${is ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "data-[hovered]:bg-paper-3"}`}
             >
               {face}
             </AriaButton>
-            <Tip placement="top" title={name} hint="All the words. To format some, select them while writing." />
+            <Tip placement="top" title={name} hint={hint} />
           </TooltipTrigger>
         );
       })}
     </div>
+  );
+}
+
+export function MarkControls({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
+  const els = texts.filter((t): t is ExcalidrawTextElement => t.type === "text" && canFx(t));
+  if (!els.length) return null;
+  return (
+    <MarkRow
+      on={(key) => els.every((t) => markIn(fxOf(t)?.text?.runs ?? [], 0, t.originalText.length, key) === true)}
+      hint="All the words. To format some, select them while writing."
+      onChange={(key, value) => run("drawlith:fx", { change: { kind: "mark", key, value }, done: true })}
+    />
   );
 }
 

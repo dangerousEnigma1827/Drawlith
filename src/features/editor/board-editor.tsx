@@ -56,7 +56,7 @@ import { installClickToEdit } from "./click-to-edit";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
 import { installTextFormat } from "./text-format";
-import { FormatBar } from "./chrome/format-bar";
+import { WordFormatting } from "./chrome/words-panel";
 import { UndoNotice } from "./chrome/undo-notice";
 import { placeCaret, type Point } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
@@ -1735,7 +1735,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           }}
         />
       )}
-      {canEdit && <FormatBar />}
+      {canEdit && <WordFormatting docked={roomy && panelOn && !zen && !libraryOpen} narrow={narrow} onHide={() => showPanel(false)} />}
       <UndoNotice />
       {(dialog === "find" || dialog === "replace") && h.api && <FindBar key={`${dialog}${findQuery}`} api={h.api} engine={canEdit && engine ? engine : undefined} replace={dialog === "replace"} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}

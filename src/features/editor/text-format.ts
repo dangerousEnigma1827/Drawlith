@@ -2,15 +2,22 @@ import { mutateElement } from "@excalidraw/excalidraw";
 import type { ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { fontOf, widthOf } from "./autosize";
 import { curveOf, fxOf, spacingPx, withFx } from "./effects";
-import { markIn, pieces, setMark, shiftRuns, type Mark, type MarkKey, type Run } from "./runs";
+import { clearMarks, markIn, pieces, setMark, shiftRuns, type Mark, type MarkKey, type Run } from "./runs";
 
 /**
  * Formatting part of a text while you write it. The engine's own editor, a plain textarea, stays the
  * one that is typed in. When there is formatting, its letters are see-through and a copy behind it
- * shows them formatted; the widths are the same, so the caret and the selection line up.
+ * shows them formatted; the widths are the same, so the caret and the selection line up. That is also
+ * why some of the words can't have a size or typeface of their own: the engine measures, wraps and
+ * edits a text in one font.
+ *
+ * The engine closes its editor when it loses focus. While focus is in Drawlith's formatting controls
+ * (marked `data-words`) the editor is `held` open instead, with its selection shown by the copy.
  */
-type Editing = { t: HTMLTextAreaElement; e: ExcalidrawTextElement; value: string; mirror?: HTMLDivElement };
+type Editing = { t: HTMLTextAreaElement; e: ExcalidrawTextElement; value: string; mirror?: HTMLDivElement; held?: boolean };
 let now: Editing | null = null;
+/** The last press was on the formatting controls. */
+let pressed = false;
 const listeners = new Set<() => void>();
 const changed = () => {
   snapshot = null;
@@ -58,11 +65,14 @@ export function styleEditor(t: HTMLTextAreaElement, e: ExcalidrawTextElement) {
   paint();
 }
 
+/** Plain ink on a highlight stays dark, also in dark mode (see draw-effects.ts). */
+const ON_BAND = "#1b1d24";
+
 function paint() {
   if (!now?.t.parentElement) return;
   const { t, e } = now;
   const runs = runsOf(e);
-  if (!runs.length) {
+  if (!runs.length && !now.held) {
     now.mirror?.remove();
     now.mirror = undefined;
     t.style.removeProperty("-webkit-text-fill-color");
@@ -80,8 +90,13 @@ function paint() {
   m.style.removeProperty("-webkit-text-fill-color");
   m.style.pointerEvents = "none";
   t.style.setProperty("-webkit-text-fill-color", "transparent");
+  const [a, b] = now.held ? [t.selectionStart, t.selectionEnd] : [0, 0];
+  const cut = pieces(runs, 0, t.value.length).flatMap(({ from, to, mark }) => {
+    const at = [from, ...[a, b].filter((x) => x > from && x < to), to];
+    return at.slice(1).map((end, i) => ({ from: at[i], to: end, mark }));
+  });
   m.replaceChildren(
-    ...pieces(runs, 0, t.value.length).map(({ from, to, mark }) => {
+    ...cut.map(({ from, to, mark }) => {
       const span = document.createElement("span");
       span.textContent = t.value.slice(from, to);
       if (mark.b) span.style.setProperty("-webkit-text-stroke", "0.045em currentcolor");
@@ -90,8 +105,10 @@ function paint() {
       if (mark.c) span.style.color = mark.c;
       if (mark.h) {
         span.style.background = mark.h;
-        if (!mark.c) span.style.color = "#1b1d24";
+        if (!mark.c) span.style.color = ON_BAND;
       }
+      // The browser hides the selection of a field without focus.
+      if (from >= a && to <= b) span.style.backgroundImage = "linear-gradient(rgb(from var(--cobalt) r g b / .3) 0 0)";
       return span;
     }),
   );
@@ -107,20 +124,27 @@ function reach(t: HTMLTextAreaElement): [number, number] {
   return [a, b];
 }
 
-/** Formats what is selected in the open editor. An on/off kind is turned off when all of it has it. */
-export function formatSelection(key: MarkKey, value: Mark[MarkKey] = true) {
+function change(edit: (runs: readonly Run[], a: number, b: number) => Run[]) {
   if (!now) return;
   const [a, b] = reach(now.t);
   if (a === b) return;
-  const runs = runsOf(now.e);
-  const has = markIn(runs, a, b, key);
-  mutateElement(now.e, { customData: withRuns(now.e, setMark(runs, a, b, key, has === value ? undefined : value)) }, false);
+  mutateElement(now.e, { customData: withRuns(now.e, edit(runsOf(now.e), a, b)) }, false);
   paint();
   changed();
 }
+/** Formats what is selected in the open editor. What all of it has already is taken away. */
+export const formatSelection = (key: MarkKey, value: Mark[MarkKey] = true) => change((runs, a, b) => setMark(runs, a, b, key, markIn(runs, a, b, key) === value ? undefined : value));
+/** The same without taking away: undefined does that. */
+export const setFormat = (key: MarkKey, value: Mark[MarkKey]) => change((runs, a, b) => setMark(runs, a, b, key, value));
+export const clearFormat = () => change(clearMarks);
+/** Back to the words, still selected. */
+export const focusWords = () => now?.t.focus({ preventScroll: true });
 
 export interface Selected {
   rect: DOMRect;
+  words: string;
+  /** The colour the letters have: their own, or the whole text's; null when mixed. */
+  color: string | null;
   marks: Record<MarkKey, Mark[MarkKey] | null>;
 }
 let snapshot: Selected | null = null;
@@ -131,12 +155,15 @@ export const selection = {
     return () => void listeners.delete(l);
   },
   get(): Selected | null {
-    if (!now?.t.isConnected || document.activeElement !== now.t) return null;
+    if (!now?.t.isConnected || (!now.held && document.activeElement !== now.t)) return null;
     const { selectionStart: a, selectionEnd: b } = now.t;
-    if (a === b || !now.t.value.slice(a, b).trim()) return null;
+    const words = now.t.value.slice(a, b).trim();
+    if (!words) return null;
+    if (snapshot) return snapshot;
     const runs = runsOf(now.e);
-    snapshot ??= { rect: now.t.getBoundingClientRect(), marks: Object.fromEntries((["b", "i", "u", "s", "c", "h"] as const).map((k) => [k, markIn(runs, a, b, k)])) as Selected["marks"] };
-    return snapshot;
+    const marks = Object.fromEntries((["b", "i", "u", "s", "c", "h"] as const).map((k) => [k, markIn(runs, a, b, k)])) as Selected["marks"];
+    const colors = new Set(pieces(runs, a, b).map(({ mark }) => mark.c ?? (mark.h ? ON_BAND : now!.e.strokeColor)));
+    return (snapshot = { rect: now.t.getBoundingClientRect(), words, color: colors.size === 1 ? [...colors][0] : null, marks });
   },
 };
 
@@ -158,11 +185,49 @@ export function installTextFormat() {
     ev.stopPropagation();
     formatSelection(key);
   };
+  const inControls = (t: EventTarget | null) => t instanceof Element && !!t.closest("[data-words]");
+  const onBlur = (ev: FocusEvent) => {
+    // Focus went to the controls, or to a window they opened (the eyedropper).
+    if (!now || ev.target !== now.t || !(ev.relatedTarget ? inControls(ev.relatedTarget) : pressed)) return;
+    ev.stopPropagation();
+    now.held = true;
+    paint();
+    changed();
+  };
+  /** Focus left the controls for elsewhere: the engine finishes the text, as it would have at once. */
+  const letGo = () => {
+    if (!now?.held) return;
+    now.held = pressed = false;
+    now.t.dispatchEvent(new FocusEvent("blur"));
+  };
+  const onFocus = (ev: FocusEvent) => {
+    if (!now) return;
+    if (ev.target !== now.t) return void (inControls(ev.target) || letGo());
+    pressed = false;
+    if (!now.held) return;
+    now.held = false;
+    paint();
+    changed();
+  };
+  const onPress = (ev: PointerEvent) => {
+    pressed = inControls(ev.target);
+    if (pressed || !now?.held || ev.target === now.t) return;
+    // A colour typed but not entered is applied first.
+    (document.activeElement as HTMLElement | null)?.blur();
+    // A press on the board is the engine's to handle.
+    if (!(ev.target instanceof HTMLCanvasElement)) letGo();
+  };
+  window.addEventListener("blur", onBlur, true);
+  document.addEventListener("focusin", onFocus);
+  window.addEventListener("pointerdown", onPress, true);
   document.addEventListener("input", onInput, true);
   window.addEventListener("keydown", onKey, true);
   document.addEventListener("selectionchange", changed);
   document.addEventListener("select", changed, true);
   return () => {
+    window.removeEventListener("blur", onBlur, true);
+    document.removeEventListener("focusin", onFocus);
+    window.removeEventListener("pointerdown", onPress, true);
     document.removeEventListener("input", onInput, true);
     window.removeEventListener("keydown", onKey, true);
     document.removeEventListener("selectionchange", changed);

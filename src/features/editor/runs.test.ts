@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { lineStarts, markIn, pieces, setMark, shiftRuns, type Run } from "./runs";
+import { clearMarks, lineStarts, markIn, pieces, setMark, shiftRuns, type Run } from "./runs";
 
 const bold: Run[] = [{ from: 4, to: 8, mark: { b: true } }]; // "one [two ]three"
 
@@ -12,6 +12,7 @@ test("formatting is added, joined, split and taken away", () => {
   expect(markIn(both, 4, 8, "b")).toBe(true);
   expect(markIn(both, 4, 8, "c")).toBeNull();
   expect(markIn(both, 0, 3, "b")).toBeUndefined();
+  expect(clearMarks(both, 5, 9)).toEqual([{ from: 4, to: 5, mark: { b: true } }, { from: 9, to: 12, mark: { c: "#e03131" } }]);
   expect(pieces(bold, 0, 12).map((p) => [p.from, p.to])).toEqual([[0, 4], [4, 8], [8, 12]]);
 });
 
