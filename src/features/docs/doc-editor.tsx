@@ -221,7 +221,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     { id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` },
     { id: "find", label: canEdit ? "Find and replace" : "Find", icon: "search", shortcut: `${MOD}F` },
     "separator",
-    { id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", icon: theme === "dark" ? "sun" : "moon" },
+    { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
     ...(me.isGuest ? [] : (["separator", { id: "boards", label: "All boards", icon: "boards" }] as MenuEntry[])),
   ];
   const onMenu = (id: string) => {

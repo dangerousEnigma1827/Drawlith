@@ -19,7 +19,10 @@ const ROLE_HINT = { viewer: "Opens read-only, with live cursors", editor: "Can d
 export function ShareDialog({ boardId, page, onClose }: { boardId: string; page: { id: string; title: string } | null; onClose(): void }) {
   const [scope, setScope] = useState<"board" | "page">("board");
   const sceneId = scope === "page" && page ? page.id : boardId;
-  const [links, setLinks] = useState<Link[]>([]);
+  /** null until they have been read, so nobody makes a second link meanwhile. */
+  const [links, setLinks] = useState<Link[] | null>(null);
+  // Deleting a link shuts people out at once: the row asks first.
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +39,7 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
     ]).then(([l, m]) => {
       if (!alive) return;
       if (l.error || m.error) setError("Sharing needs a connection. Try again when you're online.");
-      setLinks((l.data as Link[]) ?? []);
+      setLinks(l.error ? null : ((l.data as Link[]) ?? []));
       setMembers((m.data as Member[]) ?? []);
     });
     return () => {
@@ -51,21 +54,28 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
     await load();
   };
   const revoke = async (id: string) => {
-    await supabase().from("share_links").delete().eq("id", id);
+    setDeleting(null);
+    const { error } = await supabase().from("share_links").delete().eq("id", id);
+    setError(error ? "The link couldn't be deleted, so it still works. Check your connection and try again." : null);
     await load();
   };
   const removeMember = async (userId: string) => {
-    await supabase().from("scene_members").delete().eq("scene_id", sceneId).eq("user_id", userId);
+    const { error } = await supabase().from("scene_members").delete().eq("scene_id", sceneId).eq("user_id", userId);
+    setError(error ? "They couldn't be removed and still have access. Check your connection and try again." : null);
     await load();
   };
   const copy = async (link: Link) => {
-    await navigator.clipboard.writeText(`${location.origin}/join#${link.token}`);
+    try {
+      await navigator.clipboard.writeText(url(link));
+    } catch {
+      return setError("Your browser didn't allow copying. Select the address and copy it yourself.");
+    }
     setCopied(link.id);
     setTimeout(() => setCopied(null), 1500);
   };
 
   const url = (l: Link) => `${location.origin}/join#${l.token}`;
-  const missing = (["editor", "viewer"] as const).filter((r) => !links.some((l) => l.role === r));
+  const missing = links ? (["editor", "viewer"] as const).filter((r) => !links.some((l) => l.role === r)) : [];
   return (
     <Dialog
       title={scope === "page" && page ? `Share “${page.title}”` : "Share board"}
@@ -81,7 +91,9 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
               role="radio"
               aria-checked={scope === v}
               onClick={() => {
+                if (v !== scope) setLinks(null);
                 setScope(v);
+                setDeleting(null);
                 setError(null);
               }}
               className={`h-9 truncate rounded-[8px] px-3 text-[14px] ${scope === v ? "bg-paper font-semibold shadow-[0_0_0_1px_var(--rule)]" : "text-muted hover:text-ink"}`}
@@ -92,23 +104,37 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
         </div>
       )}
       <h3 className="mb-2 text-[13px] font-semibold">Links</h3>
-      {links.length > 0 && (
+      {!links && !error && <div aria-busy="true" aria-label="Loading links" className="h-[62px] animate-pulse rounded-[10px] bg-paper-2" />}
+      {links && links.length > 0 && (
         <ul className="mb-2 divide-y divide-rule border-y border-rule">
           {links.map((l) => (
             <li key={l.id} className="flex items-center gap-3 py-2.5">
               <Icon name={l.role === "editor" ? "pen" : "eye"} size={18} className="shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold">{ROLE_LABEL[l.role]}</p>
-                <p className="truncate text-[13px] text-muted" title={url(l)}>
+                <p className="truncate text-[13px] text-muted select-all" title={url(l)}>
                   {url(l).replace(/^https?:\/\//, "")}
                 </p>
               </div>
-              <Button variant={copied === l.id ? "quiet" : "secondary"} icon={copied === l.id ? "check" : "link"} onClick={() => copy(l)}>
-                {copied === l.id ? "Copied" : "Copy link"}
-              </Button>
-              <Button variant="danger" onClick={() => revoke(l.id)}>
-                Delete link
-              </Button>
+              {deleting === l.id ? (
+                <>
+                  <Button variant="quiet" autoFocus onClick={() => setDeleting(null)}>
+                    Keep it
+                  </Button>
+                  <Button variant="danger-solid" onClick={() => revoke(l.id)}>
+                    Remove access
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant={copied === l.id ? "quiet" : "secondary"} icon={copied === l.id ? "check" : "link"} onClick={() => copy(l)}>
+                    {copied === l.id ? "Copied" : "Copy link"}
+                  </Button>
+                  <Button variant="danger" onClick={() => setDeleting(l.id)}>
+                    Delete link
+                  </Button>
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -120,7 +146,7 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
               key={r}
               type="button"
               onClick={() => create(r)}
-              className="flex items-start gap-2.5 rounded-[4px] border border-dashed border-rule p-3 text-left hover:border-ink hover:border-solid"
+              className="flex items-start gap-2.5 rounded-[10px] border border-dashed border-rule p-3 text-left hover:border-ink hover:border-solid"
             >
               <Icon name="plus" size={18} className="mt-px shrink-0" />
               <span>

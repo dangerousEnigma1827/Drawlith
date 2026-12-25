@@ -4,6 +4,7 @@ import { PluginKey } from "@tiptap/pm/state";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useState, type ReactNode } from "react";
+import { MOD, SHIFT } from "@/features/editor/chrome/keys";
 import { Icon } from "@/ui/icons";
 import { CALLOUT_TONES, type CalloutTone } from "./extensions";
 
@@ -43,8 +44,8 @@ function Tool({ label, active, onPress, children, wide }: { label: string; activ
   );
 }
 
-const bar = "rise flex items-center gap-0.5 rounded-[11px] bg-inst p-1 text-on-inst shadow-inst";
-const Sep = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-inst-rule" />;
+const bar = "rise flex max-w-[calc(100vw-16px)] items-center overflow-x-auto [scrollbar-width:none] gap-0.5 rounded-[11px] bg-inst p-1 text-on-inst shadow-inst";
+const Sep = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-inst-rule" />;
 
 /** On a text selection: block type, marks, link and colour, on the dark instrument of the canvas. */
 export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the menu mounts, when the editor sits in a clipped box. */ appendTo?: () => HTMLElement }) {
@@ -156,19 +157,19 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
               ))}
             </select>
             <Sep />
-            <Tool label="Bold (Ctrl B)" active={s.bold} onPress={() => chain().toggleBold().run()}>
+            <Tool label={`Bold (${MOD}B)`} active={s.bold} onPress={() => chain().toggleBold().run()}>
               <span className="font-bold">B</span>
             </Tool>
-            <Tool label="Italic (Ctrl I)" active={s.italic} onPress={() => chain().toggleItalic().run()}>
+            <Tool label={`Italic (${MOD}I)`} active={s.italic} onPress={() => chain().toggleItalic().run()}>
               <span className="font-serif italic">I</span>
             </Tool>
-            <Tool label="Underline (Ctrl U)" active={s.underline} onPress={() => chain().toggleUnderline().run()}>
+            <Tool label={`Underline (${MOD}U)`} active={s.underline} onPress={() => chain().toggleUnderline().run()}>
               <span className="underline underline-offset-2">U</span>
             </Tool>
             <Tool label="Strikethrough" active={s.strike} onPress={() => chain().toggleStrike().run()}>
               <span className="line-through">S</span>
             </Tool>
-            <Tool label="Code (Ctrl E)" active={s.code} onPress={() => chain().toggleCode().run()}>
+            <Tool label={`Code (${MOD}E)`} active={s.code} onPress={() => chain().toggleCode().run()}>
               <span className="font-mono text-[13px]">{"</>"}</span>
             </Tool>
             <Sep />
@@ -182,7 +183,7 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
             >
               <Icon name="link" size={17} />
             </Tool>
-            <Tool label="Highlight (Ctrl Shift H)" active={s.highlight} onPress={() => (s.highlight ? chain().unsetHighlight().run() : chain().setHighlight({ color: paper }).run())}>
+            <Tool label={`Highlight (${MOD}${SHIFT}H)`} active={s.highlight} onPress={() => (s.highlight ? chain().unsetHighlight().run() : chain().setHighlight({ color: paper }).run())}>
               <span className="flex flex-col items-center leading-none">
                 <Icon name="highlighter" size={16} />
                 <span className="mt-0.5 h-[3px] w-3.5 rounded-full" style={{ background: paper }} />

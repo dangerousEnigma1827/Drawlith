@@ -43,6 +43,8 @@ export function HistoryPanel({
   const preview = rendered && rendered.id === selected ? rendered.url : null;
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The version that couldn't be shown. */
+  const [broken, setBroken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Restoring asks once more, in the footer, instead of a browser confirm.
   const [confirming, setConfirming] = useState(false);
@@ -77,15 +79,17 @@ export function HistoryPanel({
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
+    const failed = () => !cancelled && setBroken(selected);
     if (doc) {
-      void doc.preview(selected).then((h) => !cancelled && setHtml({ id: selected, html: h }));
+      void doc.preview(selected).then((h) => !cancelled && setHtml({ id: selected, html: h }), failed);
       return () => {
         cancelled = true;
       };
     }
     void (async () => {
       const { data } = await supabase().from("scene_snapshots").select("elements, app_state").eq("id", selected).single();
-      if (!data || cancelled) return;
+      if (cancelled) return;
+      if (!data) return failed();
       const elements = restoreElements(data.elements as never, null).filter((e) => !e.isDeleted && !isHiddenLayer(e));
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId ? [e.fileId] : []));
       const files = await new SceneFiles(sceneId, false).load(imageIds);
@@ -99,7 +103,7 @@ export function HistoryPanel({
       const url = URL.createObjectURL(new Blob([svg.outerHTML], { type: "image/svg+xml" }));
       if (cancelled) URL.revokeObjectURL(url);
       else setRendered((old) => (old && URL.revokeObjectURL(old.url), { id: selected, url }));
-    })();
+    })().catch(failed);
     return () => {
       cancelled = true;
     };
@@ -143,6 +147,7 @@ export function HistoryPanel({
     else days.push([d, [v]]);
   }
   const chosen = versions?.find((v) => v.id === selected);
+  const note = (working: string) => (!selected ? "Choose a version to see it here." : broken === selected ? "This version can't be shown right now. Check your connection, then choose it again." : working);
 
   return (
     <Dialog
@@ -217,6 +222,7 @@ export function HistoryPanel({
                           type="button"
                           onClick={() => {
                             setSelected(v.id);
+                            setBroken(null);
                             setConfirming(false);
                           }}
                           aria-pressed={on}
@@ -246,15 +252,15 @@ export function HistoryPanel({
                 // Sandboxed: an old version is shown, never run.
                 <iframe title="This version" sandbox="" srcDoc={html.html} className="size-full rounded-[6px] bg-white" />
               ) : (
-                <p className="text-[14px] text-muted">{selected ? "Opening this version…" : "Choose a version to see it here."}</p>
+                <p className="text-[14px] text-muted">{note("Opening this version…")}</p>
               )
             ) : preview ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt={chosen ? `The board as it was: ${chosen.label ?? time.format(new Date(chosen.created_at))}` : ""} className="h-full w-full rounded-[6px] bg-white object-contain dark:invert dark:hue-rotate-180" />
+              <img src={preview} alt={chosen ? `The board as it was: ${chosen.label ?? time.format(new Date(chosen.created_at))}` : ""} className="h-full w-full rounded-[6px] bg-white object-contain" />
             ) : (
               <p className="flex items-center gap-2 text-[14px] text-muted">
                 <Icon name="history" size={18} />
-                {selected ? "Drawing this version…" : "Choose a version to see it here."}
+                {note("Drawing this version…")}
               </p>
             )}
           </div>

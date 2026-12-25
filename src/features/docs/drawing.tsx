@@ -216,7 +216,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
       </div>
       <div
         ref={viewport}
-        className="relative cursor-grab touch-none overflow-hidden bg-white active:cursor-grabbing"
+        className="relative cursor-grab touch-pan-y overflow-hidden bg-white active:cursor-grabbing"
         style={{ height: liveH ?? height }}
         onDoubleClick={() => opts.canEdit && state.kind === "ready" && opts.onEdit(pageId)}
         onPointerDown={(e) => {
@@ -229,6 +229,8 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
           if (d) setView({ ...d.v, x: d.v.x + e.clientX - d.x, y: d.v.y + e.clientY - d.y });
         }}
         onPointerUp={() => (drag.current = null)}
+        // A finger moving up or down scrolls the document instead.
+        onPointerCancel={() => (drag.current = null)}
       >
         <div
           ref={holder}
