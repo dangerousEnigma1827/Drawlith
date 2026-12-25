@@ -50,6 +50,8 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
   }, [renameTarget, clearRenameTarget]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [showTrash, setShowTrash] = useState(false);
+  // Deleting for good can't be undone, so the same button asks once more.
+  const [sure, setSure] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
   const dragging = useRef<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -316,7 +318,7 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                   </Link>
                 )}
                 {pages.canEdit && renaming !== p.id && (
-                  <span className="shrink-0 pr-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+                  <span className="shrink-0 pr-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
                     <DropMenu
                       label={`${p.title} actions`}
                       placement="bottom end"
@@ -369,7 +371,19 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                     Restore
                   </button>
                   {pages.isOwner && (
-                    <IconButton icon="close" label={`Delete ${p.title} for good`} size={28} onPress={() => void pages.deleteForever(p.id)} />
+                    <button
+                      type="button"
+                      aria-label={sure === p.id ? `Delete ${p.title} for good: press again to confirm` : `Delete ${p.title} for good`}
+                      onBlur={() => setSure(null)}
+                      onClick={() => {
+                        if (sure !== p.id) return setSure(p.id);
+                        setSure(null);
+                        void pages.deleteForever(p.id);
+                      }}
+                      className={`h-7 shrink-0 rounded-[6px] px-2 text-[13px] font-medium ${sure === p.id ? "bg-danger text-white dark:text-paper" : "text-danger hover:bg-danger/10"}`}
+                    >
+                      {sure === p.id ? "Delete for good?" : "Delete"}
+                    </button>
                   )}
                 </li>
               ))}

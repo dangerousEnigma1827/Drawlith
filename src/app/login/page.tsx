@@ -22,6 +22,8 @@ export default function LoginPage() {
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
+  /** How many codes were sent: a second one is said. */
+  const [sent, setSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // While a code is being checked, verify() decides where to go once the guest's boards have moved.
   const verifying = useRef(false);
@@ -31,8 +33,8 @@ export default function LoginPage() {
     if (session.status === "signed-in" && !session.session.user.is_anonymous && !verifying.current) router.replace(nextPath() ?? "/");
   }, [session, router]);
 
-  async function sendCode(e: React.FormEvent) {
-    e.preventDefault();
+  async function sendCode(e?: React.FormEvent) {
+    e?.preventDefault();
     setBusy(true);
     setError(null);
     const { error } = await supabase().auth.signInWithOtp({
@@ -45,6 +47,8 @@ export default function LoginPage() {
       const unreachable = /fetch|network/i.test(error.message);
       return setError(unreachable ? "Can't reach the Drawlith server. Check your connection and try again." : error.message);
     }
+    setCode("");
+    setSent((n) => n + 1);
     setStep("code");
   }
 
@@ -116,9 +120,25 @@ export default function LoginPage() {
           <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" disabled={busy || code.length < 6}>
             {busy ? "Checking…" : "Sign in"}
           </Button>
-          <Button size="lg" className="mt-1 w-full" onClick={() => setStep("email")}>
-            Use a different email
-          </Button>
+          <div className="mt-3 flex flex-wrap justify-center gap-1">
+            <Button variant="quiet" disabled={busy} onClick={() => void sendCode()}>
+              Send a new code
+            </Button>
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => {
+                setStep("email");
+                setError(null);
+                setSent(0);
+              }}
+            >
+              Use a different email
+            </Button>
+          </div>
+          <p role="status" className="mt-1 text-center text-[13px] text-muted">
+            {sent > 1 && !busy && !error ? "A new code is on its way. Use the latest one." : ""}
+          </p>
         </form>
       )}
       {error && (

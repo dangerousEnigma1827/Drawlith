@@ -23,12 +23,15 @@ export default function SettingsPage() {
   const router = useRouter();
   const prefs = usePreferences();
   const [note, setNote] = useState<string | null>(null);
+  /** What the settings were before they were reset. */
+  const [before, setBefore] = useState<Preferences | null>(null);
   if (session.status === "loading") return <Splash busy title="Loading settings…" />;
   const account = session.status === "signed-in" && !isGuest(session.session);
 
   const set = async <K extends keyof Preferences>(key: K, value: Preferences[K], message?: string) => {
     if (key === "toolbar" || key === "outline" || key === "properties") resetLayout();
     const where = await savePreferences({ ...prefs, [key]: value });
+    setBefore(null);
     setNote(message ?? (where === "account" ? "Saved to your account." : "Saved in this browser."));
   };
 
@@ -55,7 +58,9 @@ export default function SettingsPage() {
             icon="restore"
             onClick={async () => {
               resetLayout();
+              const was = prefs;
               await savePreferences(DEFAULT_PREFERENCES);
+              setBefore(was);
               setNote("Back to Drawlith's defaults.");
             }}
           >
@@ -64,6 +69,20 @@ export default function SettingsPage() {
         </div>
         <p role="status" aria-live="polite" className="mt-3 h-5 text-[13px] text-muted">
           {note}
+          {before && (
+            <button
+              type="button"
+              onClick={async () => {
+                resetLayout();
+                await savePreferences(before);
+                setBefore(null);
+                setNote("Your settings are back.");
+              }}
+              className="ml-2 font-medium text-ink underline underline-offset-4"
+            >
+              Undo
+            </button>
+          )}
         </p>
 
         <div className="mt-4 grid gap-10 md:grid-cols-[168px_1fr]">
@@ -133,7 +152,7 @@ export default function SettingsPage() {
               <Row label="Properties" hint="The style of what you select: a panel on the right, or a small bar beside the selection.">
                 <Choice label="Properties" value={prefs.properties} options={[["full", "Panel"], ["compact", "Bar only"], ["hidden", "Hidden"]]} onChange={(v) => void set("properties", v)} />
               </Row>
-              <Row label="Outline panel" hint="The list of everything written on a board, on the left.">
+              <Row label="Outline panel" hint="Everything written on a board, and its layers, on the left. Alt+1 hides and shows it there.">
                 <Toggle label="Outline panel" on={prefs.outline} onChange={(v) => void set("outline", v)} />
               </Row>
               <Row label="Reduce motion" hint="Menus and panels appear without animating.">

@@ -20,6 +20,7 @@ import {
   moveScenes,
   renameFolder,
   renameScene,
+  restoreItems,
   searchScenes,
   thumbnailUrls,
   trashItems,
@@ -95,7 +96,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const [renaming, setRenaming] = useState<{ key: string; n: number } | null>(null);
   const startRename = useCallback((key: string) => setRenaming((r) => ({ key, n: (r?.n ?? 0) + 1 })), []);
   const requestFor = (key: string) => (renaming?.key === key ? renaming.n : 0);
-  const [toast, setToast] = useState<{ text: string; ms: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; ms: number; undo?: () => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -178,19 +179,19 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   }, [ws, results, view, folderId, sortScenes]);
 
   // The same message again keeps the one showing, and its timer.
-  const flash = (text: string, ms = TOAST_MS.info) => setToast((t) => (t?.text === text ? t : { text, ms }));
+  const flash = (text: string, ms = TOAST_MS.info, undo?: () => void) => setToast((t) => (t?.text === text && !undo ? t : { text, ms, undo }));
   useEffect(() => {
     if (!toast || toast.ms === Infinity) return;
     const t = setTimeout(() => setToast(null), toast.ms);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const run = async (fn: () => Promise<unknown>, done?: string) => {
+  const run = async (fn: () => Promise<unknown>, done?: string, undo?: () => Promise<unknown>) => {
     // A new attempt clears the last one's error.
     setToast((t) => (t?.ms === Infinity ? null : t));
     try {
       await fn();
-      if (done) flash(done);
+      if (done) flash(done, undo ? 8000 : undefined, undo && (() => void run(undo, "Restored")));
     } catch {
       if (offline) flash("You're offline. Try again when you're connected.", TOAST_MS.warning);
       else flash("That didn't work. Try again.", TOAST_MS.error);
@@ -205,14 +206,16 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     return { folderIds, sceneIds };
   };
 
+  const trash = (folderIds: string[], sceneIds: string[]) => {
+    const n = folderIds.length + sceneIds.length;
+    return run(() => trashItems(folderIds, sceneIds), n === 1 ? "Moved to the trash" : `Moved ${n} items to the trash`, () => restoreItems(folderIds, sceneIds));
+  };
+
   const trashSelected = () => {
     const { folderIds, sceneIds } = selectedIds();
     if (!folderIds.length && !sceneIds.length) return;
     setSelected(new Set());
-    void run(
-      () => trashItems(folderIds, sceneIds),
-      `Moved ${folderIds.length + sceneIds.length} item${folderIds.length + sceneIds.length === 1 ? "" : "s"} to the trash`,
-    );
+    void trash(folderIds, sceneIds);
   };
 
   const newBoard = useCallback(() => {
@@ -246,7 +249,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
         setSelected(new Set());
       } else if (e.key === "a" && (e.metaKey || e.ctrlKey) && !typing) {
         e.preventDefault();
-        setSelected(new Set([...visibleFolders.map((f) => `f:${f.id}`), ...visibleScenes.map((s) => `s:${s.id}`)]));
+        setSelected(new Set([...visibleFolders.map((f) => `f:${f.id}`), ...visibleScenes.filter((s) => s.role === "owner").map((s) => `s:${s.id}`)]));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -305,7 +308,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
           if (k === "rename") startRename(`s:${s.id}`);
           if (k === "duplicate") void run(() => duplicateScene(s.id), "Duplicated");
           if (k === "move") setPending({ kind: "move", folderIds: [], sceneIds: [s.id] });
-          if (k === "trash") void run(() => trashItems([], [s.id]), "Moved to the trash");
+          if (k === "trash") void trash([], [s.id]);
         }}
       />
     ) : undefined;
@@ -324,7 +327,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       onAction={(k) => {
         if (k === "rename") startRename(`f:${f.id}`);
         if (k === "move") setPending({ kind: "move", folderIds: [f.id], sceneIds: [] });
-        if (k === "trash") void run(() => trashItems([f.id], []), "Moved to the trash");
+        if (k === "trash") void trash([f.id], []);
       }}
     />
   );
@@ -599,7 +602,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                       {canCreate && <NewBoardTile onNew={newBoard} inFolder={!!folderId} />}
                       {visibleScenes.map((s) => card(s))}
                     </ul>
-                  ) : (
+                  ) : visibleScenes.length === 0 ? null : (
                     <ul className="divide-y divide-rule overflow-hidden rounded-[10px] bg-paper shadow-[0_0_0_1px_var(--rule)]">
                       {visibleScenes.map((s) => (
                         <BoardRow
@@ -620,6 +623,15 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                       ))}
                     </ul>
                   )}
+                  {/* The tile that starts a board is only in the wide grid. */}
+                  {empty && folderId && !results && (
+                    <div className={layout === "grid" ? "sm:hidden" : ""}>
+                      <p className="text-[15px] text-muted">This folder is empty.</p>
+                      <Button className="mt-4" icon="plus" onClick={newBoard}>
+                        New board here
+                      </Button>
+                    </div>
+                  )}
                 </section>
               </>
             )}
@@ -632,6 +644,17 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
         {toast && (
           <div role={toast.ms === Infinity ? "alert" : "status"} className="rise flex items-center gap-2 rounded-[10px] bg-inst px-4 py-2.5 text-[14px] text-on-inst shadow-inst">
             {toast.text}
+            {toast.undo && (
+              <AriaButton
+                onPress={() => {
+                  setToast(null);
+                  toast.undo?.();
+                }}
+                className="pointer-events-auto -my-1 -mr-2 h-8 rounded-[8px] px-2.5 font-semibold outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2"
+              >
+                Undo
+              </AriaButton>
+            )}
             {toast.ms === Infinity && (
               <IconButton tone="inst" icon="close" label="Dismiss" tooltip="top" size={28} className="pointer-events-auto -my-1 -mr-2" onPress={() => setToast(null)} />
             )}
@@ -959,7 +982,7 @@ function BoardCard({
         href={href}
         data-rename={owner ? `s:${scene.id}` : undefined}
         onClick={(e) => {
-          selectClick(onToggle)(e);
+          if (owner) selectClick(onToggle)(e);
           name.onClick(e);
         }}
         onDoubleClickCapture={name.onDoubleClickCapture}
@@ -987,7 +1010,7 @@ function BoardCard({
           </span>
         </span>
       </Link>
-      <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} className="absolute top-2 left-2 bg-paper shadow-[0_0_0_1px_var(--rule)]" />
+      {owner && <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} className="absolute top-2 left-2 bg-paper shadow-[0_0_0_1px_var(--rule)]" />}
       {menu && <div className="absolute top-2 right-2 rounded-[8px] bg-paper shadow-[0_0_0_1px_var(--rule)] opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">{menu}</div>}
     </li>
   );
@@ -1119,12 +1142,12 @@ function BoardRow({
   const owner = scene.role === "owner";
   return (
     <li draggable={!!onDragStart && !editing} onDragStart={onDragStart} className={`group flex min-h-16 items-center gap-2 px-2 transition-colors ${selected ? "bg-cobalt-soft" : "hover:bg-paper-2"}`}>
-      <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} />
+      {owner ? <Check label={scene.name} on={selected} selecting={selecting} onToggle={onToggle} /> : <span className="w-8 shrink-0" />}
       <Link
         href={href}
         data-rename={owner ? `s:${scene.id}` : undefined}
         onClick={(e) => {
-          selectClick(onToggle)(e);
+          if (owner) selectClick(onToggle)(e);
           name.onClick(e);
         }}
         onDoubleClickCapture={name.onDoubleClickCapture}
