@@ -5,7 +5,16 @@ export const isFrame = (e: ExcalidrawElement): e is ExcalidrawFrameLikeElement =
 /** Frames whose tops are within this many units of a row's first frame are in that row. */
 const ROW = 40;
 
-/** Frames in reading order: rows from top to bottom, each from left to right. Present and PDF both use it. */
+type Slide = { drawlithSlide?: number; drawlithSkip?: boolean } | undefined;
+/** A frame's place in an order you chose, if you chose one. */
+export const slideOf = (e: ExcalidrawElement) => (e.customData as Slide)?.drawlithSlide;
+/** Left out when presenting. It is still exported. */
+export const isSkipped = (e: ExcalidrawElement) => !!(e.customData as Slide)?.drawlithSkip;
+
+/**
+ * Frames in the order you chose, then any others in reading order: rows from top to bottom, each
+ * from left to right. Present and PDF both use it.
+ */
 export function slidesOf(elements: readonly ExcalidrawElement[]): ExcalidrawFrameLikeElement[] {
   const frames = elements.filter((e): e is ExcalidrawFrameLikeElement => !e.isDeleted && isFrame(e)).sort((a, b) => a.y - b.y);
   const rows: ExcalidrawFrameLikeElement[][] = [];
@@ -14,7 +23,7 @@ export function slidesOf(elements: readonly ExcalidrawElement[]): ExcalidrawFram
     if (row && f.y - row[0].y <= ROW) row.push(f);
     else rows.push([f]);
   }
-  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
+  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x)).sort((a, b) => (slideOf(a) ?? Infinity) - (slideOf(b) ?? Infinity) || 0);
 }
 
 type Holder = { containerId?: string | null };

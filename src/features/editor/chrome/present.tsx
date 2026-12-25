@@ -3,14 +3,18 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useState } from "react";
 import { IconButton, Keys } from "@/ui/button";
-import { slidesOf } from "../frames";
+import { isSkipped, slidesOf } from "../frames";
 
 /**
  * Presenting: each frame fills the screen in turn, the rest of the interface steps aside, and
  * the laser pointer is one key away. With no frames, the whole board is one slide.
  */
 export function Presenter({ api, onExit }: { api: ExcalidrawImperativeAPI; onExit(): void }) {
-  const [slides] = useState(() => slidesOf(api.getSceneElements()));
+  const [slides] = useState(() => {
+    const all = slidesOf(api.getSceneElements());
+    const kept = all.filter((f) => !isSkipped(f));
+    return kept.length ? kept : all;
+  });
   const [at, setAt] = useState(0);
   const count = Math.max(slides.length, 1);
 

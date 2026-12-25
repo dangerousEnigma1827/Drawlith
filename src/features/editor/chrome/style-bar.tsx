@@ -13,6 +13,8 @@ import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
 import { lookOf } from "../look";
 import { SavedStyles } from "./style-roller";
+import { isFrame } from "../frames";
+import { FrameControls, FrameSizes } from "./frame-controls";
 import { Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
 import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
@@ -221,7 +223,9 @@ export function StyleBar({
 
   const m = styleModel(ui, all);
   const marker = ui.tool === "highlighter" && !sel.length ? highlighter : undefined;
-  if ((!m.types.size && !marker) || (v.busy && !docked)) return null;
+  const framing = ui.tool === "frame" && !sel.length;
+  const frame = oneFrame(m.sel);
+  if ((!m.types.size && !marker && !framing) || (v.busy && !docked)) return null;
   const note = m.note;
   const anyStyle = !m.onlyMedia || m.has(WITH_FILL) || m.has(WITH_LINE) || m.types.has("arrow") || m.hasText;
 
@@ -238,10 +242,21 @@ export function StyleBar({
       aria-label={sel.length ? "Style of the selection" : "Style of the next shape"}
       className={`rise pointer-events-auto z-20 flex items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none] ${position}`}
     >
-      {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">{marker ? "Highlighter" : "Next shape"}</span>}
+      {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">{marker ? "Highlighter" : framing ? "New frame" : "Next shape"}</span>}
       {marker && (
         <Pop label="Highlighter settings" face={<Dot color={marker.color} />} onDone={onDone}>
           <MarkerControls value={marker} onChange={(next) => run("drawlith:highlighter", next)} />
+        </Pop>
+      )}
+
+      {framing && (
+        <Pop label="Frame size" face={<span className="text-[14px] font-medium">Size</span>} onDone={onDone} wide>
+          <FrameSizes run={run} />
+        </Pop>
+      )}
+      {frame && (
+        <Pop label="Frame" face={<Icon name="present" />} onDone={onDone} wide>
+          <FrameControls frame={frame} all={[...all.values()]} run={run} />
         </Pop>
       )}
 
@@ -260,7 +275,7 @@ export function StyleBar({
           <BoxControls m={m} run={run} />
         </Pop>
       )}
-      {!note && !m.box && !m.highlights && !m.onlyMedia && (
+      {!note && !m.box && !m.highlights && !m.onlyMedia && !framing && (
         <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={m.stroke} ring />} onDone={onDone}>
           <StrokeControls m={m} run={run} />
         </Pop>
@@ -301,7 +316,7 @@ export function StyleBar({
           </Pop>
         </>
       )}
-      {!sel.length && !marker && (
+      {!sel.length && !marker && !framing && (
         <Pop label="Opacity" face={<span className="text-[13px] font-medium tabular-nums">{m.pen.opacity}%</span>} onDone={onDone}>
           <OpacityControl value={m.pen.opacity} onChange={setOpacity} />
         </Pop>
@@ -337,11 +352,15 @@ export function PropertiesPanel({
   const m = styleModel(ui, all);
   const marker = ui.tool === "highlighter" && !ui.selected.length;
   const setOpacity = (value: number, done: boolean) => run("drawlith:opacity", { value, done });
-  if (!m.types.size && !marker) return null;
+  const framing = ui.tool === "frame" && !ui.selected.length;
+  const frame = oneFrame(m.sel);
+  if (!m.types.size && !marker && !framing) return null;
   const sel = m.sel;
   const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
   const title = marker
     ? "Highlighter"
+    : framing
+    ? "New frame"
     : m.highlights
     ? sel.length === 1 ? "Highlight" : `${sel.length} highlights`
     : m.note
@@ -383,10 +402,13 @@ export function PropertiesPanel({
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
         {marker ? (
           <MarkerControls value={highlighter} onChange={(next) => run("drawlith:highlighter", next)} />
+        ) : framing ? (
+          <FrameSizes run={run} />
         ) : m.highlights ? (
           <HighlightControls m={m} run={run} />
         ) : (
           <>
+            {frame && <FrameControls frame={frame} all={[...all.values()]} run={run} />}
             {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
             {m.box && (
               <div className="flex gap-2">
@@ -404,7 +426,7 @@ export function PropertiesPanel({
             {m.hasText && <TextControls m={m} run={run} />}
           </>
         )}
-        {!marker && <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />}
+        {!marker && !framing && <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />}
         {sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />}
         {sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />}
       </div>
@@ -516,6 +538,8 @@ function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; labe
     </TooltipTrigger>
   );
 }
+
+const oneFrame = (sel: readonly ExcalidrawElement[]) => (sel.length === 1 && isFrame(sel[0]) ? sel[0] : undefined);
 
 /** How many sides a library polygon has, 3 to 12. */
 function SidesControl({ m, run }: { m: Model; run: Run }) {
