@@ -14,7 +14,7 @@ import { ALT, MOD, SHIFT } from "./keys";
 import { lookOf } from "../look";
 import { SavedStyles } from "./style-roller";
 import { frameFillOf, fxOf } from "../effects";
-import { finishOf, finishScope, type Finish } from "../finish-switch";
+import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch";
 import { isFrame } from "../frames";
 import { GradientControl, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
@@ -579,6 +579,7 @@ const FRAME_FILLS: Swatch[] = [
 /** Several things, or a frame with what is in it, drawn by hand or drawn neatly. */
 function FinishControl({ selected, all, run }: { selected: readonly ExcalidrawElement[]; all: readonly ExcalidrawElement[]; run: Run }) {
   const scope = finishScope(selected, all);
+  if (!scope.some((e) => finishFor(e, "sketch") || finishFor(e, "polished"))) return null;
   if (scope.length < 2 || (selected.length < 2 && !selected.some(isFrame))) return null;
   return (
     <Options<Finish>
