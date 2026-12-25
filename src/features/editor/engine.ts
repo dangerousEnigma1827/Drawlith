@@ -106,6 +106,7 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         return { ...result, appState: { ...appState, errorMessage: null, toast } };
       },
     } as never);
+    let editing: string | null = null;
     resolve({
       api,
       app: a,
@@ -134,6 +135,10 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         setTimeout(() => {
           const el = api.getSceneElements().find((e) => e.id === id);
           if (!el) return;
+          // A quick double-click asks twice, and a second editor on the same text would close both. The
+          // engine's state may not have caught up yet, so look for the editor itself.
+          const open = () => editing === id && !!container.querySelector("textarea.excalidraw-wysiwyg");
+          if (open()) return void (at && placeCaret(container, at));
           // Alone in the selection (inside its group, if it has one), so the engine edits its own text.
           api.updateScene({ appState: { selectedElementIds: { [id]: true }, selectedGroupIds: {}, editingGroupId: el.groupIds[0] ?? null } as never });
           // The engine reads the selection from its rendered state: start once it has landed.
@@ -141,6 +146,8 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
           const start = () => {
             const ids = Object.keys(api.getAppState().selectedElementIds);
             if ((ids.length !== 1 || ids[0] !== id) && ++tries < 20) return void setTimeout(start, 16);
+            if (open()) return void (at && placeCaret(container, at));
+            editing = id;
             a.startTextEditing({ sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2, container: el.type === "text" ? undefined : el });
             if (at) placeCaret(container, at);
           };

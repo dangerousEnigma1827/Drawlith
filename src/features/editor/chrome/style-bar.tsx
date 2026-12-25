@@ -373,8 +373,6 @@ export function PropertiesPanel({
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
         {sel.length > 0 && (
           <>
-            {m.box && <PanelAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
-            {m.box && isTextBox(m.box) && <PanelAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
             {m.look && <PanelAct icon="roller" label="Copy this style to others" shortcut={`${MOD}${ALT}C`} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
             <PanelAct icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
             <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
@@ -390,6 +388,12 @@ export function PropertiesPanel({
         ) : (
           <>
             {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
+            {m.box && (
+              <div className="flex gap-2">
+                <BoxAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />
+                {isTextBox(m.box) && <BoxAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+              </div>
+            )}
             {m.note && <NoteControls m={m} run={run} />}
             {m.box && <BoxControls m={m} run={run} />}
             {!m.note && !m.box && !m.onlyMedia && <StrokeControls m={m} run={run} />}
@@ -496,6 +500,21 @@ function oneShape(sel: readonly ExcalidrawElement[]) {
   if (!lead) return undefined;
   const group = lead.groupIds[0];
   return sel.length === 1 || (group && sel.every((e) => e.groupIds[0] === group)) ? lead : undefined;
+}
+
+function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void }) {
+  return (
+    <TooltipTrigger delay={500} closeDelay={0}>
+      <AriaButton
+        aria-label={label}
+        onPress={onPress}
+        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 text-[14px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+      >
+        <Icon name={icon} size={16} /> {label}
+      </AriaButton>
+      <Tip placement="top" title={label} hint={hint} shortcut={shortcut} />
+    </TooltipTrigger>
+  );
 }
 
 /** How many sides a library polygon has, 3 to 12. */
