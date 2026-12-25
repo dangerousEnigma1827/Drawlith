@@ -62,9 +62,19 @@ fixed colours.
 
 ## Colour on the canvas
 
-In dark theme the engine inverts the canvas (`invert(93%) hue-rotate(180deg)`). Any swatch that
-stands for a canvas colour carries the `canvas-ink` class, which applies the same filter, so a
-swatch always looks like what it draws.
+Colours are drawn exactly as picked in both themes; only the default ink, background and grid swap
+to dark values on screen (`src/features/editor/dark-canvas.ts`). Previews of drawings sit on a white
+sheet and are never inverted.
+
+## Removing things
+
+What can be put back goes at once and offers Undo (the library, saved styles, palettes, the
+dashboard's trash). What can't, such as a share link or a page deleted for good, asks first in place.
+
+## The properties panel
+
+Colour, fill, weight, corners, typeface, size, alignment and opacity stay open. Rarer groups are a
+`Fold` that names its current value in the heading and remembers whether you left it open.
 
 ## Tokens
 

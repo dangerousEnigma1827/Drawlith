@@ -31,9 +31,15 @@ async function drag(page: Page, x: number, y: number, w = 160, h = 60) {
 type Tool = { key: string; type: string; draw(page: Page, x: number, y: number): Promise<void>; restyle(panel: Locator, page: Page): Promise<void> };
 
 const pick = (panel: Locator, group: string, option: string) => panel.getByRole("group", { name: group, exact: true }).getByRole("button", { name: option, exact: true }).click();
+/** Opens a folded group of the properties panel, unless it already is. */
+async function unfold(panel: Locator, title: string) {
+  const b = panel.getByRole("button", { name: new RegExp(`^${title}`) });
+  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+}
 async function lineStyle(panel: Locator, page: Page) {
   await pick(panel, "Stroke colour", "Red");
   await pick(panel, "Weight", "Heavy");
+  await unfold(panel, "Line style");
   await pick(panel, "Style", "Dotted");
   await pick(panel, "Character", "Rough");
   await panel.getByRole("slider", { name: "Opacity" }).focus();

@@ -54,6 +54,7 @@ test("a guest with an edit link draws live with the owner; a viewer cannot edit"
   // Deleting the edit link removes the guest's access.
   await owner.page.getByRole("button", { name: "Share" }).click();
   await owner.page.getByRole("button", { name: "Delete link" }).first().click();
+  await owner.page.getByRole("button", { name: "Remove access" }).click();
   await expect(owner.page.getByRole("button", { name: "Delete link" })).toHaveCount(1);
   await guest.reload();
   await expect(guest.getByRole("heading", { name: "This board isn't available" })).toBeVisible();
