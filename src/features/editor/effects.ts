@@ -38,9 +38,13 @@ export interface TextFx {
   background?: string;
   /** Extra room between letters, in hundredths of the text size. */
   spacing?: number;
+  /** Along an arc, from -100 to 100. Only for text that stands on its own. */
+  curve?: number;
   /** Formatting of some of the words. */
   runs?: Run[];
 }
+/** Rounder than the engine allows on its own, up to a pill; or each corner by itself, clockwise from the top left. */
+export type Corners = "full" | readonly [number, number, number, number];
 export interface Fx {
   gradient?: Gradient;
   shadow?: Shadow;
@@ -48,6 +52,7 @@ export interface Fx {
   picture?: PictureLook;
   shape?: PictureShape;
   text?: TextFx;
+  corners?: Corners;
 }
 
 export const fxOf = (e: { customData?: Record<string, unknown> }) => (e.customData as { drawlithFx?: Fx } | undefined)?.drawlithFx;
@@ -63,10 +68,14 @@ export function withFx(e: ExcalidrawElement, change: Partial<Fx>) {
 
 /** Letter spacing in board units. */
 export const spacingPx = (e: { fontSize: number; customData?: Record<string, unknown> }) => ((fxOf(e)?.text?.spacing ?? 0) * e.fontSize) / 100;
-/** Letter spacing travels in the font's own text, as a comment, so that measuring and drawing agree. */
-export function spacingMark(e: { fontSize: number; customData?: Record<string, unknown> }) {
+type TextLike = { fontSize: number; customData?: Record<string, unknown>; containerId?: string | null; autoResize?: boolean };
+/** How far a text is bent: 0 inside a shape or in a column of set width. */
+export const curveOf = (e: TextLike) => (e.containerId || e.autoResize === false ? 0 : (fxOf(e)?.text?.curve ?? 0));
+/** Letter spacing and the bend travel in the font's own text, as comments, so that measuring and drawing agree. */
+export function fontMark(e: TextLike) {
   const s = spacingPx(e);
-  return s ? ` /*ls${Number(s.toFixed(2))}*/` : "";
+  const c = e.customData ? curveOf(e) : 0;
+  return `${s ? ` /*ls${Number(s.toFixed(2))}*/` : ""}${c ? ` /*cv${c}*/` : ""}`;
 }
 
 /** How far a shadow reaches past the shape, in board units. */

@@ -5,6 +5,7 @@ import type { Engine } from "./engine";
 import { canRound } from "./finish";
 import { fxOf, withFx, type Fx } from "./effects";
 import type { Run } from "./runs";
+import "./typefaces";
 import { commit } from "./geometry";
 import { isHiddenBox, shapeOf, takesFill } from "./shapes";
 import { isNoteDecoration } from "./sticky-note";
@@ -77,7 +78,7 @@ export function lookFor(e: ExcalidrawElement, look: Look): Record<string, unknow
       ? { ...(look.text ? { text: textWith(textFx, fxOf(e)?.text?.runs) } : {}), ...(bound ? {} : { shadow: fx?.shadow }) }
       : e.type === "image"
         ? { shadow: fx?.shadow, ...(look.shape && !fx?.picture ? {} : { picture: fx?.picture }) }
-        : { shadow: fx?.shadow, line: fx?.line, ...(takesFill(e) ? { gradient: fx?.gradient } : {}) };
+        : { shadow: fx?.shadow, line: fx?.line, ...(takesFill(e) ? { gradient: fx?.gradient } : {}), ...(canRound(e) ? { corners: fx?.corners } : {}) };
   // Only the effects are touched in what we keep beside an element, and only if there are any.
   return fxOf(e) || Object.values(change).some(Boolean) ? { ...plain, customData: withFx(e, change) } : plain;
 }

@@ -56,6 +56,14 @@ const hooks = [
   // Letter spacing.
   [prod, "Ee=({fontSize:e,fontFamily:t})=>`${e}px ${ea({fontFamily:t})}`", `Ee=q=>\`\${q.fontSize}px \${ea({fontFamily:q.fontFamily})}\${${D}font(q)??""}\``],
   [dev, "var getFontString = ({\n  fontSize,\n  fontFamily\n}) => {\n  return `${fontSize}px ${getFontFamilyString({ fontFamily })}`;\n};", `var getFontString = (text) => \`\${text.fontSize}px \${getFontFamilyString({ fontFamily: text.fontFamily })}\${${D}font(text) ?? ""}\`;`],
+  // Corners rounder than a quarter of the side, and each corner on its own.
+  [prod, "var it=(e,t)=>{if(t.roundness?.type===ot.PROPORTIONAL_RADIUS", `var it=(e,t)=>{let q=${D}radius(e,t);if(q!=null)return q;if(t.roundness?.type===ot.PROPORTIONAL_RADIUS`],
+  [dev, "var getCornerRadius = (x, element) => {\n", `var getCornerRadius = (x, element) => {\n  const own = ${D}radius(x, element);\n  if (own != null) return own;\n`],
+  [prod, "i=t.path(`M ${d} 0 L ${a-d} 0", `i=t.path(${D}corners(e)??\`M \${d} 0 L \${a-d} 0`],
+  [dev, "        shape = generator.path(\n          `M ${r} 0 L ${w - r} 0", `        shape = generator.path(\n          ${D}corners(element) ?? \`M \${r} 0 L \${w - r} 0`],
+  // The box of a text along an arc.
+  [prod, "i=B6(r,o,n);return{width:Dd(r,t),height:i}}", `i=B6(r,o,n);return ${D}measure(r,t,n)??{width:Dd(r,t),height:i}}`],
+  [dev, "  const width = getTextWidth(_text, font);\n  return { width, height };", `  const width = getTextWidth(_text, font);\n  return ${D}measure(_text, font, lineHeight) ?? { width, height };`],
   // The open text editor, each time the engine styles it.
   [`${dist}/prod/index.js`, "maxHeight:`${qg}px`}),d.scrollTop=0,", `maxHeight:\`\${qg}px\`}),${D}editor(d,O),d.scrollTop=0,`],
   [`${dist}/dev/index.js`, "        maxHeight: `${editorMaxHeight}px`\n      });\n", `        maxHeight: \`\${editorMaxHeight}px\`\n      });\n      ${D}editor(editable, updatedTextElement);\n`],
@@ -90,6 +98,7 @@ const helpers = {
   redrawTextBoundingBox: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+,[\w$]+=!0\)=>\{let [\w$]+,[\w$]+=\{x:/g,
   updateFrameMembershipOfSelectedElements: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+\)=>\{let [\w$]+=[\w$]+\.scene\.getSelectedElements\(\{selectedElementIds/g,
   getElementsInResizingFrame: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)=>\{let [\w$]+=[\w$]+\([\w$]+,[\w$]+\.id\),[\w$]+=new Set\([\w$]+\)/g,
+  Fonts: /([\w$]+)=[\w$]+,[\w$]+=\([\w$]+,[\w$]+,[\w$]+\)=>\{let\{unitsPerEm:/g,
   replaceAllElementsInFrame: /([\w$]+)=\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)=>[\w$]+\([\w$]+\([\w$]+,[\w$]+\),[\w$]+,[\w$]+,[\w$]+\.state\)\.slice\(\)/g,
 };
 const MARK = "\n/* drawlithEngine */ ";
@@ -97,7 +106,7 @@ for (const [file, prodBuild] of [[prod, true], [dev, false]]) {
   // Written afresh each time, so a changed list replaces the old one.
   const src = readFileSync(file, "utf8").split(MARK)[0];
   const fields = Object.entries(helpers).map(([name, shape]) => {
-    const found = prodBuild ? [...src.matchAll(shape)].map((m) => m[1]) : src.includes(`\nvar ${name} = (`) ? [name] : [];
+    const found = prodBuild ? [...src.matchAll(shape)].map((m) => m[1]) : new RegExp(`\\nvar ${name} = [(_]`).test(src) ? [name] : [];
     if (found.length !== 1) throw new Error(`patch-excalidraw: ${name} found ${found.length} times in ${file}; update this script for the new engine version`);
     return `${name}: ${found[0]}`;
   });

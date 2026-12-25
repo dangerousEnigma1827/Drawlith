@@ -309,6 +309,8 @@ export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[
   const spacing = shared(els, (fx) => fx?.text?.spacing ?? 0);
   const outline = shared(els, (fx) => fx?.text?.outline);
   const background = shared(els, (fx) => fx?.text?.background);
+  const free = els.filter((e) => !(e as ExcalidrawTextElement).containerId);
+  const curve = shared(free, (fx) => fx?.text?.curve ?? 0);
   const row = "flex h-8 items-center gap-2 text-[13px]";
   const toggle = (label: string, on: boolean, onChange: (on: boolean) => void) => (
     <label className="flex flex-1 cursor-pointer items-center gap-2.5 text-[14px]">
@@ -324,6 +326,13 @@ export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[
           <Slider label="Letter spacing" min={-10} max={60} value={spacing ?? 0} text={spacing === null ? "Mixed" : `${spacing}%`} onChange={(v, done) => set({ kind: "text", value: { spacing: v } }, done)} />
           <NumberField compact label="Letter spacing, percent of the size" unit="%" min={-10} max={200} decimals={0} value={spacing} onChange={(v, done) => set({ kind: "text", value: { spacing: v } }, done)} />
         </div>
+        {free.length > 0 && (
+          <div className="grid grid-cols-[78px_1fr_62px] items-center gap-2 text-[13px]">
+            <span className="text-muted">Curve</span>
+            <Slider label="Curve" min={-100} max={100} value={curve ?? 0} text={curve === null ? "Mixed" : `${curve}%`} onChange={(v, done) => set({ kind: "text", value: { curve: v } }, done)} />
+            <NumberField compact label="Curve, percent of a circle" unit="%" min={-100} max={100} decimals={0} value={curve} onChange={(v, done) => set({ kind: "text", value: { curve: v } }, done)} />
+          </div>
+        )}
         <div className={row}>
           {toggle("Outline", !!outline, (on) => set({ kind: "text", value: { outline: on ? { color: "#74c0fc", width: 2 } : undefined } }))}
           {outline && (
@@ -333,10 +342,13 @@ export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[
             </>
           )}
         </div>
-        <div className={row}>
-          {toggle("Band behind", !!background, (on) => set({ kind: "text", value: { background: on ? "#ffe066" : undefined } }))}
-          {background && <Well label="Band colour" value={background} onChange={(c, done) => set({ kind: "text", value: { background: c } }, done)} />}
-        </div>
+        {/* Along an arc there is no line to put a band behind. */}
+        {!curve && (
+          <div className={row}>
+            {toggle("Band behind", !!background, (on) => set({ kind: "text", value: { background: on ? "#ffe066" : undefined } }))}
+            {background && <Well label="Band colour" value={background} onChange={(c, done) => set({ kind: "text", value: { background: c } }, done)} />}
+          </div>
+        )}
       </div>
     </Fold>
   );

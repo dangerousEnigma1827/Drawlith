@@ -3,6 +3,8 @@ import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@exc
 import type { Engine } from "./engine";
 import { commit } from "./geometry";
 import { isNoteDecoration } from "./sticky-note";
+import { fxOf, withFx, type Corners } from "./effects";
+import { LINE_HEIGHT } from "./typefaces";
 
 /**
  * Text size, line spacing, corners and opacity at any value, not only the engine's steps. A slider
@@ -19,8 +21,6 @@ export const TEXT_SIZES = [
 export const MIN_TEXT = 8;
 export const MAX_TEXT = 400;
 
-/** The engine's own line height for each typeface. */
-const LINE_HEIGHT: Record<number, number> = { 1: 1.25, 2: 1.15, 3: 1.2, 5: 1.25, 6: 1.35, 7: 1.15, 8: 1.25, 9: 1.15 };
 export const lineHeightOf = (family: number) => LINE_HEIGHT[family] ?? 1.25;
 const SPACINGS = { tight: -0.2, normal: 0, loose: 0.35 } as const;
 export type Spacing = keyof typeof SPACINGS;
@@ -73,15 +73,24 @@ export function setTypeface(engine: Engine, family: number, change: () => void) 
 
 const ROUNDABLE = new Set(["rectangle", "image", "embeddable", "iframe"]);
 export const canRound = (e: ExcalidrawElement) => ROUNDABLE.has(e.type);
-/** The roundest corner the engine draws: a quarter of the shorter side. */
-export const maxRadius = (e: ExcalidrawElement) => Math.min(e.width, e.height) / 4;
+/** The roundest corner: half the shorter side, a pill. Beyond a quarter, the engine asks us (see draw-effects.ts). */
+export const maxRadius = (e: ExcalidrawElement) => Math.min(e.width, e.height) / 2;
+export const cornersOf = (e: ExcalidrawElement) => (e.roundness ? fxOf(e)?.corners : undefined);
 /** The corner radius as drawn. Shapes rounded without a radius get the engine's 32. */
-export const radiusOf = (e: ExcalidrawElement) => (!e.roundness ? 0 : Math.min(e.roundness.type === 3 ? (e.roundness.value ?? 32) : Infinity, maxRadius(e)));
+export const radiusOf = (e: ExcalidrawElement) => (!e.roundness ? 0 : Math.min(e.roundness.type === 3 ? (e.roundness.value ?? 32) : Infinity, maxRadius(e) / (cornersOf(e) ? 1 : 2)));
 
 export function setRadius(engine: Engine, radius: number, done: boolean) {
   const rounded = scope(engine).chosen.filter((e) => canRound(e) && !isNoteDecoration(e));
-  for (const e of rounded) mutateElement(e, { roundness: radius > 0 ? { type: 3, value: radius } : null }, false);
+  for (const e of rounded) mutateElement(e, { roundness: radius > 0 ? { type: 3, value: radius } : null, customData: withFx(e, { corners: radius > maxRadius(e) / 2 ? "full" : undefined }) }, false);
   commit(engine, done, rounded.map((e) => ({ ...e })));
+}
+
+/** Top left, top right, bottom right, bottom left. */
+export function setCorners(engine: Engine, corners: Exclude<Corners, "full">, done: boolean) {
+  const rects = scope(engine).chosen.filter((e) => e.type === "rectangle" && !isNoteDecoration(e));
+  const value = Math.max(...corners);
+  for (const e of rects) mutateElement(e, { roundness: value ? { type: 3, value } : null, customData: withFx(e, { corners: value ? corners : undefined }) }, false);
+  commit(engine, done, rects.map((e) => ({ ...e })));
 }
 
 /** A note's shadow at full strength. */

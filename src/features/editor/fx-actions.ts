@@ -57,7 +57,9 @@ function changeFor(e: ExcalidrawElement, c: FxChange): Record<string, unknown> |
     case "mark":
       return e.type === "text" ? { customData: withRuns(e, setMark(fxOf(e)?.text?.runs ?? [], 0, e.originalText.length, c.key, c.value || undefined)) } : null;
     case "text":
-      return e.type === "text" ? { customData: withFx(e, { text: clean({ ...fxOf(e)?.text, ...c.value }) }) } : null;
+      if (e.type !== "text" || ("curve" in c.value && e.containerId)) return null;
+      // A column of set width can't be bent: its lines become the ones that were typed.
+      return { customData: withFx(e, { text: clean({ ...fxOf(e)?.text, ...c.value }) }), ...(c.value.curve && !e.autoResize ? { autoResize: true, text: e.originalText } : {}) };
   }
 }
 
@@ -72,12 +74,14 @@ export function setFx(engine: Engine, change: FxChange, done: boolean) {
     if (!props) continue;
     const made = newElementWith(e, props as { opacity?: number });
     next.push(made);
-    // Letter spacing changes how wide a text is.
-    if (change.kind !== "text" || !("spacing" in change.value) || made.type !== "text") continue;
+    // Letter spacing and a bend change the size of a text.
+    if (change.kind !== "text" || !("spacing" in change.value || "curve" in change.value) || made.type !== "text") continue;
     const t = made as ExcalidrawTextElement;
     const { x, width } = t;
     drawlithEngine.redrawTextBoundingBox(t, t.containerId ? (map.get(t.containerId) ?? null) : null, map, false);
-    if (!t.containerId && t.autoResize && t.textAlign !== "left") (t as { x: number }).x = x + (width - t.width) / (t.textAlign === "center" ? 2 : 1);
+    // A bend opens and closes around its middle.
+    const middle = "curve" in change.value || t.textAlign === "center";
+    if (!t.containerId && t.autoResize && (middle || t.textAlign !== "left")) (t as { x: number }).x = x + (width - t.width) / (middle ? 2 : 1);
   }
   if (next.length || done) commit(engine, done, next);
 }

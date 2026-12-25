@@ -74,7 +74,7 @@ import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
-import { setOpacity, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
+import { setOpacity, setCorners, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
 import { applyLook, copiedLook, copyLook, lookOf, savedStyles, type Look } from "./look";
 import { StyleRoller } from "./chrome/style-roller";
 import { PromptDialog } from "@/ui/prompt-dialog";
@@ -859,6 +859,10 @@ export default function BoardEditor(props: BoardEditorProps) {
         return forPen ? change() : setTypeface(engine, value as number, change);
       }
       if (action === "drawlith:spacing") return setSpacing(engine, value as Spacing);
+      if (action === "drawlith:corners") {
+        const { value: to, done } = value as { value: [number, number, number, number]; done: boolean };
+        return setCorners(engine, to, done);
+      }
       if (action === "drawlith:lineHeight" || action === "drawlith:textSize" || action === "drawlith:radius" || action === "drawlith:opacity") {
         const { value: to, done } = value as { value: number; done: boolean };
         if (action === "drawlith:lineHeight") return setText(engine, () => ({ lineHeight: to }), done);

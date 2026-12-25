@@ -5,33 +5,28 @@ import type { ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { MAX_TEXT, MIN_TEXT, spacingOf, TEXT_SIZES, type Spacing } from "../finish";
-import { NumberField, Options, Section, Slider, type Run } from "./panel-parts";
+import { FACES, MORE_FACES, type Face } from "../typefaces";
+import { Fold, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
-const FACES: [number, string, string, string][] = [
-  [6, "Sans", "Nunito", "Round and friendly."],
-  [9, "Plain", "Liberation Sans", "Neutral, like Arial."],
-  [7, "Poster", "Lilita One", "Heavy, for titles."],
-  [5, "Hand", "Excalifont", "Handwritten."],
-  [8, "Mono", "Comic Shanns", "Casual, every letter the same width."],
-  [3, "Code", "Cascadia", "For code, every letter the same width."],
-];
-
+/** The faces you use most, and the rest behind one more click. */
 export function TypefaceControl({ value, run }: { value: number | null; run: Run }) {
+  const options = (faces: readonly Face[]) =>
+    faces.map(({ id, name, family, hint }): [number, string, ReactNode, string] => [
+      id,
+      name,
+      <span key={id} className="text-[15px] font-normal whitespace-nowrap" style={{ fontFamily: `"${family}", sans-serif` }}>
+        {name}
+      </span>,
+      hint,
+    ]);
+  const more = MORE_FACES.find((f) => f.id === value);
   return (
-    <Options
-      title="Typeface"
-      cols={3}
-      value={value}
-      options={FACES.map(([id, name, family, hint]): [number, string, ReactNode, string] => [
-        id,
-        name,
-        <span key={id} className="text-[15px] font-normal" style={{ fontFamily: `"${family}", sans-serif` }}>
-          {name}
-        </span>,
-        hint,
-      ])}
-      onPick={(f) => run("drawlith:typeface", f)}
-    />
+    <>
+      <Options title="Typeface" cols={3} value={value} options={options(FACES)} named={more?.name} onPick={(f) => run("drawlith:typeface", f)} />
+      <Fold title="More typefaces" id="faces">
+        <Options label="More typefaces" cols={2} value={value} options={options(MORE_FACES)} onPick={(f) => run("drawlith:typeface", f)} />
+      </Fold>
+    </>
   );
 }
 
@@ -54,7 +49,7 @@ const PREVIEW = [13, 16, 20, 25, 33];
 /** Sizes as a ruler: pick a named one, drag to anything between, or type any size at all. */
 export function SizeControl({ value, family, run }: { value: number | null; family: number | null; run: Run }) {
   const set = (size: number, done: boolean) => run("drawlith:textSize", { value: size, done });
-  const face = FACES.find(([id]) => id === family)?.[2];
+  const face = [...FACES, ...MORE_FACES].find((f) => f.id === family)?.family;
   const place = placeOf(value ?? 20);
   const at = (p: number) => 10 + p * 20;
   return (

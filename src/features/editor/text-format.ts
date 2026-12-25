@@ -1,6 +1,7 @@
 import { mutateElement } from "@excalidraw/excalidraw";
 import type { ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import { fxOf, spacingPx, withFx } from "./effects";
+import { fontOf, widthOf } from "./autosize";
+import { curveOf, fxOf, spacingPx, withFx } from "./effects";
 import { markIn, pieces, setMark, shiftRuns, type Mark, type MarkKey, type Run } from "./runs";
 
 /**
@@ -47,6 +48,13 @@ export function styleEditor(t: HTMLTextAreaElement, e: ExcalidrawTextElement) {
     });
   }
   now.e = e;
+  // A bent text is written straight, just above its arc, which bends along as you type.
+  const w = curveOf(e) ? Math.max(...e.text.split("\n").map((l) => widthOf(l, fontOf(e)))) + 2 : 0;
+  if (w) {
+    const zoom = Number(/scale\(([\d.]+)\)/.exec(t.style.transform)?.[1] ?? 1);
+    const lines = e.text.split("\n").length;
+    Object.assign(t.style, { marginLeft: `${(parseFloat(t.style.width) - w) / 2}px`, width: `${w}px`, marginTop: `${-(lines * e.lineHeight * e.fontSize + 10) * zoom}px` });
+  } else if (t.style.marginTop) Object.assign(t.style, { marginLeft: "", marginTop: "" });
   paint();
 }
 

@@ -10,13 +10,15 @@ import { Icon } from "@/ui/icons";
 /** Runs a board action: one of Drawlith's own ("drawlith:…") or the engine's. */
 export type Run = (action: string, value?: unknown) => void;
 
-export function Section({ title, value, field, children }: { title: string; value?: string; /** A number field in the heading, in place of the value. */ field?: ReactNode; children: ReactNode }) {
+export function Section({ title, value, field, children }: { title?: string; value?: string; /** A number field in the heading, in place of the value. */ field?: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <div className={`flex justify-between gap-3 text-[13px] ${field ? "h-7 items-center" : "items-baseline"}`}>
-        <h3 className="font-semibold">{title}</h3>
-        {field ?? (value && <span className="truncate text-muted">{value}</span>)}
-      </div>
+      {title && (
+        <div className={`flex justify-between gap-3 text-[13px] ${field ? "h-7 items-center" : "items-baseline"}`}>
+          <h3 className="font-semibold">{title}</h3>
+          {field ?? (value && <span className="truncate text-muted">{value}</span>)}
+        </div>
+      )}
       {children}
     </section>
   );
@@ -25,6 +27,8 @@ export function Section({ title, value, field, children }: { title: string; valu
 /** A labelled row of choices; the current choice is named next to the title. */
 export function Options<T extends string | number>({
   title,
+  label = title,
+  named,
   value,
   options,
   onPick,
@@ -32,7 +36,11 @@ export function Options<T extends string | number>({
   cols,
   children,
 }: {
-  title: string;
+  /** Without one, `label` names the choices for screen readers. */
+  title?: string;
+  label?: string;
+  /** The name of a current choice that isn't among these. */
+  named?: string;
   value: T | null;
   options: [T, string, ReactNode, string?][];
   onPick(v: T): void;
@@ -42,10 +50,10 @@ export function Options<T extends string | number>({
   /** More about the choice, below it. */
   children?: ReactNode;
 }) {
-  const current = options.find(([v]) => v === value)?.[1] ?? (value === null ? "Mixed" : "");
+  const current = options.find(([v]) => v === value)?.[1] ?? named ?? (value === null ? "Mixed" : "");
   return (
     <Section title={title} value={current} field={field}>
-      <div role="group" aria-label={title} className={`gap-1 rounded-[10px] bg-paper-2 p-1 ${cols ? "grid" : "flex"}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}>
+      <div role="group" aria-label={label} className={`gap-1 rounded-[10px] bg-paper-2 p-1 ${cols ? "grid" : "flex"}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}>
         {options.map(([v, name, glyph, hint]) => {
           const on = value === v;
           return (

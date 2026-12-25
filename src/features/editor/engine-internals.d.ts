@@ -6,6 +6,13 @@ type Handle = "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se";
 declare module "@excalidraw/excalidraw" {
   /** The engine's own helpers, exported by scripts/patch-excalidraw.mjs. They change elements in place. */
   export const drawlithEngine: {
+    Fonts: {
+      register(
+        family: string,
+        metadata: { metrics: { unitsPerEm: number; ascender: number; descender: number; lineHeight: number } },
+        ...faces: { uri: string; descriptors: { unicodeRange: string } }[]
+      ): unknown;
+    };
     resizeSingleElement(
       width: number,
       height: number,

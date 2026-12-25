@@ -1,9 +1,11 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import { dashes, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, spacingMark, type Fx } from "./effects";
+import { curveOf, dashes, fontMark, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, type Fx } from "./effects";
 import { fontOf, widthOf } from "./autosize";
 import { isFrame } from "./frames";
-import { radiusOf } from "./finish";
-import { lineStarts, pieces, type Run } from "./runs";
+import { arc } from "./curve";
+import { cornersOf, radiusOf } from "./finish";
+import { registerTypefaces } from "./typefaces";
+import { lineStarts, pieces, type Mark, type Run } from "./runs";
 import { styleEditor } from "./text-format";
 
 /**
@@ -168,7 +170,74 @@ function recolour(canvas: HTMLCanvasElement, m: number[]) {
 /** Bold is the same letters with a little more ink; italic is the same letters leaning. */
 const BOLD = 0.045;
 const SLANT = 0.22;
+/** Some letters with one look, from `x` along the baseline `y`. */
+function ink(ctx: Ctx, write: Ctx["fillText"], size: number, words: string, x: number, y: number, w: number, mark: Mark) {
+  ctx.save();
+  if (mark.h) {
+    ctx.fillStyle = mark.h;
+    ctx.fillRect(x, y - size * 0.95, w, size * 1.2);
+    // Plain ink stays dark on a light band, also in dark mode.
+    ctx.fillStyle = "#1b1d24";
+  }
+  if (mark.c) ctx.fillStyle = mark.c;
+  if (mark.u) ctx.fillRect(x, y + size * 0.12, w, size * 0.06);
+  if (mark.i) ctx.transform(1, 0, -SLANT, 1, SLANT * y, 0);
+  if (mark.b) {
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = size * BOLD;
+    ctx.lineJoin = "round";
+    ctx.strokeText(words, x, y);
+  }
+  write.call(ctx, words, x, y);
+  if (mark.s) ctx.fillRect(x, y - size * 0.3, w, size * 0.06);
+  ctx.restore();
+}
+
+/** The letters of a text along an arc, each with its place and its look. */
+function bent(e: ExcalidrawTextElement) {
+  const lines = e.text.split("\n");
+  const font = fontOf(e);
+  const bow = arc(lines.map((l) => widthOf(l, font)), e.fontSize, e.fontSize * e.lineHeight, curveOf(e));
+  const runs = fxOf(e)?.text?.runs ?? [];
+  const starts = runs.length ? lineStarts(e.originalText, e.text) : null;
+  return lines.flatMap((l, row) =>
+    [...new Intl.Segmenter().segment(l)].map(({ segment, index }) => {
+      const w = widthOf(segment, font);
+      const mark: Mark = starts ? pieces(runs, starts[row] + index, starts[row] + index + 1)[0].mark : {};
+      return { letter: segment, w, mark, ...bow.at(row, widthOf(l.slice(0, index), font) + w / 2) };
+    }),
+  );
+}
+
+function paintBent(e: ExcalidrawTextElement, fx: Fx, ctx: Ctx) {
+  const outline = fx.text?.outline;
+  const letters = bent(e);
+  const each = (paint: (l: (typeof letters)[number]) => void) => {
+    for (const l of letters) {
+      ctx.save();
+      ctx.translate(l.x, l.y);
+      ctx.rotate(l.turn);
+      paint(l);
+      ctx.restore();
+    }
+  };
+  ctx.save();
+  ctx.font = fontOf(e);
+  ctx.textAlign = "left";
+  ctx.fillStyle = e.strokeColor;
+  // Every outline first, or a letter's would cover the one before.
+  if (outline) {
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = outline.color;
+    ctx.lineWidth = outline.width * 2;
+    each((l) => ctx.strokeText(l.letter, -l.w / 2, 0));
+  }
+  each((l) => ink(ctx, ctx.fillText, e.fontSize, l.letter, -l.w / 2, 0, l.w, l.mark));
+  ctx.restore();
+}
+
 function paintText(e: ExcalidrawTextElement, fx: Fx, ctx: Ctx, plain: () => void) {
+  if (curveOf(e)) return paintBent(e, fx, ctx);
   const { outline, background, runs } = fx.text ?? {};
   if (!outline && !background && !runs?.length) return plain();
   const starts = runs?.length ? lineStarts(e.originalText, e.text) : null;
@@ -209,31 +278,11 @@ function paintText(e: ExcalidrawTextElement, fx: Fx, ctx: Ctx, plain: () => void
     const left = this.textAlign === "center" ? x - this.measureText(t).width / 2 : this.textAlign === "right" || this.textAlign === "end" ? x - this.measureText(t).width : x;
     this.save();
     this.textAlign = "left";
-    const size = e.fontSize;
     for (const { from: a, to: b, mark } of pieces(runs!, from, from + t.length)) {
       const words = t.slice(a - from, b - from);
       const at = left + this.measureText(t.slice(0, a - from)).width;
       const w = this.measureText(words).width;
-      this.save();
-      if (mark.h) {
-        this.fillStyle = mark.h;
-        this.fillRect(at, y - size * 0.95, w, size * 1.2);
-        // Plain ink stays dark on a light band, also in dark mode.
-        this.fillStyle = "#1b1d24";
-      }
-      if (mark.c) this.fillStyle = mark.c;
-      const ink = this.fillStyle;
-      if (mark.u) this.fillRect(at, y + size * 0.12, w, size * 0.06);
-      if (mark.i) this.transform(1, 0, -SLANT, 1, SLANT * y, 0);
-      if (mark.b) {
-        this.strokeStyle = ink;
-        this.lineWidth = size * BOLD;
-        this.lineJoin = "round";
-        this.strokeText(words, at, y);
-      }
-      write.call(this, words, at, y);
-      if (mark.s) this.fillRect(at, y - size * 0.3, w, size * 0.06);
-      this.restore();
+      ink(this, write, e.fontSize, words, at, y, w, mark);
     }
     this.restore();
   };
@@ -321,7 +370,8 @@ function svg(e: ExcalidrawElement, root: SVGSVGElement, from: number, x: number,
       first.setAttribute("mask", `url(#${id("double")})`);
     }
   }
-  if (e.type === "text" && fx?.text) {
+  if (e.type === "text" && fx?.text && curveOf(e)) bendSvg(e, all<SVGTextElement>("text"));
+  else if (e.type === "text" && fx?.text) {
     const { outline, background, spacing, runs } = fx.text;
     const starts = runs?.length ? lineStarts(e.originalText, e.text) : null;
     for (const [row, t] of all<SVGTextElement>("text").entries()) {
@@ -374,6 +424,34 @@ function svg(e: ExcalidrawElement, root: SVGSVGElement, from: number, x: number,
   if (defs.childNodes.length) root.append(defs);
 }
 
+const lookSvg = (e: ExcalidrawTextElement, mark: Mark) => {
+  const color = mark.c ?? e.strokeColor;
+  return {
+    fill: color,
+    ...(mark.i ? { "font-style": "italic" } : {}),
+    ...(mark.b && !fxOf(e)?.text?.outline ? { stroke: color, "stroke-width": e.fontSize * BOLD, "stroke-linejoin": "round" } : {}),
+    ...(mark.u || mark.s ? { "text-decoration": `${mark.u ? "underline " : ""}${mark.s ? "line-through" : ""}`.trim() } : {}),
+  };
+};
+
+/** A bent text in SVG: a text for every letter, in place of one for every line. */
+function bendSvg(e: ExcalidrawTextElement, lines: SVGTextElement[]) {
+  const [first] = lines;
+  if (!first) return;
+  const outline = fxOf(e)?.text?.outline;
+  const letters = bent(e).map((l) => {
+    const place = `translate(${l.x} ${l.y}) rotate(${(l.turn * 180) / Math.PI})`;
+    const t = first.cloneNode() as SVGTextElement;
+    const own = { x: -l.w / 2, y: 0, "text-anchor": "start", transform: place, ...lookSvg(e, l.mark), ...(outline ? { stroke: outline.color, "stroke-width": outline.width * 2, "stroke-linejoin": "round", "paint-order": "stroke" } : {}) };
+    for (const [k, v] of Object.entries(own)) t.setAttribute(k, String(v));
+    t.textContent = l.letter;
+    if (l.mark.h) first.before(node("rect", { x: -l.w / 2, y: -e.fontSize * 0.95, width: l.w, height: e.fontSize * 1.2, fill: l.mark.h, transform: place }));
+    return t;
+  });
+  first.before(...letters);
+  lines.forEach((t) => t.remove());
+}
+
 /** Splits a line of an SVG text where its formatting changes. */
 function formatLine(e: ExcalidrawTextElement, t: SVGTextElement, runs: Run[], from: number) {
   const line = t.textContent ?? "";
@@ -383,8 +461,7 @@ function formatLine(e: ExcalidrawTextElement, t: SVGTextElement, runs: Run[], fr
   t.replaceChildren(
     ...pieces(runs, from, from + line.length).map(({ from: a, to: b, mark }) => {
       const words = line.slice(a - from, b - from);
-      const ink = mark.c ?? e.strokeColor;
-      const span = node("tspan", { fill: ink, ...(mark.i ? { "font-style": "italic" } : {}), ...(mark.b && !fxOf(e)?.text?.outline ? { stroke: ink, "stroke-width": e.fontSize * BOLD, "stroke-linejoin": "round" } : {}), ...(mark.u || mark.s ? { "text-decoration": `${mark.u ? "underline " : ""}${mark.s ? "line-through" : ""}`.trim() } : {}) });
+      const span = node("tspan", lookSvg(e, mark));
       span.textContent = words;
       if (mark.h) t.parentNode!.prepend(node("rect", { x: left + textWidth(e, line.slice(0, a - from)), y: Number(t.getAttribute("y")) - e.fontSize * 0.95, width: textWidth(e, words), height: e.fontSize * 1.2, fill: mark.h }));
       return span;
@@ -403,19 +480,22 @@ function around(e: ExcalidrawElement, x: number, y: number, room: number) {
 
 const textWidth = (e: ExcalidrawTextElement, text: string) => widthOf(text, fontOf(e));
 
-/** The comment effects.ts puts in a font for letter spacing. */
+/** The comments effects.ts puts in a font, for letter spacing and for the bend. */
 const SPACING = /\/\*ls([\d.-]+)\*\//;
+const BEND = /\/\*cv(-?[\d.]+)\*\//;
+const COMMENTS = /\/\*.*?\*\//g;
 
 let installed = false;
 export function installEffects() {
   if (installed || typeof window === "undefined") return;
   installed = true;
+  registerTypefaces();
   const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "font")!;
   Object.defineProperty(CanvasRenderingContext2D.prototype, "font", {
     ...d,
     set(this: CanvasRenderingContext2D, value: string) {
       const s = typeof value === "string" && value.includes("/*ls") ? SPACING.exec(value)?.[1] : undefined;
-      d.set!.call(this, s === undefined ? value : value.replace(SPACING, ""));
+      d.set!.call(this, typeof value === "string" && value.includes("/*") ? value.replace(COMMENTS, "") : value);
       const next = s === undefined ? "0px" : `${s}px`;
       if ("letterSpacing" in this && this.letterSpacing !== next) this.letterSpacing = next;
     },
@@ -425,7 +505,25 @@ export function installEffects() {
     svg,
     under,
     underSvg,
-    font: spacingMark,
+    font: fontMark,
+    /** The box of a bent text; nothing for any other, which the engine measures itself. */
+    measure(text: string, font: string, lineHeight: number) {
+      const bend = font.includes("/*cv") && Number(BEND.exec(font)?.[1]);
+      if (!bend) return undefined;
+      const size = parseFloat(font);
+      const { w, h } = arc(text.split("\n").map((l) => widthOf(l, font)), size, size * lineHeight, bend);
+      return { width: w, height: h };
+    },
+    /** A corner's radius for a side this long, where it isn't the engine's own rule. */
+    radius(side: number, e: ExcalidrawElement) {
+      const own = e.customData && cornersOf(e);
+      return own ? Math.min(own === "full" ? ((e.roundness as { value?: number }).value ?? 32) : Math.min(...own), side / 2) : undefined;
+    },
+    /** The outline of a rectangle with corners of its own. */
+    corners(e: ExcalidrawElement) {
+      const own = e.customData && cornersOf(e);
+      return own ? roundedRect(e.width, e.height, own === "full" ? radiusOf(e) : own) : undefined;
+    },
     /** The open text editor looks like the text it writes. */
     editor: styleEditor,
     /** Room for the shadow on the element's cached image, in screen pixels. */
