@@ -2,7 +2,7 @@
 
 import { exportToSvg, MIME_TYPES, serializeLibraryAsJSON } from "@excalidraw/excalidraw";
 import type { LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types";
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { Button, IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { Tabs } from "@/ui/tabs";
@@ -12,10 +12,14 @@ import { IconsTab } from "./icons-tab";
 export const LIBRARY_TABS = [
   ["yours", "Yours"],
   ["icons", "Icons"],
+  ["templates", "Templates"],
 ] as const;
 export type LibraryTab = (typeof LIBRARY_TABS)[number][0];
 
-/** Things to put on a board: what you saved, and icons. */
+/** Read when first opened: the templates and the code that draws them. */
+const TemplatesTab = lazy(() => import("./templates-tab"));
+
+/** Things to put on a board: what you saved, icons and templates. */
 export function LibraryPanel({
   engine,
   items,
@@ -45,6 +49,12 @@ export function LibraryPanel({
       {tab === "icons" ? (
         <div role="tabpanel" aria-label="Icons" className="flex min-h-0 flex-1 flex-col pt-3">
           <IconsTab engine={engine} onInserted={onPointerDone} />
+        </div>
+      ) : tab === "templates" ? (
+        <div role="tabpanel" aria-label="Templates" className="flex min-h-0 flex-1 flex-col pt-3">
+          <Suspense fallback={null}>
+            <TemplatesTab engine={engine} onInserted={onPointerDone} />
+          </Suspense>
         </div>
       ) : (
         <Yours engine={engine} items={items} hasSelection={hasSelection} onPointerDone={onPointerDone} />

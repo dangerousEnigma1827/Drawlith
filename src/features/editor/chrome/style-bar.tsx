@@ -14,6 +14,7 @@ import { ALT, MOD, SHIFT } from "./keys";
 import { lookOf } from "../look";
 import { SavedStyles } from "./style-roller";
 import { frameFillOf, fxOf } from "../effects";
+import { finishOf, finishScope, type Finish } from "../finish-switch";
 import { isFrame } from "../frames";
 import { GradientControl, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
@@ -441,6 +442,7 @@ export function PropertiesPanel({
             {m.polygons.length > 0 && <SidesControl m={m} run={run} />}
             {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
             {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
+            <FinishControl selected={sel} all={[...all.values()]} run={run} />
             {m.hasText && <TextControls m={m} run={run} />}
             {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
             <PictureControls selected={sel} url={fileUrl} run={run} />
@@ -573,6 +575,23 @@ const FRAME_FILLS: Swatch[] = [
   ["#e5dbff", "Lilac"],
   ["#364fc7", "Indigo"],
 ];
+
+/** Several things, or a frame with what is in it, drawn by hand or drawn neatly. */
+function FinishControl({ selected, all, run }: { selected: readonly ExcalidrawElement[]; all: readonly ExcalidrawElement[]; run: Run }) {
+  const scope = finishScope(selected, all);
+  if (scope.length < 2 || (selected.length < 2 && !selected.some(isFrame))) return null;
+  return (
+    <Options<Finish>
+      title="Finish"
+      value={finishOf(scope)}
+      options={[
+        ["sketch", "Sketch", <span key="s" className="text-[15px]" style={{ fontFamily: "Excalifont, sans-serif" }}>Sketch</span>, "Hand-drawn lines and lettering."],
+        ["polished", "Polished", <span key="p" className="text-[14px] font-medium">Polished</span>, "Clean lines and type. Switching back returns what you had."],
+      ]}
+      onPick={(f) => run("drawlith:finish", f)}
+    />
+  );
+}
 
 const oneFrame = (sel: readonly ExcalidrawElement[]) => (sel.length === 1 && isFrame(sel[0]) ? sel[0] : undefined);
 

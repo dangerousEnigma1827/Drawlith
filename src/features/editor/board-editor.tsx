@@ -62,6 +62,7 @@ import { addFrame, clearSlideOrder, moveSlide, skipSlide, type FrameSize } from 
 import { isFrame } from "./frames";
 import { installEffects } from "./draw-effects";
 import { fxOf, withFx } from "./effects";
+import { setFinish, type Finish } from "./finish-switch";
 import { setFx, type FxChange } from "./fx-actions";
 import { replaceImage } from "./replace-image";
 import { Presenter } from "./chrome/present";
@@ -822,6 +823,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (action === "drawlith:slide") return moveSlide(engine, (value as { id: string }).id, (value as { by: number }).by);
       if (action === "drawlith:skipSlide") return skipSlide(engine, (value as { id: string }).id, (value as { skip: boolean }).skip);
       if (action === "drawlith:slideOrder") return clearSlideOrder(engine);
+      if (action === "drawlith:finish") {
+        const chosen = sel();
+        return void setFinish(engine, chosen.length ? chosen : api.getSceneElements(), value as Finish);
+      }
       if (action === "drawlith:fx") {
         const { change, done } = value as { change: FxChange; done: boolean };
         return setFx(engine, change, done);
@@ -1242,6 +1247,12 @@ export default function BoardEditor(props: BoardEditorProps) {
         setLibraryTab("icons");
         setLibraryOpen(true);
       }, "library", undefined, "symbol pictogram search");
+      add("polished", "Make it polished", () => run("drawlith:finish", "polished"), "palette", undefined, "clean neat straight finish selection board");
+      add("sketch", "Make it a sketch", () => run("drawlith:finish", "sketch"), "pen", undefined, "rough hand drawn draft finish selection board");
+      add("templates", "Start from a template", () => {
+        setLibraryTab("templates");
+        setLibraryOpen(true);
+      }, "library", undefined, "flowchart mind map slides poster diagram");
     }
     add("settings", "Settings", () => router.push("/settings"), "sliders", undefined, "preferences grid default theme");
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
@@ -1468,7 +1479,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         <div
           className={`pointer-events-none fixed z-30 flex ${narrow ? "inset-x-2 bottom-[68px] max-h-[55dvh] justify-center" : "top-[68px] right-3 bottom-[84px]"}`}
         >
-          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} tab={libraryTab} onTab={setLibraryTab} onClose={() => setLibraryOpen(false)} />
+          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} tab={libraryTab} onTab={setLibraryTab} onClose={() => { setLibraryOpen(false); refocus(); }} />
         </div>
       )}
 
@@ -1556,7 +1567,7 @@ export default function BoardEditor(props: BoardEditorProps) {
               api.updateScene({ appState: { selectedElementIds: { [id]: true }, selectedGroupIds: {} } as never });
               api.scrollToContent([el], { animate: true, duration: 250 });
             }}
-            onClose={() => setOutlineOpen(false)}
+            onClose={() => { setOutlineOpen(false); refocus(); }}
           />
         </div>
       )}
