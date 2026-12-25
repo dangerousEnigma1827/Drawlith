@@ -199,9 +199,9 @@ export class SceneSync {
     }
   }
 
-  /** Pull everything newer than our cursor, page by page. */
-  async pull(): Promise<void> {
-    if (!this.scene?.createdRemotely) return;
+  /** Pull everything newer than our cursor, page by page. Resolves to whether the server answered. */
+  async pull(): Promise<boolean> {
+    if (!this.scene?.createdRemotely) return false;
     const limit = this.opts.pullPageSize ?? 1000;
     try {
       const accepted: SyncElement[] = [];
@@ -225,8 +225,10 @@ export class SceneSync {
         this.schedulePush();
       }
       this.emitStatus();
+      return true;
     } catch (err) {
       this.handleError(err);
+      return false;
     }
   }
 

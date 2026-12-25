@@ -8,6 +8,7 @@ import {
   MenuItem,
   MenuTrigger,
   Popover,
+  Separator,
   TooltipTrigger,
 } from "react-aria-components";
 import type { Peer } from "@/features/sync/realtime";
@@ -252,6 +253,8 @@ export function ViewControls({
   canEdit,
   stacked,
   run,
+  onGoHome,
+  onSetHome,
   onShortcuts,
   outlineOpen,
   onOutline,
@@ -261,6 +264,8 @@ export function ViewControls({
   /** Stack vertically when the tray needs the width. */
   stacked: boolean;
   run(action: string): void;
+  onGoHome(): void;
+  onSetHome(): void;
   onShortcuts(): void;
   outlineOpen: boolean;
   onOutline(): void;
@@ -310,7 +315,7 @@ export function ViewControls({
             <Tip
               placement="top"
               title="Zoom"
-              hint="Fit everything, fit the selection, or go back to 100%."
+              hint="Fit everything, go back to 100%, or go to your Home view."
             />
           </TooltipTrigger>
           <Popover
@@ -321,7 +326,7 @@ export function ViewControls({
             <Menu
               aria-label="Zoom"
               className="outline-none"
-              onAction={(k) => run(String(k))}
+              onAction={(k) => (k === "home" ? onGoHome() : k === "set-home" ? onSetHome() : run(String(k)))}
             >
               <MenuItem
                 id="zoomToFit"
@@ -355,6 +360,21 @@ export function ViewControls({
                   icon="search"
                   shortcut={`${SHIFT}0`}
                 />
+              </MenuItem>
+              <Separator className="mx-2.5 my-1 border-t border-rule" />
+              <MenuItem
+                id="home"
+                textValue="Go to Home"
+                className={menuItemClass()}
+              >
+                <MenuRow label="Go to Home" icon="home" />
+              </MenuItem>
+              <MenuItem
+                id="set-home"
+                textValue="Set current view as Home"
+                className={menuItemClass()}
+              >
+                <MenuRow label="Set current view as Home" />
               </MenuItem>
             </Menu>
           </Popover>

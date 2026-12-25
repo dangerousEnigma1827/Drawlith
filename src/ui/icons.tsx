@@ -70,6 +70,7 @@ const PATHS = {
   plus: <path d="M10 4.5v11M4.5 10h11" />,
   minus: <path d="M4.5 10h11" />,
   fit: <path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" />,
+  home: <path d="M3 9.5 10 3.5l7 6M5 8v8.5h10V8M8.3 16.5v-4.3h3.4v4.3" />,
   boards: <path d="M3.5 3.5h5.5v5.5H3.5zM11 3.5h5.5v5.5H11zM3.5 11h5.5v5.5H3.5zM11 11h5.5v5.5H11z" />,
   list: <path d="M3.5 5h13M3.5 10h13M3.5 15h13" />,
   back: <path d="M11.5 4.5 6 10l5.5 5.5" />,

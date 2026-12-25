@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import type { BoardEditorProps, SceneRole } from "@/features/editor/board-editor";
+import { fetchHome } from "@/features/editor/home-view";
 import { createPage, type Page } from "@/features/pages/api";
 import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/ui/button";
@@ -127,11 +128,11 @@ export function CanvasOverlay({
     suspendWatchers();
     let alive = true;
     const sb = supabase();
-    void Promise.all([sb.rpc("scene_role", { p_scene: pageId }), sb.from("scenes").select("title, app_state").eq("id", pageId).maybeSingle()]).then(
-      ([{ data: role }, { data: row }]) => {
+    void Promise.all([sb.rpc("scene_role", { p_scene: pageId }), sb.from("scenes").select("title, app_state").eq("id", pageId).maybeSingle(), fetchHome(pageId)]).then(
+      ([{ data: role }, { data: row }, remoteHome]) => {
         if (!alive) return;
         if (!role || !row) return setProps("missing");
-        setProps({ sceneId: pageId, role: role as SceneRole, isNew: false, initialName: row.title, folderId: null, remoteAppState: (row.app_state ?? {}) as Record<string, unknown> });
+        setProps({ sceneId: pageId, role: role as SceneRole, isNew: false, initialName: row.title, folderId: null, remoteAppState: (row.app_state ?? {}) as Record<string, unknown>, remoteHome });
       },
       () => alive && setProps("missing"),
     );

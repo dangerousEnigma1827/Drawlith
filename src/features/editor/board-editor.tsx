@@ -7,6 +7,7 @@ import "@excalidraw/excalidraw/index.css";
 import {
   CaptureUpdateAction,
   Excalidraw,
+  getCommonBounds,
   loadFromBlob,
   newElementWith,
   reconcileElements,
@@ -95,6 +96,9 @@ import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-m
 import { CommandPalette, type Command, type CommandGroup } from "./chrome/command-palette";
 import { FindBar } from "./chrome/find-bar";
 import { useLayout } from "./layout";
+import { keepHome, openHome, pushHome } from "./home-view";
+import { startView, type CanvasView } from "./start-view";
+import { isHiddenLayer } from "./hidden";
 import { ExportDialog } from "./chrome/export-dialog";
 import { SaveNotice, useSaveNotice } from "./save-notice";
 import { PageSwitch } from "@/features/pages/page-navigator";
@@ -111,6 +115,10 @@ interface Handles {
   setStatus: ((s: SyncStatus) => void) | null;
   /** Snap to grid on this board. The engine has no such setting, so it is saved beside the engine's. */
   snapToGrid: boolean;
+  /** The Home View the board opened at, if you set one. */
+  home: CanvasView | null;
+  /** Opened with nothing to show yet: what the first pull brings decides where the board starts. */
+  unplaced: boolean;
 }
 
 export interface BoardEditorProps {
@@ -123,6 +131,8 @@ export interface BoardEditorProps {
   initialName: string;
   folderId: string | null;
   remoteAppState?: Record<string, unknown> | null;
+  /** Your Home View of this page on the server: null for none, undefined when it couldn't be asked. */
+  remoteHome?: CanvasView | null;
   me: { userId: string; name: string; isGuest: boolean };
   onRename?(name: string): void;
   /** Shown inside a document (an embedded drawing): one way back instead of the board's path. */
@@ -136,6 +146,16 @@ function pickAppState(appState: AppState, snapToGrid: boolean) {
   for (const k of PERSISTED_APP_STATE) out[k] = appState[k];
   return out;
 }
+
+/** Where the engine starts an empty board. */
+const EMPTY_VIEW: CanvasView = { scrollX: 0, scrollY: 0, zoom: 1 };
+const viewState = ({ scrollX, scrollY, zoom }: CanvasView) => ({ scrollX, scrollY, zoom: { value: zoom } });
+/** The screen, less what the open outline covers (300px, and the gaps around it). */
+const screenSize = (outline: boolean) => ({ width: window.innerWidth, height: window.innerHeight, left: outline ? 324 : 0 });
+
+/** Where the board starts by itself: at the beginning of what can be seen on it. */
+const startOf = (elements: readonly ExcalidrawElement[], screen: Parameters<typeof startView>[1]) =>
+  startView(elements.filter((e) => !e.isDeleted && !isHiddenLayer(e)).map((e) => getCommonBounds([e])), screen);
 
 // Every board opens with Drawlith's defaults (solid, medium, opaque). The style once carried
 // across boards here made one dotted choice the "default" everywhere; forget what it stored.
@@ -204,6 +224,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [libraryTab, setLibraryTab] = useState<LibraryTab>("yours");
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
+  const outlineCovers = outlineOpen && !layout.zen && !narrow;
   const [leftTab, setTab] = useState<LeftTab>(() => (typeof window !== "undefined" && localStorage.getItem("drawlith:left-tab") === "layers" ? "layers" : "outline"));
   const setLeftTab = useCallback((t: LeftTab) => {
     localStorage.setItem("drawlith:left-tab", t);
@@ -248,7 +269,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [board] = useState(() => {
     const files = new SceneFiles(sceneId, canEdit);
     /** Live handles filled in after mount (editor API, realtime room). Read only inside callbacks. */
-    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false };
+    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false, home: null, unplaced: false };
 
     /** Make sure every image element has its file loaded. */
     const loadMissingFiles = async (elements: readonly { type: string; fileId?: unknown; isDeleted?: boolean }[]) => {
@@ -272,11 +293,23 @@ export default function BoardEditor(props: BoardEditorProps) {
       const merged = [...reconcileElements(api.getSceneElementsIncludingDeleted(), restored, api.getAppState())].sort(
         byIndex as never,
       );
+      // The first time on this device the content comes now, not with the board: start at it, unless
+      // you have drawn something or moved already. Later changes never move the board.
+      const now = readView(api.getAppState());
+      const opened = h.home ?? EMPTY_VIEW;
+      const placing = h.unplaced && !api.getSceneElements().length && now.scrollX === opened.scrollX && now.scrollY === opened.scrollY && now.zoom === opened.zoom;
+      const start = placing ? startOf(merged, screenSize(outlineCovers)) : null;
+      if (start) h.unplaced = false;
       api.updateScene({
         elements: merged,
-        ...(appState ? { appState: appState as Partial<AppState> as never } : {}),
+        ...(appState || start ? { appState: { ...appState, ...(start ? viewState(h.home ?? start) : {}) } as never } : {}),
         captureUpdate: CaptureUpdateAction.NEVER,
       });
+      // A link to one element: the engine looked for it before it was here, and said it wasn't found.
+      if (start && !props.exit && new URLSearchParams(location.search).has("element")) {
+        api.setToast(null);
+        api.scrollToContent(location.href, { animate: false });
+      }
       void loadMissingFiles(restored);
     };
 
@@ -297,6 +330,8 @@ export default function BoardEditor(props: BoardEditorProps) {
           h.room?.sendPullHint();
         }
         void files.upload().catch(() => {});
+        // A Home set before the board reached the server.
+        if (!me.isGuest) void pushHome(sceneId).catch(() => {});
       },
     });
 
@@ -308,6 +343,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       const elements = restoreElements(local.elements as never, null);
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId && !e.isDeleted ? [e.fileId] : []));
       const loadedFiles = await files.load(imageIds);
+      h.home = await openHome(sceneId, props.remoteHome);
+      const start = startOf(elements, screenSize(outlineCovers));
+      h.unplaced = !start;
       // Your preferences start every board; what a board saved (its background, its grid) is kept.
       // "Apply to all boards" puts the grid preference on each board once, the next time it opens.
       const prefs = readPreferences();
@@ -329,10 +367,10 @@ export default function BoardEditor(props: BoardEditorProps) {
           ...penToAppState(penFromPreferences(prefs)),
           ...saved,
           ...(forceGrid ? gridPrefs : {}),
+          ...viewState(h.home ?? start ?? EMPTY_VIEW),
         } as never,
         files: loadedFiles as never,
         libraryItems: await library,
-        scrollToContent: true,
       };
     })();
 
@@ -353,7 +391,8 @@ export default function BoardEditor(props: BoardEditorProps) {
       h.setStatus?.(sync.getStatus());
       if (guestDraft) return;
       await sync.flush();
-      await sync.pull();
+      if (await sync.pull()) h.unplaced = false;
+      if (!me.isGuest) void pushHome(sceneId).catch(() => {});
       void boardFiles.upload().catch(() => {});
       if (isNew && navigator.onLine === false) return;
       try {
@@ -397,6 +436,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     const online = () => {
       void sync.reconnect();
       void boardFiles.upload().catch(() => {});
+      if (!me.isGuest) void pushHome(sceneId).catch(() => {});
     };
     const stopRecovery = guestDraft
       ? undefined
@@ -425,7 +465,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       h.setStatus = null;
       void sync.flush().finally(() => sync.pause());
     };
-  }, [boardSync, boardFiles, h, initialData, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name]);
+  }, [boardSync, boardFiles, h, initialData, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name, me.isGuest]);
 
   const downloadCopy = () => {
     const api = h.api;
@@ -1162,6 +1202,27 @@ export default function BoardEditor(props: BoardEditorProps) {
     [h],
   );
 
+  /** Your Home View of this page, or without one, where the page starts by itself. */
+  const goHome = useCallback(async () => {
+    const home = await openHome(sceneId, undefined);
+    const api = h.api;
+    if (!api) return;
+    api.updateScene({ appState: viewState(home ?? startOf(api.getSceneElements(), screenSize(outlineCovers)) ?? EMPTY_VIEW) as never, captureUpdate: CaptureUpdateAction.NEVER });
+    refocus();
+  }, [h, sceneId, outlineCovers, refocus]);
+  const setHome = useCallback(async () => {
+    const api = h.api;
+    if (!api) return;
+    try {
+      await keepHome(sceneId, readView(api.getAppState()));
+      api.setToast({ message: "This page now opens at this view.", duration: TOAST_MS.info, closable: true });
+    } catch {
+      return api.setToast({ message: "Home couldn't be saved on this device.", duration: TOAST_MS.error, closable: true });
+    }
+    refocus();
+    if (!me.isGuest) void pushHome(sceneId).catch(() => {});
+  }, [h, sceneId, me.isGuest, refocus]);
+
   // Drawlith's own shortcuts, taken before the engine sees them.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1286,6 +1347,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("zoom-out", "Zoom out", () => run("zoomOut"), "minus", `${MOD}−`);
     add("zoom-reset", "Zoom to 100%", () => run("resetZoom"), "search", `${SHIFT}0`);
     add("zoom-fit", "Fit everything", () => run("zoomToFit"), "fit", `${SHIFT}1`);
+    add("home", "Go to Home", () => void goHome(), "home", undefined, "start beginning view position");
+    add("set-home", "Set current view as Home", () => void setHome(), "home", undefined, "start opening view position");
     add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
     add("snap-grid", "Snap to grid on or off", toggleSnapToGrid, "magnet");
     add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
@@ -1328,7 +1391,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
+  }, [goHome, setHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -1346,6 +1409,13 @@ export default function BoardEditor(props: BoardEditorProps) {
     ...(role === "owner" && onBoardPage ? ([{ id: "rename", label: "Rename board", icon: "pen", shortcut: "F2" }] as const) : []),
     { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
     { id: "commands", label: "Search commands", icon: "command", shortcut: `${MOD}/` },
+    // The zoom menu has these where there is room for it.
+    ...(narrow
+      ? ([
+          { id: "home", label: "Go to Home", icon: "home" },
+          { id: "set-home", label: "Set current view as Home" },
+        ] as const)
+      : []),
     "separator",
     ...(canEdit && narrow ? ([{ id: "history", label: "Version history", icon: "history" }] as const) : []),
     ...(canEdit
@@ -1398,6 +1468,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "tray-labels") setTray((layout.tray === "hidden" ? layout.lastTray : layout.tray) === "full" ? "compact" : "full");
     else if (id === "rename") setRenameRequest((n) => n + 1);
     else if (id === "present") setPresenting(true);
+    else if (id === "home") void goHome();
+    else if (id === "set-home") void setHome();
     else if (id === "settings") router.push("/settings");
     else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
     else if (id === "pages") pages?.setNavigatorOpen(true);
@@ -1566,6 +1638,8 @@ export default function BoardEditor(props: BoardEditorProps) {
               canEdit={canEdit}
               stacked={!wide}
               run={run}
+              onGoHome={() => void goHome()}
+              onSetHome={() => void setHome()}
               onShortcuts={() => setDialog("shortcuts")}
               outlineOpen={outlineOpen}
               onOutline={() => setOutlineOpen((o) => !o)}

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import type { BoardEditorProps, SceneRole } from "@/features/editor/board-editor";
+import { fetchHome } from "@/features/editor/home-view";
 import { BOARD_POSITION, loadPages, type BoardPages } from "@/features/pages/api";
 import { PagesProvider } from "@/features/pages/pages-context";
 import { renameScene } from "@/features/scenes/api";
@@ -76,9 +77,10 @@ async function resolvePage(sceneId: string, wantsNew: boolean, folderParam: stri
   }
   try {
     const sb = supabase();
-    const [{ data: r, error: roleErr }, { data: row, error: rowErr }] = await Promise.all([
+    const [{ data: r, error: roleErr }, { data: row, error: rowErr }, remoteHome] = await Promise.all([
       sb.rpc("scene_role", { p_scene: sceneId }),
       sb.from("scenes").select("name, folder_id, app_state, kind").eq("id", sceneId).maybeSingle(),
+      fetchHome(sceneId),
     ]);
     if (roleErr ?? rowErr) throw roleErr ?? rowErr;
     if (!r || !row) {
@@ -87,7 +89,7 @@ async function resolvePage(sceneId: string, wantsNew: boolean, folderParam: stri
     }
     const meta: CachedMeta = { role: r as SceneRole, name: row.name, folderId: row.folder_id, appState: (row.app_state ?? {}) as Record<string, unknown>, doc: row.kind === "doc" };
     await kv.set(`meta:${sceneId}`, meta);
-    return { kind: "ready", doc: meta.doc, props: { sceneId, role: meta.role, isNew: false, initialName: meta.name, folderId: meta.folderId, remoteAppState: meta.appState } };
+    return { kind: "ready", doc: meta.doc, props: { sceneId, role: meta.role, isNew: false, initialName: meta.name, folderId: meta.folderId, remoteAppState: meta.appState, remoteHome } };
   } catch {
     const meta = await kv.get<CachedMeta>(`meta:${sceneId}`);
     if (meta) {
