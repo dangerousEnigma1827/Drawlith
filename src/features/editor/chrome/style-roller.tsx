@@ -2,12 +2,13 @@
 
 import { FONT_FAMILY, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { IconButton, Keys, Tip } from "@/ui/button";
 import { Icon } from "@/ui/icons";
+import { removeAsset, useAssets } from "../assets";
 import type { Engine } from "../engine";
-import { applyLook, lookTargets, savedStyles, type Look } from "../look";
+import { applyLook, lookTargets, readLook, type Look } from "../look";
 import { Section, type Run } from "./panel-parts";
 
 const FAMILY = Object.fromEntries(Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]));
@@ -113,7 +114,11 @@ const same = (a: Look, b: Look | null) => JSON.stringify(a) === JSON.stringify(b
 
 /** Styles you saved, as pictures: click one to give it to the selection. Shown once there is one. */
 export function SavedStyles({ current, run }: { current: Look | null; run: Run }) {
-  const styles = useSyncExternalStore(savedStyles.subscribe, savedStyles.get, savedStyles.none);
+  const saved = useAssets("style");
+  const styles = saved.flatMap(({ id, name, data }) => {
+    const look = readLook(data);
+    return look ? [{ id, name, look }] : [];
+  });
   if (!styles.length) return null;
   const known = styles.find((s) => same(s.look, current));
   return (
@@ -135,7 +140,7 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
                 <span className={`w-full truncate text-center text-[13px] leading-[18px] ${on ? "font-semibold text-cobalt" : ""}`}>{s.name}</span>
               </AriaButton>
               <span className="absolute top-0.5 right-0.5 rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100">
-                <IconButton icon="close" size={22} label={`Forget the style ${s.name}`} tooltip="top" onPress={() => savedStyles.set(styles.filter((o) => o.id !== s.id))} />
+                <IconButton icon="close" size={22} label={`Forget the style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
               </span>
             </li>
           );

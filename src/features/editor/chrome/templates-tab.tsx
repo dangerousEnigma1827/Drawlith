@@ -2,14 +2,25 @@
 
 import { exportToSvg } from "@excalidraw/excalidraw";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/ui/button";
+import { assetFiles, useAssets, type Asset } from "../assets";
+import { fresh, plainOf } from "../components";
 import type { Engine } from "../engine";
+import { AssetTile } from "./asset-tile";
 import { buildTemplate, placeInFreeSpace, TEMPLATES, type Template } from "../templates";
 
 const GROUPS = ["Diagrams", "Planning", "Slides and posters"] as const;
 
 /** Ready-made boards to start from. Each is ordinary shapes and text, placed beside what you have. */
-export default function TemplatesTab({ engine, onInserted }: { engine: Engine; onInserted(): void }) {
+export default function TemplatesTab({ engine, onInserted, onSave, hasSelection }: { engine: Engine; onInserted(): void; onSave(): void; hasSelection: boolean }) {
   const [adding, setAdding] = useState<string | null>(null);
+  const mine = useAssets("template");
+  const addMine = async (t: Asset<"template">) => {
+    const pictures = await assetFiles(t);
+    if (pictures.length) engine.api.addFiles(pictures);
+    placeInFreeSpace(engine, fresh(plainOf(t.data)), window.innerWidth > 700 ? 300 : 0);
+    onInserted();
+  };
   const add = async (t: Template) => {
     setAdding(t.id);
     try {
@@ -21,6 +32,23 @@ export default function TemplatesTab({ engine, onInserted }: { engine: Engine; o
   };
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto border-t border-rule p-4">
+      <section aria-label="Your templates">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-[13px] font-semibold">Yours</h3>
+          <Button variant="quiet" size="sm" icon="plus" onClick={onSave}>
+            {hasSelection ? "Save selection" : "Save this board"}
+          </Button>
+        </div>
+        {mine.length ? (
+          <ul className="grid grid-cols-2 gap-x-2 gap-y-3">
+            {mine.map((t) => (
+              <AssetTile key={t.id} asset={t} wide onInsert={() => void addMine(t)} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-muted">Save a board or a selection you often start from, and it will be here on every board.</p>
+        )}
+      </section>
       <p className="text-[13px] text-muted">Added beside what is on your board. Every part can be changed.</p>
       {GROUPS.map((g) => (
         <section key={g} aria-label={g}>

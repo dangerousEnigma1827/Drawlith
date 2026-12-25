@@ -146,12 +146,9 @@ export function lookTargets(hit: ExcalidrawElement | null, x: number, y: number,
 }
 
 // ---------------------------------------------------------------------------
-// The style copied last and the styles you saved. shortcut: kept in this browser only, until they
-// move to the account with personal assets.
+// The style copied last. Styles you saved are assets (see assets.ts).
 
 const COPIED = "drawlith:copied-style";
-const SAVED = "drawlith:styles";
-export type SavedStyle = { id: string; name: string; look: Look };
 
 /** A look from storage, or null if it isn't one. */
 export function readLook(raw: unknown): Look | null {
@@ -173,23 +170,3 @@ function read(key: string): unknown {
 }
 export const copiedLook = () => readLook(read(COPIED));
 export const copyLook = (look: Look) => localStorage.setItem(COPIED, JSON.stringify(look));
-
-let saved: SavedStyle[] | null = null;
-const listeners = new Set<() => void>();
-const NONE: SavedStyle[] = [];
-export const savedStyles = {
-  get(): SavedStyle[] {
-    const raw = read(SAVED);
-    return (saved ??= Array.isArray(raw) ? raw.filter((s: SavedStyle) => s && typeof s.id === "string" && typeof s.name === "string" && readLook(s.look)) : NONE);
-  },
-  set(next: SavedStyle[]) {
-    saved = next;
-    localStorage.setItem(SAVED, JSON.stringify(next));
-    listeners.forEach((l) => l());
-  },
-  subscribe(l: () => void) {
-    listeners.add(l);
-    return () => void listeners.delete(l);
-  },
-  none: () => NONE,
-};

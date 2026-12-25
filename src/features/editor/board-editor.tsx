@@ -75,7 +75,11 @@ import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
 import { setOpacity, setCorners, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
-import { applyLook, copiedLook, copyLook, lookOf, savedStyles, type Look } from "./look";
+import { applyLook, copiedLook, copyLook, lookOf, type Look } from "./look";
+import { assetsOf, openAssets, putAsset } from "./assets";
+import { saveComponent, saveTemplate, takeLatest, TooLarge, unlink, updateComponent, linkedUse } from "./components";
+import { boardPalette, DEFAULT_PALETTE, PALETTES, readPalette, recolour, swaps, type Palette } from "./palette";
+import { PaletteDialog } from "./chrome/palette-dialog";
 import { StyleRoller } from "./chrome/style-roller";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { spaceOut, tidyUp, type Axis } from "./arrange";
@@ -125,7 +129,7 @@ export interface BoardEditorProps {
 const PERSISTED_APP_STATE = ["viewBackgroundColor", "gridSize", "gridStep", "gridModeEnabled"] as const;
 
 function pickAppState(appState: AppState, snapToGrid: boolean) {
-  const out: Record<string, unknown> = { snapToGrid };
+  const out: Record<string, unknown> = { snapToGrid, palette: boardPalette.get() };
   for (const k of PERSISTED_APP_STATE) out[k] = appState[k];
   return out;
 }
@@ -143,7 +147,7 @@ function penFromPreferences(p: Preferences): Pen {
   return { ...DEFAULT_PEN, roughness: p.style === "clean" ? 0 : 1, strokeWidth: p.strokeWidth, fontFamily: p.fontFamily, fontSize: p.fontSize };
 }
 
-type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "replace";
+type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "replace" | "palette";
 
 // Rich text blocks are ours; any other link keeps the engine's own allowlist.
 const validateEmbeddable = (link: string) => (link === BLOCK_LINK ? true : undefined);
@@ -188,6 +192,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   /** The style being given to other shapes by clicking them, and the one being named to save. */
   const [roller, setRoller] = useState<Look | null>(null);
   const [naming, setNaming] = useState<Look | null>(null);
+  /** Naming a new template: the whole board, or what is selected. */
+  const [templating, setTemplating] = useState<"board" | "selection" | null>(null);
   /** The gaps drawn on the board while their number is being changed. */
   const [gapAxis, setGapAxis] = useState<Axis | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -306,6 +312,8 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (forceGrid) localStorage.setItem(`drawlith:grid-applied:${sceneId}`, String(Date.now()));
       const gridPrefs = { gridModeEnabled: prefs.grid, gridSize: prefs.gridSize };
       const saved: Record<string, unknown> = { ...(props.remoteAppState ?? {}), ...local.appState };
+      boardPalette.set(readPalette(saved.palette));
+      delete saved.palette;
       // A board saved before Snap to grid had its own switch opens with it off.
       h.snapToGrid = forceGrid || !("gridModeEnabled" in saved) ? prefs.snapToGrid : saved.snapToGrid === true;
       return {
@@ -436,6 +444,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   }, [folderId, me.isGuest]);
 
   const engineRef = useRef<Engine | null>(null);
+  useEffect(() => void openAssets(me), [me]);
   const attach = useCallback(
     (api: ExcalidrawImperativeAPI) => {
       h.api = api;
@@ -833,6 +842,17 @@ export default function BoardEditor(props: BoardEditorProps) {
         const { change, done } = value as { change: FxChange; done: boolean };
         return setFx(engine, change, done);
       }
+      if (action === "drawlith:component") {
+        const use = linkedUse(sel(), api.getSceneElements());
+        if (!use) return;
+        const say = (message: string) => api.setToast({ message, duration: TOAST_MS.info, closable: true });
+        if (value === "unlink") return unlink(engine, use);
+        if (value === "latest") return void takeLatest(engine, use);
+        return void updateComponent(engine, use).then(
+          (n) => say(n ? `Component updated, with ${n} other${n === 1 ? "" : "s"} on this board.` : "Component updated."),
+          () => say("That is too much for one component."),
+        );
+      }
       if (action === "drawlith:useStyle") return void applyLook(engine, new Set(sel().map((e) => e.id)), value as Look);
       if (action === "drawlith:saveStyle") return setNaming(lookOf(sel(), api.getSceneElements()));
       if (action === "drawlith:roller") {
@@ -967,6 +987,23 @@ export default function BoardEditor(props: BoardEditorProps) {
     return () => clearTimeout(t);
   }, [dialog]);
   const fileUrl = useCallback((id: string) => h.api?.getFiles()[id]?.dataURL as string | undefined, [h]);
+  /** Every colour of the board's palette, and of any it had before, becomes that place in the new one. */
+  const pickPalette = useCallback(
+    (next: Palette) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      const map = swaps(next, [boardPalette.get(), DEFAULT_PALETTE, ...PALETTES, ...assetsOf("palette").flatMap((a) => readPalette(a.data) ?? [])]);
+      boardPalette.set(next);
+      const { api } = engine;
+      const elements = api.getSceneElementsIncludingDeleted().map((e) => {
+        const next = e.isDeleted ? null : recolour(e, map);
+        return next ? newElementWith(next, {}, true) : e;
+      });
+      api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+      boardSync.localChange(api.getSceneElementsIncludingDeleted() as unknown as SyncElement[], pickAppState(api.getAppState(), h.snapToGrid));
+    },
+    [boardSync, h],
+  );
   const toggleLibrary = useCallback(() => setLibraryOpen((o) => !o), []);
   /** Opens the library where what was just saved is shown. */
   const showSaved = useCallback(() => {
@@ -997,6 +1034,12 @@ export default function BoardEditor(props: BoardEditorProps) {
           return false;
         },
       } as never);
+    replace("addToLibrary", () => {
+      saveComponent(engine).then(
+        (made) => say(made ? `“${made.name}” is in your library.` : "Select something to keep it in your library."),
+        (err) => say(err instanceof TooLarge ? "That is too much for one component. Select less of it." : "That couldn't be added to your library."),
+      );
+    });
     replace("copyStyles", () => {
       const look = lookOf(chosen(), api.getSceneElements());
       if (look) copyLook(look);
@@ -1249,6 +1292,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`, "download png svg pdf");
     add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image");
     if (canEdit) {
+      add("palette", "Change the board's colours", () => setDialog("palette"), "palette", undefined, "palette theme recolour");
+      add("save-template", "Save this board as a template", () => setTemplating("board"), "library", undefined, "reuse");
       add("library", "Show or hide the library", toggleLibrary, "library");
       add("icons", "Add an icon", () => {
         setLibraryTab("icons");
@@ -1293,6 +1338,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             swatch: ui?.background ?? "#ffffff",
             submenu: BACKGROUNDS.map(([c, n]) => ({ id: `bg:${c}`, label: n, swatch: c, checked: ui?.background.toLowerCase() === c ? true : undefined })),
           },
+          { id: "palette", label: "Colours…", icon: "palette" },
         ] as const)
       : []),
     { heading: "Grid on this board" },
@@ -1486,7 +1532,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         <div
           className={`pointer-events-none fixed z-30 flex ${narrow ? "inset-x-2 bottom-[68px] max-h-[55dvh] justify-center" : "top-[68px] right-3 bottom-[84px]"}`}
         >
-          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} tab={libraryTab} onTab={setLibraryTab} onClose={() => { setLibraryOpen(false); refocus(); }} />
+          <LibraryPanel engine={engine} items={libraryItems} hasSelection={ui.selected.length > 0} onPointerDone={() => refocus()} onSaveTemplate={() => setTemplating(ui.selected.length ? "selection" : "board")} tab={libraryTab} onTab={setLibraryTab} onClose={() => { setLibraryOpen(false); refocus(); }} />
         </div>
       )}
 
@@ -1637,12 +1683,28 @@ export default function BoardEditor(props: BoardEditorProps) {
         <PromptDialog
           title="Save style"
           label="Name"
-          initial={`Style ${savedStyles.get().length + 1}`}
+          initial={`Style ${assetsOf("style").length + 1}`}
           submitLabel="Save"
-          onSubmit={(styleName) => savedStyles.set([...savedStyles.get(), { id: crypto.randomUUID(), name: styleName.slice(0, 60), look: naming }])}
+          onSubmit={(styleName) => void putAsset({ kind: "style", name: styleName, data: naming })}
           onClose={() => setNaming(null)}
         />
       )}
+      {templating && engine && (
+        <PromptDialog
+          title="Save as a template"
+          label="Name"
+          initial={templating === "board" ? name : ""}
+          submitLabel="Save"
+          onSubmit={(templateName) =>
+            void saveTemplate(engine, templateName, templating === "board").then(
+              (made) => engine.api.setToast({ message: made ? `“${made.name}” is with your templates.` : "There is nothing on this board to keep yet.", duration: TOAST_MS.info, closable: true }),
+              () => engine.api.setToast({ message: "That is too much for one template. Save a part of it.", duration: TOAST_MS.warning, closable: true }),
+            )
+          }
+          onClose={() => setTemplating(null)}
+        />
+      )}
+      {dialog === "palette" && <PaletteDialog onPick={pickPalette} onClose={() => setDialog(null)} />}
       {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
       {dialog === "commands" && (
         <CommandPalette

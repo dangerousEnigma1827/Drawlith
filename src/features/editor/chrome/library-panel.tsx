@@ -2,11 +2,14 @@
 
 import { exportToSvg, MIME_TYPES, serializeLibraryAsJSON } from "@excalidraw/excalidraw";
 import type { LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { Tabs } from "@/ui/tabs";
+import { useAssets, useLibraryFull } from "../assets";
+import { fresh, insertComponent, plainOf, savePicture } from "../components";
 import type { Engine } from "../engine";
+import { AssetTile } from "./asset-tile";
 import { IconsTab } from "./icons-tab";
 
 export const LIBRARY_TABS = [
@@ -25,6 +28,7 @@ export function LibraryPanel({
   items,
   hasSelection,
   onPointerDone,
+  onSaveTemplate,
   tab,
   onTab,
   onClose,
@@ -33,6 +37,7 @@ export function LibraryPanel({
   items: LibraryItems;
   hasSelection: boolean;
   onPointerDone(): void;
+  onSaveTemplate(): void;
   tab: LibraryTab;
   onTab(tab: LibraryTab): void;
   onClose(): void;
@@ -53,7 +58,7 @@ export function LibraryPanel({
       ) : tab === "templates" ? (
         <div role="tabpanel" aria-label="Templates" className="flex min-h-0 flex-1 flex-col pt-3">
           <Suspense fallback={null}>
-            <TemplatesTab engine={engine} onInserted={onPointerDone} />
+            <TemplatesTab engine={engine} onInserted={onPointerDone} onSave={onSaveTemplate} hasSelection={hasSelection} />
           </Suspense>
         </div>
       ) : (
@@ -63,9 +68,27 @@ export function LibraryPanel({
   );
 }
 
-/** Your reusable shapes. Click to drop one in the middle of the view, or drag it to a spot. */
+/** Your components, and shapes kept before there were components. Click to add one, or drag it to a spot. */
 function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine; items: LibraryItems; hasSelection: boolean; onPointerDone(): void }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const components = useAssets("component");
+  const full = useLibraryFull();
+  const [query, setQuery] = useState("");
+  const [failed, setFailed] = useState<string | null>(null);
+  const match = (name?: string) => !query.trim() || !!name?.toLowerCase().includes(query.trim().toLowerCase());
+  const shown = components.filter((c) => match(c.name));
+  const older = items.filter((i) => match(i.name));
+  const total = components.length + items.length;
+  const upload = async (chosen: File[]) => {
+    setFailed(null);
+    for (const file of chosen) {
+      if (!file.type.startsWith("image/")) {
+        void engine.api.updateLibrary({ libraryItems: file, merge: true, openLibraryMenu: false }).catch(() => setFailed(`${file.name} isn't a library file.`));
+        continue;
+      }
+      await savePicture(file).catch((err: unknown) => setFailed(err instanceof Error && /larger/.test(err.message) ? `${file.name}: ${err.message}.` : `${file.name} isn't a picture Drawlith can open.`));
+    }
+  };
 
   const insert = (item: LibraryItem) => {
     engine.app.addElementsFromPasteOrLibrary({ elements: item.elements, files: null, position: "center" });
@@ -73,42 +96,55 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
   };
   const remove = (item: LibraryItem) =>
     void engine.api.updateLibrary({ libraryItems: items.filter((i) => i.id !== item.id), merge: false });
+  // The library file format has no room for pictures.
+  const withoutPictures = components.filter((c) => !c.data.files.length);
   const exportAll = () => {
+    const made = withoutPictures.map((c) => ({ id: c.id, status: "unpublished" as const, created: Date.now(), name: c.name, elements: fresh(plainOf(c.data)) as never }));
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([serializeLibraryAsJSON(items)], { type: MIME_TYPES.excalidrawlib }));
+    a.href = URL.createObjectURL(new Blob([serializeLibraryAsJSON([...items, ...made])], { type: MIME_TYPES.excalidrawlib }));
     a.download = "drawlith-library.excalidrawlib";
     a.click();
     URL.revokeObjectURL(a.href);
   };
   return (
     <div role="tabpanel" aria-label="Yours" className="flex min-h-0 flex-1 flex-col pt-3">
-      <div className="flex gap-1.5 px-4 pb-3">
+      <div className="flex gap-1 pr-2 pb-3 pl-4">
         <Button variant="primary" size="sm" icon="plus" disabled={!hasSelection} onClick={() => engine.run("addToLibrary")}>
           Add selection
         </Button>
-        <Button variant="quiet" size="sm" icon="upload" onClick={() => fileRef.current?.click()}>
-          Import
+        <Button variant="quiet" size="sm" icon="upload" title="Pictures, SVG files or a library file" onClick={() => fileRef.current?.click()}>
+          Upload
         </Button>
-        {items.length > 0 && (
-          <Button variant="quiet" size="sm" icon="download" onClick={exportAll}>
-            Export
-          </Button>
+        {items.length + withoutPictures.length > 0 && (
+          <IconButton icon="download" label="Export as a library file" onPress={exportAll} />
         )}
         <input
           ref={fileRef}
           type="file"
-          accept=".excalidrawlib,application/json"
+          accept="image/*,.excalidrawlib,application/json"
+          multiple
           hidden
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const chosen = [...(e.target.files ?? [])];
             e.target.value = "";
-            if (file) void engine.api.updateLibrary({ libraryItems: file, merge: true, openLibraryMenu: false });
+            void upload(chosen);
           }}
         />
       </div>
 
+      {(failed || full) && (
+        <p role="alert" className="px-4 pb-3 text-[13px] text-danger">
+          {failed ?? "Your library is full. New things stay on this device only until you remove some."}
+        </p>
+      )}
+      {total > 8 && (
+        <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 focus-within:border-cobalt focus-within:shadow-[0_0_0_1px_var(--cobalt)]">
+          <Icon name="search" size={16} className="shrink-0 text-muted" />
+          <input type="search" aria-label="Search your library" placeholder="Search yours" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
+        </label>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule p-4">
-        {items.length === 0 ? (
+        {total === 0 ? (
           <div className="py-4 text-center">
             <svg width="72" height="56" viewBox="0 0 72 56" aria-hidden="true" className="mx-auto">
               <rect x="6" y="10" width="26" height="26" rx="4" fill="var(--paper-2)" stroke="var(--rule)" />
@@ -117,14 +153,23 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
             </svg>
             <p className="mt-3 text-[14px] font-semibold">Nothing saved yet</p>
             <p className="mx-auto mt-1 max-w-56 text-[13px] text-muted">
-              Select shapes on the board and choose Add selection. They&apos;ll be here on every board, ready to drag in.
+              Select something on the board and choose Add selection, or upload pictures. They&apos;ll be here on every board, ready to drag in.
             </p>
           </div>
         ) : (
           <>
             <p className="mb-3 text-[13px] text-muted">Click to add to the middle of your view, or drag onto the board.</p>
-            <ul className="grid grid-cols-2 gap-2">
-              {items.map((item) => (
+            {!shown.length && !older.length && <p className="text-[13px]">Nothing of yours is called that.</p>}
+            <ul className="grid grid-cols-2 gap-x-2 gap-y-3">
+              {shown.map((c) => (
+                <AssetTile
+                  key={c.id}
+                  asset={c}
+                  onInsert={() => void insertComponent(engine, c).then(onPointerDone)}
+                  onPictures={(files) => engine.api.addFiles(files)}
+                />
+              ))}
+              {older.map((item) => (
                 <li key={item.id} className="group relative">
                   <button
                     type="button"

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, useMemo } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
@@ -25,35 +25,30 @@ import { PositionControls } from "./position-controls";
 import { SpacingControls } from "./spacing-controls";
 import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
+import { huesOf, useBoardPalette, type Hue } from "../palette";
+import { ComponentControls } from "./component-controls";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
 type Swatch = readonly [string, string];
 
-/** Ten hues, each in four shades from a pale fill to a deep ink. */
-const HUES: { name: string; shades: [string, string, string, string] }[] = [
-  { name: "Grey", shades: ["#e9ecef", "#adb5bd", "#495057", "#1b1d23"] },
-  { name: "Red", shades: ["#ffe3e3", "#ffa8a8", "#e03131", "#a61e1e"] },
-  { name: "Orange", shades: ["#ffe8cc", "#ffc078", "#f08c00", "#b35c00"] },
-  { name: "Yellow", shades: ["#fff3bf", "#ffe58a", "#f2b705", "#946c00"] },
-  { name: "Green", shades: ["#d3f9d8", "#8ce99a", "#2f9e44", "#1b6b2c"] },
-  { name: "Teal", shades: ["#c5f6fa", "#66d9e8", "#0c8599", "#095c6b"] },
-  { name: "Blue", shades: ["#d0ebff", "#74c0fc", "#1971c2", "#0b4a8a"] },
-  { name: "Violet", shades: ["#e5dbff", "#b197fc", "#7048e8", "#4a2bb3"] },
-  { name: "Pink", shades: ["#ffdeeb", "#faa2c1", "#d6336c", "#9c1c4a"] },
-  { name: "Brown", shades: ["#f1e4d8", "#d4b296", "#8d5b3e", "#5c3a26"] },
-];
 const SHADE_NAMES = ["pale", "light", "", "deep"];
 const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE_NAMES[i]}` : hue);
 
-/** Inks for lines and text. */
-const STROKES: Swatch[] = HUES.map((h) => [h.name === "Grey" ? h.shades[3] : h.shades[2], h.name === "Grey" ? "Ink" : h.name]);
-/** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. "None" is a fill mode. */
-const FILLS: Swatch[] = [
-  ["#ffffff", "White"],
-  ["#adb5bd", "Grey"],
-  ...HUES.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name]),
-];
+/** The colours of this board's palette, by use. */
+function useColours() {
+  const palette = useBoardPalette();
+  return useMemo(() => {
+    const hues = huesOf(palette);
+    return {
+      hues,
+      /** Inks for lines and text. */
+      strokes: hues.map((h): Swatch => (h.name === "Grey" ? [h.shades[3], "Ink"] : [h.shades[2], h.name])),
+      /** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. "None" is a fill mode. */
+      fills: [["#ffffff", "White"], ["#adb5bd", "Grey"], ...hues.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name])] as Swatch[],
+    };
+  }, [palette]);
+}
 
 export { BACKGROUNDS } from "@/lib/preferences";
 
@@ -427,6 +422,7 @@ export function PropertiesPanel({
         ) : (
           <>
             {frame && <FrameControls frame={frame} all={[...all.values()]} run={run} />}
+            <ComponentControls selected={ui.selected} all={[...all.values()]} run={run} />
             {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
             {m.box && (
               <div className="flex gap-2">
@@ -476,15 +472,14 @@ function NoteControls({ m, run }: { m: Model; run: Run }) {
   );
 }
 
-const BORDERS: Swatch[] = [["transparent", "None"], ...STROKES];
-
 /** A note's or text box's own text colour and border, apart from each other. */
 function BoxControls({ m, run }: { m: Model; run: Run }) {
   const box = m.box!;
+  const { strokes } = useColours();
   return (
     <>
-      <ColorPicker title="Text colour" colors={STROKES} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />
-      <ColorPicker title="Border" colors={BORDERS} value={box.strokeColor} onPick={(color) => run("drawlith:border", { color })} />
+      <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />
+      <ColorPicker title="Border" colors={[["transparent", "None"], ...strokes]} value={box.strokeColor} onPick={(color) => run("drawlith:border", { color })} />
       {m.note && box.strokeColor !== "transparent" && (
         <Options
           title="Border weight"
@@ -620,13 +615,15 @@ function SidesControl({ m, run }: { m: Model; run: Run }) {
 
 function StrokeControls({ m, run }: { m: Model; run: Run }) {
   const set = (c: string) => run("changeStrokeColor", { currentItemStrokeColor: c });
-  return <ColorPicker title={m.textOnly ? "Text colour" : "Stroke colour"} colors={STROKES} value={m.stroke} onPick={set} />;
+  const { strokes } = useColours();
+  return <ColorPicker title={m.textOnly ? "Text colour" : "Stroke colour"} colors={strokes} value={m.stroke} onPick={set} />;
 }
 
 /** The colour picked last, for a mode picked on a shape that has no fill yet. */
 let lastFill = "#74c0fc";
 
 function FillControls({ m, run }: { m: Model; run: Run }) {
+  const { fills } = useColours();
   const fill = (change: FillChange) => run("drawlith:fill", { change, fallback: lastFill });
   return (
     <>
@@ -643,7 +640,7 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
       />
       <ColorPicker
         title="Fill colour"
-        colors={FILLS}
+        colors={fills}
         value={m.fillColor}
         onPick={(c) => {
           if (c !== "transparent") lastFill = c;
@@ -816,7 +813,7 @@ function Pop({ label, face, children, onDone, wide = false }: { label: string; f
         </AriaButton>
         <Tip placement="top" title={label} />
       </TooltipTrigger>
-      <Popover placement="top" offset={10} className={`rise rounded-[12px] border border-rule bg-paper p-4 text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[288px]"}`}>
+      <Popover placement="top" offset={10} className={`rise overflow-y-auto rounded-[12px] border border-rule bg-paper p-4 text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[288px]"}`}>
         <Dialog aria-label={label} className="space-y-4 outline-none">
           {children}
         </Dialog>
@@ -882,12 +879,12 @@ function readRecent(): string[] {
   }
 }
 
-function nameOf(value: string | null, colors: readonly Swatch[]) {
+function nameOf(value: string | null, colors: readonly Swatch[], hues: readonly Hue[] = []) {
   if (value === null) return "Mixed";
   const v = value.toLowerCase();
   const own = colors.find(([c]) => c === v)?.[1];
   if (own) return own;
-  for (const h of HUES) {
+  for (const h of hues) {
     const i = h.shades.indexOf(v);
     if (i >= 0) return shadeName(h.name, i);
   }
@@ -899,15 +896,16 @@ function nameOf(value: string | null, colors: readonly Swatch[]) {
  * an exact value (hex, the system picker, or the eyedropper where the browser has one).
  */
 function ColorPicker({ title, colors, value, onPick }: { title: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void }) {
+  const { hues } = useColours();
   const [recent, setRecent] = useState(readRecent);
   const [draft, setDraft] = useState<string | null>(null);
   const v = value?.toLowerCase() ?? null;
-  const hue = v ? HUES.find((h) => h.shades.includes(v)) : undefined;
+  const hue = v ? hues.find((h) => h.shades.includes(v)) : undefined;
   const hex = v && /^#[0-9a-f]{6}$/.test(v) ? v : null;
   const custom = (c: string) => {
     const next = c.toLowerCase();
     onPick(next);
-    if (colors.some(([s]) => s === next) || HUES.some((h) => h.shades.includes(next))) return;
+    if (colors.some(([s]) => s === next) || hues.some((h) => h.shades.includes(next))) return;
     const list = [next, ...recent.filter((r) => r !== next)].slice(0, 5);
     setRecent(list);
     localStorage.setItem(RECENT_KEY, JSON.stringify(list));
@@ -920,7 +918,7 @@ function ColorPicker({ title, colors, value, onPick }: { title: string; colors: 
   };
   const eyedropper = typeof window !== "undefined" && "EyeDropper" in window;
   return (
-    <Section title={title} value={nameOf(value, colors)}>
+    <Section title={title} value={nameOf(value, colors, hues)}>
       <SwatchRow label={title} colors={colors} value={v} onPick={onPick} />
       {hue && (
         <div className="space-y-1.5">

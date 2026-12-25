@@ -1,6 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { TOAST_MS } from "@/lib/toast";
 import { placeCaret, type Point } from "./text-caret";
 
 /**
@@ -95,17 +94,6 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         },
       } as never);
     }
-    // The engine refuses images and rich text in the library with a dialog of its own; say it our way.
-    const add = a.actionManager.actions.addToLibrary as EngineAction & { perform(...args: unknown[]): { appState?: Record<string, unknown> } | Promise<unknown> };
-    api.registerAction({
-      ...add,
-      perform: (elements: unknown, appState: Record<string, unknown>, ...rest: unknown[]) => {
-        const result = add.perform(elements, appState, ...rest);
-        if (result instanceof Promise || !result.appState?.errorMessage) return result;
-        const toast = { message: "Images and rich text can't go in the library yet. Select only shapes and text.", duration: TOAST_MS.warning, closable: true };
-        return { ...result, appState: { ...appState, errorMessage: null, toast } };
-      },
-    } as never);
     let editing: string | null = null;
     resolve({
       api,
