@@ -50,4 +50,5 @@ supabase/.branches
 /playwright-report/
 
 # copied from node_modules at build time
-/public/fonts/
+/public/fonts/*
+!/public/fonts/more/
