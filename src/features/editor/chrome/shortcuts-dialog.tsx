@@ -42,6 +42,7 @@ const GROUPS: [string, Row[]][] = [
       ["Redo", [`${MOD}${SHIFT}Z`]],
       ["Select everything", [`${MOD}A`]],
       ["Duplicate", [`${MOD}D`]],
+      ["Find and replace", [`${MOD}H`]],
       ["Copy style", [`${MOD}${ALT}C`]],
       ["Paste style", [`${MOD}${ALT}V`]],
       ["Add a link", [`${MOD}K`]],

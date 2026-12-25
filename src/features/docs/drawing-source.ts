@@ -5,6 +5,7 @@ import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { SceneFiles } from "@/features/sync/files";
 import { byIndex, wins, type SyncElement } from "@/features/sync/merge";
 import { sceneStore } from "@/lib/local/db";
+import { isHiddenLayer } from "@/features/editor/hidden";
 import { supabase } from "@/lib/supabase/client";
 
 export type DrawingData = {
@@ -41,21 +42,23 @@ export async function loadDrawing(pageId: string): Promise<DrawingState> {
   } catch {
     const local = await sceneStore.load(pageId);
     if (!local) return { kind: "offline" };
-    return { kind: "ready", ...(await withFiles(pageId, local.elements.filter((e) => !e.isDeleted))), appState: local.appState, title: local.name, embeddedIn: null };
+    return { kind: "ready", ...(await withFiles(pageId, local.elements)), appState: local.appState, title: local.name, embeddedIn: null };
   }
 }
+
+const isShown = (e: SyncElement) => !e.isDeleted && !isHiddenLayer(e);
 
 async function withFiles(pageId: string, elements: SyncElement[]) {
   const ids = elements.flatMap((e) => (e.type === "image" && typeof e.fileId === "string" ? [e.fileId] : []));
   const files = ids.length ? await new SceneFiles(pageId, false).load(ids).catch(() => []) : [];
-  return { elements: elements.sort(byIndex), files };
+  return { elements: elements.filter(isShown).sort(byIndex), files };
 }
 
 /** Merge live deltas from the canvas into a drawing (same rule as everywhere: higher version wins). */
 export function mergeDelta(current: SyncElement[], delta: SyncElement[]) {
   const byId = new Map(current.map((e) => [e.id, e]));
   for (const e of delta) if (wins(e, byId.get(e.id))) byId.set(e.id, e);
-  return [...byId.values()].filter((e) => !e.isDeleted).sort(byIndex);
+  return [...byId.values()].filter(isShown).sort(byIndex);
 }
 
 // ---------------------------------------------------------------------------

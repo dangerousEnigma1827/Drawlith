@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase/client";
 import { Button, Field } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icons";
+import { isHiddenLayer } from "./hidden";
 import { flattenRichBlocks } from "@/features/docs/rich-flatten";
 
 type Version = { id: string; label: string | null; created_at: string; element_count: number };
@@ -85,7 +86,7 @@ export function HistoryPanel({
     void (async () => {
       const { data } = await supabase().from("scene_snapshots").select("elements, app_state").eq("id", selected).single();
       if (!data || cancelled) return;
-      const elements = restoreElements(data.elements as never, null).filter((e) => !e.isDeleted);
+      const elements = restoreElements(data.elements as never, null).filter((e) => !e.isDeleted && !isHiddenLayer(e));
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId ? [e.fileId] : []));
       const files = await new SceneFiles(sceneId, false).load(imageIds);
       const svg = await exportToSvg({

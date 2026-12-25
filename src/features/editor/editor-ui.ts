@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
+import { isHiddenLayer } from "./hidden";
 
 /** What Drawlith's chrome shows about the editor. Rebuilt on every engine change, kept only when it differs. */
 export interface EditorUi {
@@ -104,7 +105,7 @@ export function readUi(elements: readonly ExcalidrawElement[], s: AppState): Edi
   for (const el of elements) {
     if (el.isDeleted) continue;
     count++;
-    if (s.selectedElementIds[el.id]) {
+    if (s.selectedElementIds[el.id] && !isHiddenLayer(el)) {
       selected.push(el);
       selKey += `${el.id}:${el.version},`;
     }

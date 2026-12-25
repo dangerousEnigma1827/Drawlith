@@ -24,7 +24,7 @@ export interface EngineApp {
   };
   props: unknown;
   state: { gridSize: number };
-  scene: { getNonDeletedElementsMap(): unknown };
+  scene: { getNonDeletedElementsMap(): unknown; /** A new number whenever anything on the board changes. */ getSceneNonce(): number | undefined };
   /**
    * How the engine's own actions finish. Unlike `updateScene`, it records undo for elements that were
    * changed in place, or in earlier steps that were not recorded (a slider being dragged).

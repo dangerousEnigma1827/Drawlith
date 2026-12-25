@@ -57,7 +57,9 @@ import { installTextShortcuts } from "./text-shortcuts";
 import { placeCaret, type Point } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
 import { installEngineToasts } from "./engine-toasts";
-import { OutlinePanel } from "./chrome/outline-panel";
+import { OutlinePanel, type LeftTab } from "./chrome/outline-panel";
+import { addFrame, clearSlideOrder, moveSlide, skipSlide, type FrameSize } from "./frame-actions";
+import { isFrame } from "./frames";
 import { Presenter } from "./chrome/present";
 import { TOOLS } from "./chrome/tool-tray";
 import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
@@ -133,7 +135,7 @@ function penFromPreferences(p: Preferences): Pen {
   return { ...DEFAULT_PEN, roughness: p.style === "clean" ? 0 : 1, strokeWidth: p.strokeWidth, fontFamily: p.fontFamily, fontSize: p.fontSize };
 }
 
-type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find";
+type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "replace";
 
 // Rich text blocks are ours; any other link keeps the engine's own allowlist.
 const validateEmbeddable = (link: string) => (link === BLOCK_LINK ? true : undefined);
@@ -183,6 +185,11 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
+  const [leftTab, setTab] = useState<LeftTab>(() => (typeof window !== "undefined" && localStorage.getItem("drawlith:left-tab") === "layers" ? "layers" : "outline"));
+  const setLeftTab = useCallback((t: LeftTab) => {
+    localStorage.setItem("drawlith:left-tab", t);
+    setTab(t);
+  }, []);
   const zen = layout.zen;
   const [findQuery, setFindQuery] = useState("");
   // F2 and the menus' Rename start renaming the board's name in its chip.
@@ -799,6 +806,14 @@ export default function BoardEditor(props: BoardEditorProps) {
         const { side, value: to, ratio, done } = value as { side: "w" | "h"; value: number; ratio: boolean; done: boolean };
         return sizeTo(engine, side, to, ratio, done);
       }
+      if (action === "drawlith:addFrame") {
+        const { size, after } = value as { size: FrameSize; after?: string };
+        const from = after ? api.getSceneElements().find((e) => e.id === after) : undefined;
+        return addFrame(engine, size, from && isFrame(from) ? from : undefined);
+      }
+      if (action === "drawlith:slide") return moveSlide(engine, (value as { id: string }).id, (value as { by: number }).by);
+      if (action === "drawlith:skipSlide") return skipSlide(engine, (value as { id: string }).id, (value as { skip: boolean }).skip);
+      if (action === "drawlith:slideOrder") return clearSlideOrder(engine);
       if (action === "drawlith:useStyle") return void applyLook(engine, new Set(sel().map((e) => e.id)), value as Look);
       if (action === "drawlith:saveStyle") return setNaming(lookOf(sel(), api.getSceneElements()));
       if (action === "drawlith:roller") {
@@ -1075,6 +1090,8 @@ export default function BoardEditor(props: BoardEditorProps) {
         return;
       }
       if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      // In the Layers list these pick and rename the row.
+      if ((e.key === "Enter" || e.key === "F2") && target?.closest("[role=tree]")) return;
       // Enter or F2 on a selected note or text box starts writing in it.
       const box = (e.key === "Enter" || e.key === "F2") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && canEdit && h.api
         ? selectedContainer(h.api.getSceneElements().filter((x) => h.api!.getAppState().selectedElementIds[x.id]), h.api.getSceneElements())
@@ -1088,7 +1105,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       const key = e.key.toLowerCase();
       let handled = true;
       if (mod && (key === "/" || (e.shiftKey && key === "p"))) setDialog("commands");
-      else if (mod && !e.shiftKey && key === "f") {
+      else if (mod && !e.shiftKey && !e.altKey && key === "h" && canEdit) {
+        e.preventDefault();
+        setDialog("replace");
+      } else if (mod && !e.shiftKey && key === "f") {
         setFindQuery("");
         setDialog("find");
       }
@@ -1170,6 +1190,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("laser", "Laser pointer", () => setTool("laser"), "laser", "K");
     group = "View";
     add("find", "Find on board", () => setDialog("find"), "search", `${MOD}F`, "search text");
+    if (canEdit) add("replace", "Find and replace", () => setDialog("replace"), "replace", `${MOD}H`, "change words rename");
     add("zoom-in", "Zoom in", () => run("zoomIn"), "plus", `${MOD}+`);
     add("zoom-out", "Zoom out", () => run("zoomOut"), "minus", `${MOD}−`);
     add("zoom-reset", "Zoom to 100%", () => run("resetZoom"), "search", `${SHIFT}0`);
@@ -1182,6 +1203,10 @@ export default function BoardEditor(props: BoardEditorProps) {
     group = "Layout";
     add("zen", zen ? "Leave Zen mode" : "Zen mode: hide everything but the board", toggleZen, "eye", `${MOD}\\`, "focus distraction free hide ui fullscreen");
     add("outline", outlineOpen ? "Hide the left panel (outline)" : "Show the left panel (outline)", () => setOutlineOpen((o) => !o), "outline", `${ALT}1`, "sidebar contents");
+    add("layers", "Show layers", () => {
+      setLeftTab("layers");
+      setOutlineOpen(true);
+    }, "layers", undefined, "order hide lock rename z-index stack");
     if (canEdit) add("panel", layout.panel === "hidden" ? "Show the properties panel" : "Hide the properties panel", togglePanel, "sliders", `${ALT}2`, "inspector style right sidebar");
     if (canEdit && roomy) add("panel-size", layout.panel === "full" ? "Properties: small bar by the selection" : "Properties: full panel on the right", () => setPanel(layout.panel === "full" ? "compact" : "full"), "sliders", undefined, "compact inspector");
     add("tray", layout.tray === "hidden" ? "Show the toolbar" : "Hide the toolbar", toggleTray, "shapes", `${ALT}3`, "tools bottom tray");
@@ -1198,7 +1223,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
+  }, [toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, togglePanel, setPanel, toggleTray, setTray, roomy, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
   const menuItems: MenuEntry[] = [
@@ -1341,7 +1366,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             narrow={narrow}
             onDone={() => refocus()}
             onLibrary={() => setLibraryOpen(true)}
-            onShowPanel={roomy && !panelOn && (ui.selected.length > 0 || ui.tool === "highlighter") ? () => showPanel(true) : undefined}
+            onShowPanel={roomy && !panelOn && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame") ? () => showPanel(true) : undefined}
             highlighter={highlighterSettings}
           />
         )}
@@ -1409,7 +1434,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         />
       </div>
 
-      {ready && canEdit && roomy && panelOn && !zen && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter") && (
+      {ready && canEdit && roomy && panelOn && !zen && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame") && (
         <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
           <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={() => setLibraryOpen(true)} onDone={() => refocus()} highlighter={highlighterSettings} />
         </div>
@@ -1495,6 +1520,11 @@ export default function BoardEditor(props: BoardEditorProps) {
         <div className={`pointer-events-none fixed top-[68px] left-3 z-30 flex items-start ${narrow ? "right-3 bottom-[76px]" : roomy ? "bottom-[84px]" : "bottom-[176px]"}`}>
           <OutlinePanel
             elements={[...all.values()]}
+            tab={leftTab}
+            onTab={setLeftTab}
+            engine={engine}
+            selected={ui.selected}
+            canEdit={canEdit}
             onGo={(id) => {
               const api = h.api!;
               const el = api.getSceneElements().find((e) => e.id === id);
@@ -1566,7 +1596,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           }}
         />
       )}
-      {dialog === "find" && h.api && <FindBar key={findQuery} api={h.api} initial={findQuery} onClose={() => setDialog(null)} />}
+      {(dialog === "find" || dialog === "replace") && h.api && <FindBar key={`${dialog}${findQuery}`} api={h.api} engine={canEdit && engine ? engine : undefined} replace={dialog === "replace"} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
       {status.kind === "forbidden" && <ForbiddenNotice handles={h} name={name} />}
     </div>
@@ -1623,7 +1653,7 @@ function ForbiddenNotice({ handles, name }: { handles: Handles; name: string }) 
   const download = () => {
     const api = handles.api;
     if (!api) return;
-    const json = serializeAsJSON(api.getSceneElements(), api.getAppState(), api.getFiles(), "local");
+    const json = serializeAsJSON(api.getSceneElementsIncludingDeleted().filter((e) => !e.isDeleted), api.getAppState(), api.getFiles(), "local");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
     a.download = `${name || "board"}.excalidraw`;

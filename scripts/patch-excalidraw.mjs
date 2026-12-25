@@ -9,6 +9,8 @@
 //    a double-click places where it landed (see src/features/editor/text-caret.ts).
 // 4. It exports the engine's own move and resize helpers as one object, `drawlithEngine`, so exact
 //    positions keep arrows, labels and frames attached (see src/features/editor/geometry.ts).
+// 5. It leaves elements hidden in Drawlith's Layers list out of the scene's live elements, as it does
+//    deleted ones, so they are not drawn, clicked, snapped to or exported (see src/features/editor/layers.ts).
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PADDING = 12;
@@ -19,7 +21,11 @@ const TAG_PROD = 'a.drawlith={element:e,map:t,dark:o.theme==="dark"},ni(e,m,a,r,
 const TAG_DEV = '  context.drawlith = { element, map: elementsMap, dark: appState.theme === "dark" };';
 const SELECT_PROD = "d.value.trim()||d.select(),k();";
 const SELECT_DEV = "  if (!editable.value.trim()) {\n    editable.select();";
+const LIVE_PROD = "r.isDeleted||r.customData?.drawlithHide||(n.push(r),t.set(r.id,r))";
+const LIVE_DEV = "    if (!element.isDeleted && !element.customData?.drawlithHide) {\n      elements.push(element);\n      elementsMap.set(";
 const edits = [
+  [prod, ["r.isDeleted||(n.push(r),t.set(r.id,r))", LIVE_PROD], LIVE_PROD],
+  [dev, ["    if (!element.isDeleted) {\n      elements.push(element);\n      elementsMap.set(", LIVE_DEV], LIVE_DEV],
   [prod, /,Se=\d+,Vs=\.7,/, `,Se=${PADDING},Vs=.7,`],
   [dev, /var BOUND_TEXT_PADDING = \d+;/, `var BOUND_TEXT_PADDING = ${PADDING};`],
   [prod, ["A1(e,r,o)&&(a.filter=Ia),ni(e,m,a,r,o)", TAG_PROD], TAG_PROD],
