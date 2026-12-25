@@ -54,6 +54,8 @@ import { canFit, fitScene, hugging, PAD, rewrap } from "./autosize";
 import { installClickToEdit } from "./click-to-edit";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
+import { installTextFormat } from "./text-format";
+import { FormatBar } from "./chrome/format-bar";
 import { placeCaret, type Point } from "./text-caret";
 import { installDrawingGuard } from "./drawing-guard";
 import { installEngineToasts } from "./engine-toasts";
@@ -974,6 +976,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   // Bullets, checkboxes and list continuation while typing on the board.
   useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
+  useEffect(() => (canEdit ? installTextFormat() : undefined), [canEdit]);
   useEffect(() => (engine ? installEngineToasts(engine.api) : undefined), [engine]);
   // Copy and paste style, from their keys and the menu, carry everything a style is here (see look.ts).
   useEffect(() => {
@@ -1647,6 +1650,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           }}
         />
       )}
+      {canEdit && <FormatBar />}
       {(dialog === "find" || dialog === "replace") && h.api && <FindBar key={`${dialog}${findQuery}`} api={h.api} engine={canEdit && engine ? engine : undefined} replace={dialog === "replace"} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
       {status.kind === "forbidden" && <ForbiddenNotice handles={h} name={name} />}

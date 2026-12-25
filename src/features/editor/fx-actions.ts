@@ -4,6 +4,8 @@ import { fxOf, withFx, type Fx, type LineStyle, type PictureLook, type TextFx } 
 import type { Engine } from "./engine";
 import { isFrame } from "./frames";
 import { commit } from "./geometry";
+import { setMark, type MarkKey } from "./runs";
+import { withRuns } from "./text-format";
 import { isHiddenBox, takesFill } from "./shapes";
 import { isNoteDecoration } from "./sticky-note";
 
@@ -16,6 +18,8 @@ export type FxChange =
   /** Merged with what is there, or replacing all of it. */
   | { kind: "picture"; value: PictureLook; whole?: boolean }
   | { kind: "text"; value: Partial<TextFx> }
+  /** Formatting for all the words of a text. */
+  | { kind: "mark"; key: MarkKey; value: boolean }
   | { kind: "frame"; value: string };
 
 const LINES = new Set(["rectangle", "diamond", "ellipse", "line", "arrow"]);
@@ -50,6 +54,8 @@ function changeFor(e: ExcalidrawElement, c: FxChange): Record<string, unknown> |
       return e.type === "image" ? { customData: withFx(e, { shape: c.value }) } : null;
     case "picture":
       return e.type === "image" ? { customData: withFx(e, { picture: clean({ ...(c.whole ? {} : fxOf(e)?.picture), ...c.value }) }) } : null;
+    case "mark":
+      return e.type === "text" ? { customData: withRuns(e, setMark(fxOf(e)?.text?.runs ?? [], 0, e.originalText.length, c.key, c.value || undefined)) } : null;
     case "text":
       return e.type === "text" ? { customData: withFx(e, { text: clean({ ...fxOf(e)?.text, ...c.value }) }) } : null;
   }

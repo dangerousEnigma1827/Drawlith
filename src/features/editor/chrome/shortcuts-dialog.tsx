@@ -42,6 +42,8 @@ const GROUPS: [string, Row[]][] = [
       ["Redo", [`${MOD}${SHIFT}Z`]],
       ["Select everything", [`${MOD}A`]],
       ["Duplicate", [`${MOD}D`]],
+      ["Bold, italic or underline selected words", [`${MOD}B`, `${MOD}I`, `${MOD}U`], "while writing"],
+      ["Strike through selected words", [`${MOD}${SHIFT}X`], "while writing"],
       ["Find and replace", [`${MOD}H`]],
       ["Copy style", [`${MOD}${ALT}C`]],
       ["Paste style", [`${MOD}${ALT}V`]],

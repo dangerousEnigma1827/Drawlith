@@ -1,7 +1,10 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import { dashes, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, type Fx } from "./effects";
+import { dashes, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, spacingMark, type Fx } from "./effects";
+import { fontOf, widthOf } from "./autosize";
 import { isFrame } from "./frames";
 import { radiusOf } from "./finish";
+import { lineStarts, pieces, type Run } from "./runs";
+import { styleEditor } from "./text-format";
 
 /**
  * Paints the effects in effects.ts. The engine calls in here at a few points of its drawing (see
@@ -162,9 +165,14 @@ function recolour(canvas: HTMLCanvasElement, m: number[]) {
   c.putImageData(image, 0, 0);
 }
 
+/** Bold is the same letters with a little more ink; italic is the same letters leaning. */
+const BOLD = 0.045;
+const SLANT = 0.22;
 function paintText(e: ExcalidrawTextElement, fx: Fx, ctx: Ctx, plain: () => void) {
-  const { outline, background } = fx.text ?? {};
-  if (!outline && !background) return plain();
+  const { outline, background, runs } = fx.text ?? {};
+  if (!outline && !background && !runs?.length) return plain();
+  const starts = runs?.length ? lineStarts(e.originalText, e.text) : null;
+  let row = 0;
   // The engine lays the lines out; we paint behind each one it writes.
   const write = ctx.fillText;
   const line = e.fontSize * e.lineHeight;
@@ -196,7 +204,38 @@ function paintText(e: ExcalidrawTextElement, fx: Fx, ctx: Ctx, plain: () => void
       this.strokeText(t, x, y);
       this.restore();
     }
-    write.call(this, t, x, y);
+    const from = starts?.[row++];
+    if (from === undefined) return write.call(this, t, x, y);
+    const left = this.textAlign === "center" ? x - this.measureText(t).width / 2 : this.textAlign === "right" || this.textAlign === "end" ? x - this.measureText(t).width : x;
+    this.save();
+    this.textAlign = "left";
+    const size = e.fontSize;
+    for (const { from: a, to: b, mark } of pieces(runs!, from, from + t.length)) {
+      const words = t.slice(a - from, b - from);
+      const at = left + this.measureText(t.slice(0, a - from)).width;
+      const w = this.measureText(words).width;
+      this.save();
+      if (mark.h) {
+        this.fillStyle = mark.h;
+        this.fillRect(at, y - size * 0.95, w, size * 1.2);
+        // Plain ink stays dark on a light band, also in dark mode.
+        this.fillStyle = "#1b1d24";
+      }
+      if (mark.c) this.fillStyle = mark.c;
+      const ink = this.fillStyle;
+      if (mark.u) this.fillRect(at, y + size * 0.12, w, size * 0.06);
+      if (mark.i) this.transform(1, 0, -SLANT, 1, SLANT * y, 0);
+      if (mark.b) {
+        this.strokeStyle = ink;
+        this.lineWidth = size * BOLD;
+        this.lineJoin = "round";
+        this.strokeText(words, at, y);
+      }
+      write.call(this, words, at, y);
+      if (mark.s) this.fillRect(at, y - size * 0.3, w, size * 0.06);
+      this.restore();
+    }
+    this.restore();
   };
   try {
     plain();
@@ -283,8 +322,10 @@ function svg(e: ExcalidrawElement, root: SVGSVGElement, from: number, x: number,
     }
   }
   if (e.type === "text" && fx?.text) {
-    const { outline, background, spacing } = fx.text;
-    for (const t of all<SVGTextElement>("text")) {
+    const { outline, background, spacing, runs } = fx.text;
+    const starts = runs?.length ? lineStarts(e.originalText, e.text) : null;
+    for (const [row, t] of all<SVGTextElement>("text").entries()) {
+      if (starts) formatLine(e, t, runs!, starts[row]);
       if (spacing) t.setAttribute("letter-spacing", String((spacing * e.fontSize) / 100));
       if (outline) for (const [k, v] of Object.entries({ stroke: outline.color, "stroke-width": outline.width * 2, "stroke-linejoin": "round", "paint-order": "stroke" })) t.setAttribute(k, String(v));
       if (!background || !t.textContent?.trim()) continue;
@@ -333,6 +374,24 @@ function svg(e: ExcalidrawElement, root: SVGSVGElement, from: number, x: number,
   if (defs.childNodes.length) root.append(defs);
 }
 
+/** Splits a line of an SVG text where its formatting changes. */
+function formatLine(e: ExcalidrawTextElement, t: SVGTextElement, runs: Run[], from: number) {
+  const line = t.textContent ?? "";
+  const w = textWidth(e, line);
+  const at = Number(t.getAttribute("x"));
+  const left = e.textAlign === "center" ? at - w / 2 : e.textAlign === "right" ? at - w : at;
+  t.replaceChildren(
+    ...pieces(runs, from, from + line.length).map(({ from: a, to: b, mark }) => {
+      const words = line.slice(a - from, b - from);
+      const ink = mark.c ?? e.strokeColor;
+      const span = node("tspan", { fill: ink, ...(mark.i ? { "font-style": "italic" } : {}), ...(mark.b && !fxOf(e)?.text?.outline ? { stroke: ink, "stroke-width": e.fontSize * BOLD, "stroke-linejoin": "round" } : {}), ...(mark.u || mark.s ? { "text-decoration": `${mark.u ? "underline " : ""}${mark.s ? "line-through" : ""}`.trim() } : {}) });
+      span.textContent = words;
+      if (mark.h) t.parentNode!.prepend(node("rect", { x: left + textWidth(e, line.slice(0, a - from)), y: Number(t.getAttribute("y")) - e.fontSize * 0.95, width: textWidth(e, words), height: e.fontSize * 1.2, fill: mark.h }));
+      return span;
+    }),
+  );
+}
+
 /** A box around the element at any angle, with room for its shadow. */
 function around(e: ExcalidrawElement, x: number, y: number, room: number) {
   const b = localBox(e);
@@ -342,22 +401,10 @@ function around(e: ExcalidrawElement, x: number, y: number, room: number) {
   return { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r };
 }
 
-let ruler: CanvasRenderingContext2D | null = null;
-function textWidth(e: ExcalidrawTextElement, text: string) {
-  ruler ??= document.createElement("canvas").getContext("2d")!;
-  // The engine measured the widest line for us; scale from it rather than guess the font's name.
-  const lines = e.text.split("\n");
-  ruler.font = `${e.fontSize}px sans-serif`;
-  const own = Math.max(...lines.map((l) => ruler!.measureText(l).width)) || 1;
-  return lines.length === 1 ? e.width : (ruler.measureText(text).width / own) * e.width;
-}
+const textWidth = (e: ExcalidrawTextElement, text: string) => widthOf(text, fontOf(e));
 
-/** Letter spacing travels in the font's own text, as a comment, so that measuring and drawing agree. */
+/** The comment effects.ts puts in a font for letter spacing. */
 const SPACING = /\/\*ls([\d.-]+)\*\//;
-function font(e: { fontSize: number; customData?: Record<string, unknown> }) {
-  const s = fxOf(e)?.text?.spacing;
-  return s ? ` /*ls${Number(((s * e.fontSize) / 100).toFixed(2))}*/` : "";
-}
 
 let installed = false;
 export function installEffects() {
@@ -378,9 +425,9 @@ export function installEffects() {
     svg,
     under,
     underSvg,
-    font,
+    font: spacingMark,
     /** The open text editor looks like the text it writes. */
-    editor: (t: HTMLTextAreaElement, e: ExcalidrawTextElement) => void (t.style.letterSpacing = `${((fxOf(e)?.text?.spacing ?? 0) * e.fontSize) / 100}px`),
+    editor: styleEditor,
     /** Room for the shadow on the element's cached image, in screen pixels. */
     pad: (e: ExcalidrawElement) => (e.customData ? reach(fxOf(e)?.shadow) * window.devicePixelRatio : 0),
     /** Room for shadows around an export. */

@@ -16,7 +16,7 @@ import { SavedStyles } from "./style-roller";
 import { frameFillOf, fxOf } from "../effects";
 import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch";
 import { isFrame } from "../frames";
-import { GradientControl, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
+import { GradientControl, MarkControls, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
 import { Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
@@ -758,6 +758,7 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
   return (
     <>
       <TypefaceControl value={family} run={run} />
+      {m.texts.length > 0 && <MarkControls texts={m.texts} run={run} />}
       <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
       {m.texts.length > 0 && <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />}
       <Options

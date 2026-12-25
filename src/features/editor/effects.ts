@@ -1,3 +1,4 @@
+import type { Run } from "./runs";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 
 /**
@@ -37,6 +38,8 @@ export interface TextFx {
   background?: string;
   /** Extra room between letters, in hundredths of the text size. */
   spacing?: number;
+  /** Formatting of some of the words. */
+  runs?: Run[];
 }
 export interface Fx {
   gradient?: Gradient;
@@ -56,6 +59,14 @@ export function withFx(e: ExcalidrawElement, change: Partial<Fx>) {
   const custom: Record<string, unknown> = { ...e.customData, drawlithFx: next };
   if (!Object.keys(next).length) delete custom.drawlithFx;
   return custom;
+}
+
+/** Letter spacing in board units. */
+export const spacingPx = (e: { fontSize: number; customData?: Record<string, unknown> }) => ((fxOf(e)?.text?.spacing ?? 0) * e.fontSize) / 100;
+/** Letter spacing travels in the font's own text, as a comment, so that measuring and drawing agree. */
+export function spacingMark(e: { fontSize: number; customData?: Record<string, unknown> }) {
+  const s = spacingPx(e);
+  return s ? ` /*ls${Number(s.toFixed(2))}*/` : "";
 }
 
 /** How far a shadow reaches past the shape, in board units. */

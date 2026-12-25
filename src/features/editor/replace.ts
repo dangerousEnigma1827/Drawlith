@@ -2,7 +2,10 @@ import { drawlithEngine, mutateElement } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { Engine } from "./engine";
 import { isFrame } from "./frames";
+import { fxOf } from "./effects";
 import { commit } from "./geometry";
+import { shiftRuns } from "./runs";
+import { withRuns } from "./text-format";
 
 /** The words looked for, taken literally. */
 export const pattern = (query: string, matchCase: boolean) => new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), matchCase ? "gu" : "giu");
@@ -34,7 +37,18 @@ export function replaceWords(engine: Engine, ids: ReadonlySet<string>, find: Reg
     // A label left with no words stays, blank, as when you clear it: its box is still written in.
     const text = now.trim() ? now : " ";
     const { x, width } = t;
-    mutateElement(t, { text, originalText: text }, false);
+    let runs = fxOf(t)?.text?.runs;
+    if (runs) {
+      // One place at a time, so formatting between two of them stays where it is.
+      let words = was;
+      for (const m of was.matchAll(find)) {
+        const at = m.index + words.length - was.length;
+        const after = words.slice(0, at) + next + words.slice(at + m[0].length);
+        runs = shiftRuns(runs, words, after, at + next.length);
+        words = after;
+      }
+    }
+    mutateElement(t, { text, originalText: text, ...(runs ? { customData: withRuns(t, runs) } : {}) }, false);
     drawlithEngine.redrawTextBoundingBox(t, holder, map, false);
     if (!holder && t.autoResize && t.textAlign !== "left") mutateElement(t, { x: x + (width - t.width) / (t.textAlign === "center" ? 2 : 1) }, false);
     drawlithEngine.updateBoundElements(t, map);

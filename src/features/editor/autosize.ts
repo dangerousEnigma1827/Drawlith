@@ -2,6 +2,7 @@ import { FONT_FAMILY, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { containerOf, membersOf } from "./containers";
+import { spacingMark } from "./effects";
 
 /**
  * Shapes that fit their text. A rectangle with a label grows as you type (wider up to `maxW`,
@@ -31,8 +32,8 @@ export const hugging = (e: ExcalidrawElement): Fit => ({ minW: 0, minH: 0, maxW:
 
 const FAMILY = Object.fromEntries(Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]));
 let ctx: CanvasRenderingContext2D | null = null;
-const fontOf = (t: Pick<ExcalidrawTextElement, "fontSize" | "fontFamily">) => `${t.fontSize}px ${FAMILY[t.fontFamily] ?? "sans-serif"}, Segoe UI Emoji`;
-function widthOf(line: string, font: string) {
+export const fontOf = (t: Pick<ExcalidrawTextElement, "fontSize" | "fontFamily" | "customData">) => `${t.fontSize}px ${FAMILY[t.fontFamily] ?? "sans-serif"}, Segoe UI Emoji${spacingMark(t)}`;
+export function widthOf(line: string, font: string) {
   ctx ??= document.createElement("canvas").getContext("2d")!;
   ctx.font = font;
   return ctx.measureText(line).width;
@@ -68,7 +69,7 @@ export function wrap(text: string, maxWidth: number, measure: (s: string) => num
 }
 
 /** The size a shape needs for its text, and where the text sits inside it. */
-export function layout(text: Pick<ExcalidrawTextElement, "originalText" | "fontSize" | "fontFamily" | "lineHeight">, fit: Fit, measure?: (s: string) => number) {
+export function layout(text: Pick<ExcalidrawTextElement, "originalText" | "fontSize" | "fontFamily" | "lineHeight" | "customData">, fit: Fit, measure?: (s: string) => number) {
   const font = fontOf(text);
   const m = measure ?? ((s: string) => widthOf(s, font));
   const natural = Math.max(0, ...text.originalText.split("\n").map(m));

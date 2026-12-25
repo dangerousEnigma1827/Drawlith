@@ -1,12 +1,14 @@
 "use client";
 
-import type { ExcalidrawElement, ExcalidrawImageElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawElement, ExcalidrawImageElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { fxOf, PICTURE_LOOKS, pictureMatrix, shapePath, type Fx, type Gradient, type PictureLook, type PictureShape, type Shadow } from "../effects";
 import { canFx, type FxChange } from "../fx-actions";
+import { markIn } from "../runs";
 import { takesFill } from "../shapes";
+import { MARKS } from "./format-bar";
 import { Fold, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
 /** The value the selected things share: null when they differ. */
@@ -272,6 +274,32 @@ export function PictureControls({ selected, url, run }: { selected: readonly Exc
 }
 
 // ---------------------------------------------------------------------------
+
+/** Bold, italic and so on for whole texts; while writing, the same for the selected words. */
+export function MarkControls({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
+  const els = texts.filter((t): t is ExcalidrawTextElement => t.type === "text" && canFx(t));
+  if (!els.length) return null;
+  return (
+    <div role="group" aria-label="Letters" className="flex gap-1 rounded-[10px] bg-paper-2 p-1">
+      {MARKS.map(({ key, name, face }) => {
+        const on = els.every((t) => markIn(fxOf(t)?.text?.runs ?? [], 0, t.originalText.length, key) === true);
+        return (
+          <TooltipTrigger key={key} delay={400} closeDelay={0}>
+            <AriaButton
+              aria-label={name}
+              aria-pressed={on}
+              onPress={() => run("drawlith:fx", { change: { kind: "mark", key, value: !on }, done: true })}
+              className={`grid h-9 flex-1 place-items-center rounded-[7px] text-[15px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${on ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "data-[hovered]:bg-paper-3"}`}
+            >
+              {face}
+            </AriaButton>
+            <Tip placement="top" title={name} hint="All the words. To format some, select them while writing." />
+          </TooltipTrigger>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Letter spacing, an outline around the letters and a band of colour behind each line. */
 export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
