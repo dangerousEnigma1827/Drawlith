@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "doc_updates": {
+            "assets": {
+                  Row: {
+                    "created_at": string,"data": NonNullable<Json>,"id": string,"kind": string,"name": string,"owner_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"data": NonNullable<Json>,"id"?: string,"kind": string,"name": string,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"kind"?: string,"name"?: string,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"doc_updates": {
                   Row: {
                     "created_at": string,"data": string,"scene_id": string,"seq": number
                   }
@@ -213,6 +227,9 @@ isOneToOne: false
 "_copy_elements":
 { Args: { "p_from": string,"p_to": string }; Returns: undefined
                            },
+"_storage_used":
+{ Args: { "p_owner": string }; Returns: number
+                           },
 "can_edit_scene":
 { Args: { "p_scene": string }; Returns: boolean
                            },
@@ -281,6 +298,9 @@ isOneToOne: false
                            },
 "snapshot_scene":
 { Args: { "p_label"?: string,"p_scene": string }; Returns: string
+                           },
+"storage_used_by_me":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "storage_used_by_scene_owner":
 { Args: { "p_scene": string }; Returns: number
