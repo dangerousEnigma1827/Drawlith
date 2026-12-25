@@ -26,7 +26,7 @@ export function IconsTab({ engine, onInserted }: { engine: Engine; onInserted():
 
   return (
     <>
-      <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 focus-within:border-cobalt focus-within:shadow-[0_0_0_1px_var(--cobalt)]">
+      <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 hover:border-rule-strong focus-within:border-(--focus-edge) focus-within:shadow-[0_0_0_3px_var(--focus-halo)]">
         <Icon name="search" size={16} className="shrink-0 text-muted" />
         <span className="sr-only">Search icons</span>
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search icons" className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted" />

@@ -11,6 +11,7 @@ import { fresh, insertComponent, plainOf, savePicture } from "../components";
 import type { Engine } from "../engine";
 import { AssetTile } from "./asset-tile";
 import { IconsTab } from "./icons-tab";
+import { offerUndo } from "./undo-notice";
 
 export const LIBRARY_TABS = [
   ["yours", "Yours"],
@@ -94,8 +95,10 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
     engine.app.addElementsFromPasteOrLibrary({ elements: item.elements, files: null, position: "center" });
     onPointerDone();
   };
-  const remove = (item: LibraryItem) =>
+  const remove = (item: LibraryItem) => {
     void engine.api.updateLibrary({ libraryItems: items.filter((i) => i.id !== item.id), merge: false });
+    offerUndo(`Removed “${item.name || "library item"}”`, () => void engine.api.updateLibrary({ libraryItems: [item], merge: true }));
+  };
   // The library file format has no room for pictures.
   const withoutPictures = components.filter((c) => !c.data.files.length);
   const exportAll = () => {
@@ -138,7 +141,7 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
         </p>
       )}
       {total > 8 && (
-        <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 focus-within:border-cobalt focus-within:shadow-[0_0_0_1px_var(--cobalt)]">
+        <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 hover:border-rule-strong focus-within:border-(--focus-edge) focus-within:shadow-[0_0_0_3px_var(--focus-halo)]">
           <Icon name="search" size={16} className="shrink-0 text-muted" />
           <input type="search" aria-label="Search your library" placeholder="Search yours" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
         </label>
@@ -180,7 +183,7 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
                     }}
                     onClick={() => insert(item)}
                     aria-label={`Insert ${item.name || "library item"}`}
-                    className="block aspect-square w-full cursor-grab rounded-[8px] border border-rule bg-paper-2 p-3 transition-colors hover:border-cobalt hover:bg-paper"
+                    className="block aspect-square w-full cursor-grab rounded-[8px] border border-rule bg-white p-2.5 outline-none hover:border-cobalt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
                   >
                     <Preview item={item} engine={engine} />
                   </button>
@@ -188,7 +191,7 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
                     type="button"
                     onClick={() => remove(item)}
                     aria-label={`Remove ${item.name || "library item"} from library`}
-                    className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-[6px] bg-paper text-muted opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-danger"
+                    className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-[6px] bg-paper text-muted opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-danger [@media(hover:none)]:opacity-100"
                   >
                     <Icon name="trash" size={16} />
                   </button>
@@ -231,5 +234,5 @@ function Preview({ item, engine }: { item: LibraryItem; engine: Engine }) {
       live = false;
     };
   }, [item, engine]);
-  return <div ref={ref} aria-hidden="true" className="pointer-events-none size-full dark:invert dark:hue-rotate-180" />;
+  return <div ref={ref} aria-hidden="true" className="pointer-events-none size-full" />;
 }

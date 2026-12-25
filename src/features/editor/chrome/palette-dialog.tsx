@@ -7,6 +7,7 @@ import { Icon } from "@/ui/icons";
 import { putAsset, removeAsset, useAssets } from "../assets";
 import { DEFAULT_PALETTE, PALETTES, readPalette, useBoardPalette, type Palette } from "../palette";
 import { Well } from "./effect-controls";
+import { UndoNotice } from "./undo-notice";
 
 const HUES = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Violet", "Pink", "Brown"];
 
@@ -59,7 +60,7 @@ export function PaletteDialog({ onPick, onClose }: { onPick(p: Palette): void; o
             {making.colors.map((c, i) => (
               <span key={i} className="grid justify-items-center gap-1.5">
                 <Well label={HUES[i]} value={c} onChange={(v) => setMaking({ ...making, colors: making.colors.map((was, at) => (at === i ? v.toLowerCase() : was)) })} />
-                <span aria-hidden="true" className="text-[12px] text-muted">
+                <span aria-hidden="true" className="text-[13px] tracking-[-0.02em] text-muted">
                   {HUES[i]}
                 </span>
               </span>
@@ -80,6 +81,7 @@ export function PaletteDialog({ onPick, onClose }: { onPick(p: Palette): void; o
           Make your own
         </Button>
       )}
+      <UndoNotice />
     </Dialog>
   );
 }

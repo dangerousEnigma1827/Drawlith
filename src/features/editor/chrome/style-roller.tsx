@@ -9,9 +9,10 @@ import { Icon } from "@/ui/icons";
 import { removeAsset, useAssets } from "../assets";
 import type { Engine } from "../engine";
 import { applyLook, lookTargets, readLook, type Look } from "../look";
+import { FACES, MORE_FACES } from "../typefaces";
 import { Section, type Run } from "./panel-parts";
 
-const FAMILY = Object.fromEntries(Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]));
+const FAMILY = Object.fromEntries([...Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]), ...[...FACES, ...MORE_FACES].map((f) => [f.id, f.family])]);
 
 /** A small picture of a look: its fill, line and corners around its letters. */
 export function LookSwatch({ look, className = "h-8 w-[52px]" }: { look: Look; className?: string }) {
@@ -139,8 +140,8 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
                 </span>
                 <span className={`w-full truncate text-center text-[13px] leading-[18px] ${on ? "font-semibold text-cobalt" : ""}`}>{s.name}</span>
               </AriaButton>
-              <span className="absolute top-0.5 right-0.5 rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100">
-                <IconButton icon="close" size={22} label={`Forget the style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
+              <span className="absolute top-0.5 right-0.5 rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                <IconButton icon="close" size={24} label={`Remove the style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
               </span>
             </li>
           );

@@ -18,7 +18,7 @@ import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch"
 import { isFrame } from "../frames";
 import { GradientControl, MarkControls, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
-import { Options, Section, type Run } from "./panel-parts";
+import { Fold, Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
 import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
@@ -300,7 +300,11 @@ export function StyleBar({
       {m.hasText && (
         <Pop label="Text" face={<span className="text-[15px] leading-none font-semibold">Aa</span>} onDone={onDone}>
           <TextControls m={m} run={run} />
-          {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
+          {m.texts.length > 0 && (
+            <TextEffects texts={m.texts} run={run}>
+              <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />
+            </TextEffects>
+          )}
         </Pop>
       )}
       {sel.length > 0 && sel.every((e) => e.type === "image") && (
@@ -440,7 +444,11 @@ export function PropertiesPanel({
             {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
             <FinishControl selected={sel} all={[...all.values()]} run={run} />
             {m.hasText && <TextControls m={m} run={run} />}
-            {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
+            {m.texts.length > 0 && (
+            <TextEffects texts={m.texts} run={run}>
+              <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />
+            </TextEffects>
+          )}
             <PictureControls selected={sel} url={fileUrl} run={run} />
             {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
             <ShadowControl selected={sel} run={run} />
@@ -563,7 +571,7 @@ const FRAME_FILLS: Swatch[] = [
   ["#ffffff", "White"],
   ["#f8f9fa", "Mist"],
   ["#fff9db", "Cream"],
-  ["#1b1d23", "Ink"],
+  ["#1b1d23", "Charcoal"],
   ["#d0ebff", "Sky"],
   ["#d3f9d8", "Mint"],
   ["#ffe3e3", "Blush"],
@@ -663,7 +671,11 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
   );
 }
 
+const LINE_NAMES: Record<string, string> = { solid: "Solid", dashed: "Dashed", dotted: "Dotted", long: "Long dashes", dashdot: "Dash and dot", double: "Double" };
+
 function LineControls({ m, run }: { m: Model; run: Run }) {
+  const style = m.value<"strokeStyle", string>((e) => fxOf(e)?.line ?? e.strokeStyle, "strokeStyle");
+  const rough = m.value((e) => e.roughness, "roughness");
   return (
     <>
       <Options
@@ -676,39 +688,6 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
         ]}
         onPick={(v) => run("changeStrokeWidth", v)}
       />
-      {m.has(WITH_LINE_STYLE) && (
-        <Options
-          title="Style"
-          value={m.value<"strokeStyle", string>((e) => fxOf(e)?.line ?? e.strokeStyle, "strokeStyle")}
-          cols={3}
-          options={[
-            ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
-            ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
-            ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
-            // Drawlith's own, for what is on the board already.
-            ...(m.sel.length
-              ? ([
-                  ["long", "Long dashes", <LineGlyph key="l" w={1.8} dash="10 4.5" />],
-                  ["dashdot", "Dash and dot", <LineGlyph key="x" w={1.8} dash="7 4 0.1 4" />],
-                  ["double", "Double", <DoubleGlyph key="2" />],
-                ] as [string, string, ReactNode][])
-              : []),
-          ]}
-          onPick={(v) => (m.sel.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
-        />
-      )}
-      {m.has(WITH_LINE_STYLE) && (
-        <Options
-          title="Character"
-          value={m.value((e) => e.roughness, "roughness")}
-          options={[
-            [0, "Clean", <WaveGlyph key="0" amp={0} />],
-            [1, "Sketched", <WaveGlyph key="1" amp={1.3} />],
-            [2, "Rough", <WaveGlyph key="2" amp={2.6} />],
-          ]}
-          onPick={(v) => run("changeSloppiness", v)}
-        />
-      )}
       {m.sel.some(canRound) && m.sel.every((e) => canRound(e) || !WITH_CORNERS.has(e.type)) && !m.outlines ? (
         <CornerControl shapes={m.sel.filter(canRound)} run={run} />
       ) : m.has(WITH_CORNERS) && !m.outlines && (
@@ -721,6 +700,41 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
           ]}
           onPick={(v) => run("changeRoundness", v)}
         />
+      )}
+      {m.has(WITH_LINE_STYLE) && (
+        <Fold title="Line style" id="line" value={style === null || rough === null ? "Mixed" : `${LINE_NAMES[style] ?? "Solid"}, ${["clean", "sketched", "rough"][rough] ?? "sketched"}`}>
+          <div className="space-y-4">
+            <Options
+              title="Style"
+              value={style}
+              cols={3}
+              options={[
+                ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
+                ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
+                ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
+                // Drawlith's own, for what is on the board already.
+                ...(m.sel.length
+                  ? ([
+                      ["long", "Long dashes", <LineGlyph key="l" w={1.8} dash="10 4.5" />],
+                      ["dashdot", "Dash and dot", <LineGlyph key="x" w={1.8} dash="7 4 0.1 4" />],
+                      ["double", "Double", <DoubleGlyph key="2" />],
+                    ] as [string, string, ReactNode][])
+                  : []),
+              ]}
+              onPick={(v) => (m.sel.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
+            />
+            <Options
+              title="Character"
+              value={rough}
+              options={[
+                [0, "Clean", <WaveGlyph key="0" amp={0} />],
+                [1, "Sketched", <WaveGlyph key="1" amp={1.3} />],
+                [2, "Rough", <WaveGlyph key="2" amp={2.6} />],
+              ]}
+              onPick={(v) => run("changeSloppiness", v)}
+            />
+          </div>
+        </Fold>
       )}
     </>
   );
@@ -757,7 +771,6 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
       <TypefaceControl value={family} run={run} />
       {m.texts.length > 0 && <MarkControls texts={m.texts} run={run} />}
       <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
-      {m.texts.length > 0 && <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />}
       <Options
         title="Align"
         value={m.value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", m.textEls)}
@@ -852,7 +865,7 @@ function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; la
   );
 }
 
-/** A colour as the board will show it: in dark mode the canvas inverts colours, and so does this chip. */
+/** A colour, ringed so that it shows on the dark bar. */
 function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) {
   const none = color === "transparent";
   return (
@@ -1004,7 +1017,7 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
                 </span>
               )}
             </AriaButton>
-            <Tip placement="top" title={name} />
+            <Tip placement="top" title={name} hint={name === "Ink" ? "Shows light on a dark board." : undefined} />
           </TooltipTrigger>
         );
       })}

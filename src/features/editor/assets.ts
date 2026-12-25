@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { SceneFiles } from "@/features/sync/files";
 import { kv } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
+import { offerUndo } from "./chrome/undo-notice";
 
 /**
  * What you keep to use again on any board. It is on this device first, so it works offline and for
@@ -124,6 +125,7 @@ export async function putAsset<K extends Kind>(asset: Omit<Asset<K>, "id"> & { i
   await ready;
   const made = { ...asset, name: asset.name.trim().slice(0, 120) || "Untitled", id: asset.id ?? crypto.randomUUID(), pending: true } as Asset<K>;
   if (pictures) await files.remember(pictures);
+  gone = gone.filter((id) => id !== made.id);
   await keep(list.some((a) => a.id === made.id) ? list.map((a) => (a.id === made.id ? (made as Asset) : a)) : [...list, made as Asset]);
   void sync();
   return made;
@@ -131,9 +133,12 @@ export async function putAsset<K extends Kind>(asset: Omit<Asset<K>, "id"> & { i
 
 export async function removeAsset(id: string) {
   await ready;
+  const was = assetById(id);
+  if (!was) return;
   if (owner) gone = [...gone, id];
   await keep(list.filter((a) => a.id !== id));
   void sync();
+  offerUndo(`Removed “${was.name}”`, () => void putAsset(was));
 }
 
 /** The pictures of a component or template, for the board it goes on. */

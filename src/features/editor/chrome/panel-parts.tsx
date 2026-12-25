@@ -79,7 +79,7 @@ export function Options<T extends string | number>({
 }
 
 /** A section folded away until you want it; it stays as you leave it. */
-export function Fold({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+export function Fold({ title, id, value, children }: { title: string; id: string; /** What is set inside, readable while folded. */ value?: string; children: ReactNode }) {
   const key = `drawlith:${id}-open`;
   const [open, setOpen] = useState(() => localStorage.getItem(key) === "on");
   return (
@@ -91,10 +91,11 @@ export function Fold({ title, id, children }: { title: string; id: string; child
             localStorage.setItem(key, open ? "off" : "on");
             setOpen(!open);
           }}
-          className="-mx-2 flex h-8 w-[calc(100%+16px)] items-center justify-between rounded-[7px] px-2 text-[13px] font-semibold outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+          className="-mx-2 flex h-8 w-[calc(100%+16px)] items-center gap-3 rounded-[7px] px-2 text-[13px] font-semibold outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
         >
           {title}
-          <Icon name="down" size={16} className={`text-muted ${open ? "rotate-180" : ""}`} />
+          <span className="min-w-0 flex-1 truncate text-right font-normal text-muted">{value}</span>
+          <Icon name="down" size={16} className={`shrink-0 text-muted ${open ? "rotate-180" : ""}`} />
         </AriaButton>
       </h3>
       {open && <div className="mt-1.5">{children}</div>}
