@@ -5,22 +5,26 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
+import type { Engine } from "../engine";
+import { pattern, replaceWords, wordsOf } from "../replace";
 import { MOD } from "./keys";
 
 type Match = { id: string; x: number; y: number; w: number; h: number; text: string };
 
 /** Words on the board, frames' names included, in reading order (top to bottom, left to right). */
-function findMatches(api: ExcalidrawImperativeAPI, query: string): Match[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
+function findMatches(api: ExcalidrawImperativeAPI, query: string, matchCase: boolean): Match[] {
+  if (!query.trim()) return [];
   const out: Match[] = [];
   for (const e of api.getSceneElements() as readonly ExcalidrawElement[]) {
-    const text = e.type === "text" ? e.text : e.type === "frame" || e.type === "magicframe" ? (e.name ?? "") : "";
-    if (!text.toLowerCase().includes(q)) continue;
+    const text = wordsOf(e);
+    // A new pattern each time: one with the g flag remembers where it stopped.
+    if (!pattern(query, matchCase).test(text)) continue;
     out.push({ id: e.id, x: e.x, y: e.y, w: e.width, h: e.height, text });
   }
   return out.sort((a, b) => (Math.abs(a.y - b.y) > 8 ? a.y - b.y : a.x - b.x));
 }
+
+const word = "h-[34px] shrink-0 rounded-[8px] px-2.5 text-[14px] font-medium outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt disabled:opacity-40";
 
 /** The view, re-read whenever the board scrolls or zooms. */
 function useViewport(api: ExcalidrawImperativeAPI) {
@@ -42,12 +46,21 @@ function useViewport(api: ExcalidrawImperativeAPI) {
  * marked on the board like a highlighter stroke; the current one also carries your cobalt ring.
  * Enter and the arrows step through them, and the board glides to each.
  */
-export function FindBar({ api, initial = "", onClose }: { api: ExcalidrawImperativeAPI; initial?: string; onClose(): void }) {
+export function FindBar({ api, engine, initial = "", replace: startReplacing = false, onClose }: { api: ExcalidrawImperativeAPI; /** Given to those who can edit: it offers replacing too. */ engine?: Engine; initial?: string; replace?: boolean; onClose(): void }) {
+  const [matchCase, setMatchCase] = useState(false);
+  const [replacing, setReplacing] = useState(startReplacing);
+  const [next, setNext] = useState("");
+  const [said, setSaid] = useState("");
+  /** Goes up when words on the board were replaced, to look again. */
+  const [edits, setEdits] = useState(0);
   const [query, setQuery] = useState(initial);
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const view = useViewport(api);
-  const matches = useMemo(() => findMatches(api, query), [api, query]);
+  const matches = useMemo(() => {
+    void edits;
+    return findMatches(api, query, matchCase);
+  }, [api, query, matchCase, edits]);
   const current = matches.length ? Math.min(index, matches.length - 1) : -1;
 
   useEffect(() => {
@@ -61,6 +74,16 @@ export function FindBar({ api, initial = "", onClose }: { api: ExcalidrawImperat
     setIndex(n);
     const el = api.getSceneElements().find((e) => e.id === matches[n].id);
     if (el) api.scrollToContent([el], { animate: true, duration: 220 });
+  };
+
+  const replace = (which: Match[]) => {
+    if (!engine || !which.length) return;
+    const n = replaceWords(engine, new Set(which.map((m) => m.id)), pattern(query, matchCase), next);
+    setEdits((e) => e + 1);
+    const locked = which.length - n;
+    setSaid(which.length === 1 ? (n ? "Replaced" : "Locked: unlock it to change it") : `Replaced in ${n} ${n === 1 ? "place" : "places"}${locked ? `, ${locked} locked` : ""}`);
+    // The next one takes its place; after a locked one, step past it.
+    if (which.length === 1 && !n) go(current + 1);
   };
 
   const close = () => {
@@ -101,8 +124,14 @@ export function FindBar({ api, initial = "", onClose }: { api: ExcalidrawImperat
         <div
           role="search"
           aria-label="Find on board"
-          className="rise pointer-events-auto flex h-11 w-[min(440px,100%)] items-center gap-1 rounded-[12px] bg-inst p-1 pl-3 text-on-inst shadow-inst"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            close();
+          }}
+          className="rise pointer-events-auto w-[min(500px,100%)] rounded-[12px] bg-inst p-1 text-on-inst shadow-inst"
         >
+          <div className="flex h-9 items-center gap-1 pl-2">
           <Icon name="search" size={18} className="shrink-0 text-on-inst-muted" />
           <input
             ref={input}
@@ -114,15 +143,13 @@ export function FindBar({ api, initial = "", onClose }: { api: ExcalidrawImperat
             onChange={(e) => {
               setQuery(e.target.value);
               setIndex(0);
-              const first = findMatches(api, e.target.value)[0];
+              setSaid("");
+              const first = findMatches(api, e.target.value, matchCase)[0];
               const el = first && api.getSceneElements().find((x) => x.id === first.id);
               if (el) api.scrollToContent([el], { animate: true, duration: 220 });
             }}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                close();
-              } else if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
+              if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 go(current + (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1));
               }
@@ -132,10 +159,40 @@ export function FindBar({ api, initial = "", onClose }: { api: ExcalidrawImperat
           <span id="find-count" role="status" className="shrink-0 px-1.5 text-[13px] text-on-inst-muted tabular-nums">
             {query.trim() ? (matches.length ? `${current + 1} of ${matches.length}` : "No matches") : ""}
           </span>
+          <IconButton tone="inst" icon="matchCase" label="Match capital letters" size={34} on={matchCase} onPress={() => setMatchCase((v) => !v)} />
+          {engine && <IconButton tone="inst" icon="replace" label="Replace" size={34} on={replacing} onPress={() => setReplacing((v) => !v)} />}
           <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-inst-rule" />
           <IconButton tone="inst" icon="moveUp" label="Previous match" shortcut="⇧Enter" size={34} isDisabled={matches.length < 2} onPress={() => go(current - 1)} />
           <IconButton tone="inst" icon="moveDown" label="Next match" shortcut="Enter" size={34} isDisabled={matches.length < 2} onPress={() => go(current + 1)} />
           <IconButton tone="inst" icon="close" label="Close" hint={`Find again with ${MOD}F.`} shortcut="Esc" size={34} onPress={close} />
+          </div>
+          {replacing && engine && (
+            <div className="mt-1 flex h-9 items-center gap-1 border-t border-inst-rule pt-1 pl-2">
+              <Icon name="replace" size={18} className="shrink-0 text-on-inst-muted" />
+              <input
+                value={next}
+                aria-label="Replace with"
+                placeholder="Replace with"
+                onChange={(e) => setNext(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    replace(e.ctrlKey || e.metaKey ? matches : matches.slice(current, current + 1));
+                  }
+                }}
+                className="h-9 min-w-0 flex-1 bg-transparent px-1.5 text-[15px] text-on-inst outline-none placeholder:text-on-inst-muted"
+              />
+              <span role="status" className="shrink-0 px-1.5 text-[13px] text-on-inst-muted">
+                {said}
+              </span>
+              <button type="button" disabled={!matches.length} onClick={() => replace(matches.slice(current, current + 1))} className={word}>
+                Replace
+              </button>
+              <button type="button" disabled={!matches.length} onClick={() => replace(matches)} className={word}>
+                Replace all
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>
