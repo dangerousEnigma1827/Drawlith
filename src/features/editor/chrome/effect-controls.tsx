@@ -310,7 +310,7 @@ export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[
   const outline = shared(els, (fx) => fx?.text?.outline);
   const background = shared(els, (fx) => fx?.text?.background);
   const free = els.filter((e) => !(e as ExcalidrawTextElement).containerId);
-  const curve = shared(free, (fx) => fx?.text?.curve ?? 0);
+  const curve = free.length ? shared(free, (fx) => fx?.text?.curve ?? 0) : 0;
   const row = "flex h-8 items-center gap-2 text-[13px]";
   const toggle = (label: string, on: boolean, onChange: (on: boolean) => void) => (
     <label className="flex flex-1 cursor-pointer items-center gap-2.5 text-[14px]">
