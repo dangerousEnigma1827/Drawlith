@@ -22,6 +22,9 @@ interface DrawlithDB extends DBSchema {
 
 let dbPromise: Promise<IDBPDatabase<DrawlithDB>> | undefined;
 
+/** Where a page's Home View is kept (see home-view.ts). */
+export const homeKey = (sceneId: string) => `home:${sceneId}`;
+
 /** One database per signed-in user so accounts on a shared device never mix. */
 let currentUser = "anonymous";
 
@@ -47,7 +50,7 @@ export function localDb() {
 
 /**
  * Signing in from a guest session: the boards the guest drew (never on the server) move into the
- * account's local database, with their images, and sync from there as the account's own. Nothing
+ * account's local database, with their images and Home Views, and sync from there as the account's own. Nothing
  * crosses the network here; the server still checks ownership when they are pushed.
  * Returns the moved board ids, most recent first.
  */
@@ -57,8 +60,9 @@ export async function adoptGuestDrafts(guestId: string, userId: string): Promise
   const drafts = (await from.getAll("scenes")).filter((s) => !s.createdRemotely);
   if (drafts.length) {
     const files = await from.getAll("files");
-    const tx = to.transaction(["scenes", "files"], "readwrite");
-    await Promise.all([...drafts.map((s) => tx.objectStore("scenes").put(s)), ...files.map((f) => tx.objectStore("files").put(f)), tx.done]);
+    const homes = await Promise.all(drafts.map(async (s) => [homeKey(s.id), await from.get("kv", homeKey(s.id))] as const));
+    const tx = to.transaction(["scenes", "files", "kv"], "readwrite");
+    await Promise.all([...homes.flatMap(([key, home]) => (home ? [tx.objectStore("kv").put(home, key)] : [])), ...drafts.map((s) => tx.objectStore("scenes").put(s)), ...files.map((f) => tx.objectStore("files").put(f)), tx.done]);
     const out = from.transaction("scenes", "readwrite");
     await Promise.all([...drafts.map((s) => out.store.delete(s.id)), out.done]);
   }

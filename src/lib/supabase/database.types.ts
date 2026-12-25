@@ -77,6 +77,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"home_views": {
+                  Row: {
+                    "scene_id": string,"scroll_x": number,"scroll_y": number,"user_id": string,"zoom": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "scene_id": string,"scroll_x": number,"scroll_y": number,"user_id"?: string,"zoom": number
+                  }
+                  Update: {
+                    "scene_id"?: string,"scroll_x"?: number,"scroll_y"?: number,"user_id"?: string,"zoom"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "home_views_scene_id_fkey"
+      columns: ["scene_id"]
+isOneToOne: false
+      referencedRelation: "scenes"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"libraries": {
                   Row: {
                     "items": NonNullable<Json>,"owner_id": string,"updated_at": string
