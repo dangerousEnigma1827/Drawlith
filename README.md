@@ -66,7 +66,8 @@ Deleting a link removes everyone who joined through it.
   with preview and restore.
 - **Trash:** restore or delete for good; items are purged automatically after 30 days.
 - **Offline:** every change is written to IndexedDB first. The save indicator always tells you
-  the truth: *Saved*, *Saved on this device*, *Offline* or an error.
+  the truth: *Saved*, *Saved on this device*, *Offline*, *Reconnecting* or *Not saved*. Press it when
+  something is wrong to try again or download a copy.
 - **Import and export:** open `.excalidraw` files; export PNG, SVG, JSON or a PDF with one page
   per frame.
 - **Dark by default, with a light theme** one click away; keyboard shortcuts throughout, and screen-reader announcements for

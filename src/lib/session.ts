@@ -8,6 +8,19 @@ import { pullPreferences } from "@/lib/preferences";
 
 export type SessionState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; session: Session };
 
+/**
+ * The session as kept in this browser. supabase-js reports none while an expired one can't be renewed
+ * (offline, server busy), but it only removes it from here once it is really over.
+ */
+function storedSession(): Session | null {
+  try {
+    const project = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0];
+    return JSON.parse(localStorage.getItem(`sb-${project}-auth-token`) ?? "null") as Session | null;
+  } catch {
+    return null;
+  }
+}
+
 /** Reads the session from localStorage first, so it works offline. */
 export function useSession(): SessionState {
   const [state, setState] = useState<SessionState>({ status: "loading" });
@@ -19,8 +32,8 @@ export function useSession(): SessionState {
       if (session && !session.user.is_anonymous) void pullPreferences();
       setState(session ? { status: "signed-in", session } : { status: "signed-out" });
     };
-    sb.auth.getSession().then(({ data }) => apply(data.session));
-    const { data } = sb.auth.onAuthStateChange((_event, session) => apply(session));
+    sb.auth.getSession().then(({ data }) => apply(data.session ?? storedSession()));
+    const { data } = sb.auth.onAuthStateChange((event, session) => apply(event === "SIGNED_OUT" ? null : (session ?? storedSession())));
     return () => data.subscription.unsubscribe();
   }, []);
   return state;

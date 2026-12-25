@@ -34,13 +34,14 @@ import { ShapeOverlay } from "./chrome/shape-overlay";
 import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
 import { changeFill, type FillChange } from "./fill";
 import { DEFAULT_HIGHLIGHTER, highlighterAppState, resizeHighlights, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
+import { download } from "@/lib/download";
 import { useMedia } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
 import { byIndex, type SyncElement } from "@/features/sync/merge";
 import { colorFor, joinScene, type Peer, type PointerMessage, type SceneRoom } from "@/features/sync/realtime";
 import { SceneSync, type SyncStatus } from "@/features/sync/scene-sync";
-import { supabaseTransport } from "@/features/sync/supabase-transport";
+import { onRecovery, supabaseTransport } from "@/features/sync/supabase-transport";
 import type { Workspace } from "@/features/scenes/api";
 import { TOAST_MS } from "@/lib/toast";
 import { IconButton, Keys } from "@/ui/button";
@@ -95,6 +96,7 @@ import { CommandPalette, type Command, type CommandGroup } from "./chrome/comman
 import { FindBar } from "./chrome/find-bar";
 import { useLayout } from "./layout";
 import { ExportDialog } from "./chrome/export-dialog";
+import { SaveNotice, useSaveNotice } from "./save-notice";
 import { PageSwitch } from "@/features/pages/page-navigator";
 import { usePages } from "@/features/pages/pages-context";
 import { ShortcutsDialog } from "./chrome/shortcuts-dialog";
@@ -170,6 +172,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   // Wide enough for the labelled tray with the view controls in a row beside it.
   const wide = useMedia("(min-width: 1480px)");
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
+  const saveNotice = useSaveNotice(status);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [name, setName] = useState(onBoardPage ? props.initialName : (pages?.board?.name ?? ""));
   const [dialog, setDialog] = useState<DialogName>(null);
@@ -280,7 +283,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     const sync = new SceneSync({
       sceneId,
       store: sceneStore,
-      transport: supabaseTransport,
+      transport: supabaseTransport(me.userId),
       readOnly: !canEdit,
       localOnly: guestDraft,
       onRemote: applyRemote,
@@ -395,6 +398,12 @@ export default function BoardEditor(props: BoardEditorProps) {
       void sync.reconnect();
       void boardFiles.upload().catch(() => {});
     };
+    const stopRecovery = guestDraft
+      ? undefined
+      : onRecovery(() => {
+          void sync.recover();
+          void boardFiles.upload().catch(() => {});
+        });
     const hide = () => {
       if (document.visibilityState === "hidden") {
         void sync.persist();
@@ -407,6 +416,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     window.addEventListener("pagehide", pagehide);
     return () => {
       disposed = true;
+      stopRecovery?.();
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", pagehide);
@@ -416,6 +426,13 @@ export default function BoardEditor(props: BoardEditorProps) {
       void sync.flush().finally(() => sync.pause());
     };
   }, [boardSync, boardFiles, h, initialData, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name]);
+
+  const downloadCopy = () => {
+    const api = h.api;
+    if (!api) return;
+    const json = serializeAsJSON(api.getSceneElementsIncludingDeleted().filter((e) => !e.isDeleted), api.getAppState(), api.getFiles(), "local");
+    download(new Blob([json], { type: "application/json" }), `${name || "board"}.excalidraw`);
+  };
 
   // Thumbnail: regenerate a few seconds after the board settles into "synced".
   useEffect(() => {
@@ -1511,6 +1528,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         )}
         <BoardActions
           status={status}
+          onStatus={saveNotice.toggle}
           peers={peers}
           narrow={narrow}
           onShare={role === "owner" && !guestDraft ? () => setDialog("share") : undefined}
@@ -1721,7 +1739,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       <UndoNotice />
       {(dialog === "find" || dialog === "replace") && h.api && <FindBar key={`${dialog}${findQuery}`} api={h.api} engine={canEdit && engine ? engine : undefined} replace={dialog === "replace"} initial={findQuery} onClose={() => setDialog(null)} />}
       {presenting && h.api && <Presenter api={h.api} onExit={exitPresenting} />}
-      {status.kind === "forbidden" && <ForbiddenNotice handles={h} name={name} />}
+      {saveNotice.open && <SaveNotice status={status} onRetry={() => boardSync.reconnect()} onDownload={downloadCopy} onClose={saveNotice.close} />}
     </div>
   );
 }
@@ -1764,33 +1782,6 @@ function EmptyBoardHint({ narrow }: { narrow: boolean }) {
         )}
         <p className="mt-4 text-[13px] text-muted">You can also drop or paste images and .excalidraw files here.</p>
       </div>
-    </div>
-  );
-}
-
-/** Shown when the server refuses our changes (access revoked or board deleted). */
-function ForbiddenNotice({ handles, name }: { handles: Handles; name: string }) {
-  const [dismissed, setDismissed] = useState(false);
-  // The save pill still says "Not saved".
-  if (dismissed) return null;
-  const download = () => {
-    const api = handles.api;
-    if (!api) return;
-    const json = serializeAsJSON(api.getSceneElementsIncludingDeleted().filter((e) => !e.isDeleted), api.getAppState(), api.getFiles(), "local");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-    a.download = `${name || "board"}.excalidraw`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-  return (
-    <div role="alert" className="rise fixed inset-x-0 top-16 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-[12px] bg-inst py-2 pr-2 pl-4 text-[14px] text-on-inst shadow-inst">
-      <Icon name="alert" size={18} className="shrink-0 text-[#ff8a80]" />
-      <span>Changes here can&apos;t be saved anymore. Your access may have been removed.</span>
-      <button type="button" onClick={download} className="h-9 shrink-0 rounded-[8px] bg-cobalt px-3 font-semibold text-on-cobalt hover:bg-cobalt-hover">
-        Download a copy
-      </button>
-      <IconButton tone="inst" icon="close" label="Dismiss" size={36} onPress={() => setDismissed(true)} />
     </div>
   );
 }

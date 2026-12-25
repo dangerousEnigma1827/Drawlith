@@ -28,7 +28,7 @@ export interface SceneStore {
 export class SyncError extends Error {
   constructor(
     message: string,
-    readonly kind: "network" | "forbidden" | "not-found" | "limit" | "other",
+    readonly kind: "network" | "auth" | "forbidden" | "not-found" | "limit" | "other",
   ) {
     super(message);
   }
@@ -50,10 +50,23 @@ export type SyncStatus =
   | { kind: "pending"; count: number } // changed locally, waiting to push
   | { kind: "syncing"; count: number }
   | { kind: "synced" }
-  | { kind: "offline"; count: number }
+  | { kind: "offline"; count: number } // the server can't be reached
+  | { kind: "auth"; count: number } // the sign-in has to be renewed first
   | { kind: "error"; count: number; message: string }
-  | { kind: "forbidden"; count: number; message: string }
+  | { kind: "forbidden"; count: number; message: string } // the server confirmed there is no edit access
   | { kind: "readonly" };
+
+export type SyncFailure = { kind: "offline" } | { kind: "auth" } | { kind: "error"; message: string } | { kind: "forbidden"; message: string };
+
+export const FIRST_RETRY_MS = 1000;
+export const LAST_RETRY_MS = 60_000;
+
+export function failureOf(err: unknown): SyncFailure {
+  const kind = err instanceof SyncError ? err.kind : err instanceof TypeError ? "network" : "other";
+  if (kind === "network") return { kind: "offline" };
+  if (kind === "auth") return { kind: "auth" };
+  return { kind: kind === "forbidden" || kind === "not-found" ? "forbidden" : "error", message: err instanceof Error ? err.message : String(err) };
+}
 
 export interface SceneSyncOptions {
   sceneId: string;
@@ -87,12 +100,12 @@ export class SceneSync {
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
-  private retryDelay = 1000;
+  private retryDelay = FIRST_RETRY_MS;
   private firstUnsaved: number | undefined;
   private pushing: Promise<void> | null = null;
   private status: SyncStatus = { kind: "loading" };
-  private failure: null | { kind: "offline" } | { kind: "error"; message: string } | { kind: "forbidden"; message: string } =
-    null;
+  /** Why the last attempt failed; kept while retrying, so the state shown doesn't flicker. */
+  private failure: SyncFailure | null = null;
 
   constructor(private readonly opts: SceneSyncOptions) {}
 
@@ -188,7 +201,7 @@ export class SceneSync {
 
   /** Pull everything newer than our cursor, page by page. */
   async pull(): Promise<void> {
-    if (!this.scene.createdRemotely) return;
+    if (!this.scene?.createdRemotely) return;
     const limit = this.opts.pullPageSize ?? 1000;
     try {
       const accepted: SyncElement[] = [];
@@ -205,7 +218,12 @@ export class SceneSync {
       this.scene.cursor = Math.max(this.scene.cursor, after.seq);
       await this.saveNow();
       if (accepted.length) this.opts.onRemote(dedupeLast(accepted));
-      if (this.failure?.kind !== "forbidden") this.failure = null;
+      if (!this.pendingCount()) this.failure = null;
+      else if (this.failure?.kind === "offline" || this.failure?.kind === "auth") {
+        // The server answers again: send what was waiting.
+        this.failure = null;
+        this.schedulePush();
+      }
       this.emitStatus();
     } catch (err) {
       this.handleError(err);
@@ -221,10 +239,22 @@ export class SceneSync {
     return this.pushing;
   }
 
-  /** Call when connectivity returns. */
+  /** Call when connectivity returns, or to try again now. */
   async reconnect() {
-    this.retryDelay = 1000;
+    this.retryDelay = FIRST_RETRY_MS;
+    await this.retry();
+  }
+
+  /** Try again now if the last attempt failed. */
+  async recover() {
+    if (this.failure) await this.reconnect();
+  }
+
+  private async retry() {
+    clearTimeout(this.retryTimer);
     await this.flush();
+    // The push failed again, and its next retry is set: a pull would only fail the same way.
+    if (this.failure && this.failure.kind !== "forbidden" && this.pendingCount()) return;
     await this.pull();
   }
 
@@ -271,7 +301,7 @@ export class SceneSync {
       this.emitStatus();
       return;
     }
-    this.setStatus({ kind: "syncing", count: this.pendingCount() });
+    if (!this.failure) this.setStatus({ kind: "syncing", count: this.pendingCount() });
     try {
       if (!this.scene.createdRemotely) {
         await this.opts.transport.createScene(this.scene);
@@ -284,37 +314,33 @@ export class SceneSync {
         if (!chunk.length && !sendAppState) break;
         const { rejected } = await this.opts.transport.push(this.opts.sceneId, chunk, sendAppState);
         for (const el of chunk) this.scene.synced[el.id] = { version: el.version, versionNonce: el.versionNonce };
-        if (sendAppState) this.scene.appStateDirty = false;
+        // Changed again while this was on its way: still to be sent.
+        if (sendAppState && this.scene.appState === sendAppState) this.scene.appStateDirty = false;
         if (rejected.length) {
           const accepted = this.mergeRemote(rejected);
           if (accepted.length) this.opts.onRemote(accepted);
         }
       }
-      this.retryDelay = 1000;
+      this.retryDelay = FIRST_RETRY_MS;
       this.failure = null;
-      await this.saveNow();
+      // The server has it; a full or closed local database is no failed save.
+      await this.saveNow().catch(() => {});
       this.emitStatus();
       this.opts.onPushed?.();
     } catch (err) {
-      await this.saveNow();
+      await this.saveNow().catch(() => {});
       this.handleError(err);
     }
   }
 
   private handleError(err: unknown) {
-    if (err instanceof SyncError && (err.kind === "forbidden" || err.kind === "not-found")) {
-      this.failure = { kind: "forbidden", message: err.message };
-      this.emitStatus();
-      return;
-    }
-    const network = err instanceof SyncError ? err.kind === "network" : err instanceof TypeError;
-    this.failure = network
-      ? { kind: "offline" }
-      : { kind: "error", message: err instanceof Error ? err.message : String(err) };
+    this.failure = failureOf(err);
     this.emitStatus();
     clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(() => void this.reconnect(), this.retryDelay);
-    this.retryDelay = Math.min(this.retryDelay * 2, 60_000);
+    // Confirmed by the server: the next edit, or "Try again", asks once more.
+    if (this.failure.kind === "forbidden") return;
+    this.retryTimer = setTimeout(() => void this.retry(), this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, LAST_RETRY_MS);
   }
 
   private schedulePush() {
@@ -343,10 +369,7 @@ export class SceneSync {
   private emitStatus() {
     if (this.opts.readOnly) return this.setStatus({ kind: "readonly" });
     const count = this.pendingCount();
-    const f = this.failure;
-    if (f?.kind === "forbidden") return this.setStatus({ kind: "forbidden", count, message: f.message });
-    if (f?.kind === "offline") return this.setStatus({ kind: "offline", count });
-    if (f?.kind === "error") return this.setStatus({ kind: "error", count, message: f.message });
+    if (this.failure) return this.setStatus({ ...this.failure, count });
     this.setStatus(count ? { kind: "pending", count } : { kind: "synced" });
   }
 

@@ -147,6 +147,7 @@ function BoardName({ name, canRename, onRename, request }: { name: string; canRe
 /** Top right: who's here, whether it's saved, history, sharing and the board menu. */
 export function BoardActions({
   status,
+  onStatus,
   peers,
   narrow,
   onShare,
@@ -158,6 +159,8 @@ export function BoardActions({
   onPresent,
 }: {
   status: SyncStatus;
+  /** Pressing the save state while saving is in trouble. */
+  onStatus?: () => void;
   peers: Peer[];
   narrow: boolean;
   onShare?: () => void;
@@ -190,7 +193,7 @@ export function BoardActions({
         </>
       )}
       <Presence peers={peers} />
-      <SyncState status={status} compact={narrow} />
+      <SyncState status={status} compact={narrow} onOpen={onStatus} />
       {onHistory && !narrow && (
         <IconButton
           tone="inst"

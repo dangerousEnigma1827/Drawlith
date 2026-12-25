@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SceneRole } from "@/features/editor/board-editor";
 import { BoardActions, BoardChip } from "@/features/editor/chrome/corners";
 import { MOD } from "@/features/editor/chrome/keys";
+import { SaveNotice, useSaveNotice } from "@/features/editor/save-notice";
 import { HistoryPanel } from "@/features/editor/history-panel";
 import { ShareDialog } from "@/features/editor/share-dialog";
 import { PageSwitch } from "@/features/pages/page-navigator";
@@ -22,6 +23,7 @@ import type { Workspace } from "@/features/scenes/api";
 import { colorFor, type Peer } from "@/features/sync/realtime";
 import type { SyncStatus } from "@/features/sync/scene-sync";
 import { kv } from "@/lib/local/db";
+import { download } from "@/lib/download";
 import { useMedia } from "@/lib/use-media";
 import { useTheme } from "@/lib/theme";
 import { IconButton } from "@/ui/button";
@@ -55,6 +57,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
   const narrow = useMedia("(max-width: 899px)");
   const wide = useMedia("(min-width: 1320px)");
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
+  const saveNotice = useSaveNotice(status);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [ready, setReady] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -265,6 +268,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
         />
         <BoardActions
           status={status}
+          onStatus={saveNotice.toggle}
           peers={peers}
           narrow={narrow}
           onShare={role === "owner" ? () => setDialog("share") : undefined}
@@ -274,6 +278,14 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
         />
       </div>
 
+      {saveNotice.open && (
+        <SaveNotice
+          status={status}
+          onRetry={() => sync.retry()}
+          onDownload={() => editor && download(new Blob([`<!doctype html><meta charset="utf-8">${editor.getHTML()}`], { type: "text/html" }), `${title || "document"}.html`)}
+          onClose={saveNotice.close}
+        />
+      )}
       {dialog === "find" && editor && <FindBar editor={editor} canReplace={canEdit} onClose={() => setDialog(null)} />}
 
       <div className="mx-auto flex max-w-[1240px] justify-center gap-10 px-0 pt-20 pb-24 sm:px-6">

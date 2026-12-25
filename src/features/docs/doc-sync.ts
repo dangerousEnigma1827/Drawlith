@@ -6,8 +6,8 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as Y from "yjs";
 import type { Peer } from "@/features/sync/realtime";
-import { SyncError, type SyncStatus } from "@/features/sync/scene-sync";
-import { toSyncError } from "@/features/sync/supabase-transport";
+import { failureOf, FIRST_RETRY_MS, LAST_RETRY_MS, type SyncFailure, type SyncStatus } from "@/features/sync/scene-sync";
+import { explainFailure, onRecovery } from "@/features/sync/supabase-transport";
 import { kv } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
 
@@ -47,7 +47,11 @@ export class DocSync {
   private edits: RealtimeChannel | null = null;
   private editsJoined = false;
   private closed = false;
-  private online = true;
+  /** Why the last attempt failed; kept while retrying. */
+  private failure: SyncFailure | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = FIRST_RETRY_MS;
+  private stopRecovery: (() => void) | null = null;
 
   constructor(private o: DocSyncOptions) {}
 
@@ -64,21 +68,59 @@ export class DocSync {
     if (!this.closed) this.o.onStatus(s);
   }
 
+  /** The save state as it is now. */
+  private report() {
+    const count = this.stored.pending ? 1 : 0;
+    if (!this.o.canEdit) this.status({ kind: "readonly" });
+    else if (this.failure) this.status({ ...this.failure, count });
+    else this.status(count ? { kind: "pending", count } : { kind: "synced" });
+  }
+
+  private fail(err: unknown) {
+    this.failure = failureOf(err);
+    this.report();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.failure.kind === "forbidden" || this.closed) return;
+    this.retryTimer = setTimeout(() => void this.sync(), this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, LAST_RETRY_MS);
+  }
+
+  private succeed() {
+    this.failure = null;
+    this.retryDelay = FIRST_RETRY_MS;
+  }
+
+  /** A push also pulls whatever it finds missing. */
+  private sync() {
+    return this.stored.pending ? this.push() : this.pull();
+  }
+
+  /** Try again now. */
+  async retry() {
+    if (this.closed) return;
+    this.retryDelay = FIRST_RETRY_MS;
+    await this.sync();
+  }
+
   async open() {
     this.local = new IndexeddbPersistence(`drawlith-doc:${this.o.userId}:${this.o.pageId}`, this.doc);
     await this.local.whenSynced;
     this.stored = (await kv.get<Stored>(this.key)) ?? { cursor: 0, pending: null };
+    if (this.closed) return;
     this.doc.on("update", this.onUpdate);
     this.awareness.on("update", this.onAwareness);
     window.addEventListener("online", this.onOnline);
+    this.stopRecovery = onRecovery(() => {
+      if (this.failure) void this.retry();
+    });
     await this.pull();
     void this.join();
-    if (this.stored.pending) this.schedule(0);
-    else this.status(this.o.canEdit ? (this.online ? { kind: "synced" } : { kind: "offline", count: 0 }) : { kind: "readonly" });
+    this.report();
+    if (this.stored.pending && !this.failure) this.schedule(0);
   }
 
   private onOnline = () => {
-    void this.pull().then(() => this.schedule(0));
+    void this.retry();
   };
 
   private onUpdate = (update: Uint8Array, origin: unknown) => {
@@ -92,7 +134,7 @@ export class DocSync {
     if (this.editsJoined && update.length * 1.4 < MAX_BROADCAST) {
       void this.edits?.send({ type: "broadcast", event: "y", payload: { u: toBase64(update) } });
     }
-    this.status({ kind: "pending", count: 1 });
+    this.report();
     this.schedule(PUSH_DELAY);
   };
 
@@ -107,30 +149,23 @@ export class DocSync {
     if (this.pushing || !this.stored.pending || this.closed) return;
     this.pushing = true;
     const sent = this.stored.pending;
-    this.status({ kind: "syncing", count: 1 });
+    if (!this.failure) this.status({ kind: "syncing", count: 1 });
     try {
       const { data, error } = await supabase().rpc("push_doc_update", { p_scene: this.o.pageId, p_update: sent, p_text: this.o.text() });
-      if (error) throw toSyncError(error);
+      if (error) throw await explainFailure(error, this.o.pageId, this.o.userId);
       const seq = Number(data);
       // Anything typed while this was in flight stays pending.
       const pending = this.stored.pending === sent ? null : this.stored.pending;
       const contiguous = seq === this.stored.cursor + 1;
       this.stored = { cursor: contiguous ? seq : this.stored.cursor, pending };
       await kv.set(this.key, this.stored);
-      this.online = true;
+      this.succeed();
       if (!contiguous) await this.pull();
-      if (pending) this.schedule(PUSH_DELAY);
-      else this.status({ kind: "synced" });
+      this.report();
+      // Read again: typing during any of the waits above found a push under way and didn't start one.
+      if (this.stored.pending && !this.failure) this.schedule(PUSH_DELAY);
     } catch (e) {
-      const err = e instanceof SyncError ? e : new SyncError(String(e), "other");
-      if (err.kind === "network") {
-        this.online = false;
-        this.status({ kind: "offline", count: 1 });
-      } else if (err.kind === "forbidden") this.status({ kind: "forbidden", count: 1, message: err.message });
-      else {
-        this.status({ kind: "error", count: 1, message: err.message });
-        this.schedule(5000);
-      }
+      this.fail(e);
     } finally {
       this.pushing = false;
     }
@@ -147,7 +182,7 @@ export class DocSync {
           .gt("seq", this.stored.cursor)
           .order("seq")
           .limit(500);
-        if (error) throw toSyncError(error);
+        if (error) throw await explainFailure(error, this.o.pageId, this.o.userId);
         if (!data.length) break;
         Y.transact(this.doc, () => data.forEach((r) => Y.applyUpdate(this.doc, fromBase64(r.data), REMOTE)), REMOTE);
         this.pulled += data.length;
@@ -155,13 +190,15 @@ export class DocSync {
         await kv.set(this.key, this.stored);
         if (data.length < 500) break;
       }
-      this.online = true;
+      if (this.failure && (!this.stored.pending || this.failure.kind === "offline" || this.failure.kind === "auth")) {
+        // The server answers again: send what was waiting.
+        this.succeed();
+        this.report();
+        if (this.stored.pending) this.schedule(0);
+      }
       if (this.o.canEdit && this.pulled >= COMPACT_AFTER) await this.compact();
     } catch (e) {
-      if (e instanceof SyncError && e.kind === "network") {
-        this.online = false;
-        if (this.o.canEdit) this.status({ kind: "offline", count: this.stored.pending ? 1 : 0 });
-      }
+      this.fail(e);
     }
   }
 
@@ -235,6 +272,8 @@ export class DocSync {
 
   async close() {
     if (this.timer) clearTimeout(this.timer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.stopRecovery?.();
     // Last changes go out before the page closes (the push keeps running after it).
     if (this.stored.pending) void this.push();
     this.closed = true;

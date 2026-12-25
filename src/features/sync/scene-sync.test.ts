@@ -9,6 +9,8 @@ class FakeServer {
   rows = new Map<string, { el: SyncElement; seq: number }>();
   online = true;
   forbidden = false;
+  signedOut = false;
+  pushes = 0;
 
   transport(): SceneTransport {
     return {
@@ -17,6 +19,7 @@ class FakeServer {
         this.scenes.add(s.id);
       },
       push: async (_id, elements) => {
+        this.pushes++;
         this.check();
         this.seq++;
         for (const el of elements) {
@@ -43,6 +46,7 @@ class FakeServer {
 
   private check() {
     if (!this.online) throw new SyncError("offline", "network");
+    if (this.signedOut) throw new SyncError("No usable session", "auth");
     if (this.forbidden) throw new SyncError("no access", "forbidden");
   }
 }
@@ -195,6 +199,84 @@ describe("SceneSync", () => {
     await a.sync.flush();
     expect(a.sync.getStatus()).toMatchObject({ kind: "forbidden", count: 1 });
     vi.useRealTimers();
+  });
+
+  it("saves again once access is back", async () => {
+    const server = new FakeServer();
+    const a = makeClient(server);
+    await a.open();
+    server.forbidden = true;
+    a.edit("1");
+    await a.sync.flush();
+    server.forbidden = false;
+    await a.sync.recover();
+    expect(a.sync.getStatus().kind).toBe("synced");
+    expect(server.rows.size).toBe(1);
+  });
+
+  it("a sign-in that can't be renewed for a moment is no lost access, and leaves nothing behind", async () => {
+    const server = new FakeServer();
+    const a = makeClient(server);
+    await a.open();
+    server.signedOut = true;
+    await a.sync.pull(); // waking up, with nothing to save
+    expect(a.sync.getStatus()).toEqual({ kind: "auth", count: 0 });
+    server.signedOut = false;
+    await a.sync.recover();
+    expect(a.sync.getStatus().kind).toBe("synced");
+    await a.sync.pause();
+  });
+
+  it("retries with growing pauses, keeps showing why, and then saves", async () => {
+    vi.useFakeTimers();
+    try {
+      const server = new FakeServer();
+      const a = makeClient(server);
+      await a.open();
+      server.signedOut = true;
+      a.edit("1");
+      a.statuses.length = 0;
+      await a.sync.flush();
+      await vi.advanceTimersByTimeAsync(7500); // retries after 1, 2 and 4 seconds
+      expect(server.pushes).toBe(4);
+      expect(a.statuses).toEqual(["syncing", "auth", "auth", "auth", "auth"]);
+      server.signedOut = false;
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(a.sync.getStatus().kind).toBe("synced");
+      expect(server.rows.size).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends a board setting changed again while the first change was on its way", async () => {
+    const sent: unknown[] = [];
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const sync = new SceneSync({
+      sceneId: "s1",
+      store: new MemoryStore(),
+      transport: {
+        createScene: async () => {},
+        push: async (_id, _elements, appState) => {
+          sent.push(appState);
+          await held;
+          return { seq: sent.length, rejected: [] };
+        },
+        pull: async () => ({ elements: [], seqs: [] }),
+      },
+      onRemote: () => {},
+      onStatus: () => {},
+    });
+    await sync.open({ name: "x", folderId: null, createdRemotely: true });
+    sync.localChange([], { gridSize: 10 });
+    const first = sync.flush();
+    sync.localChange([], { gridSize: 20 });
+    release();
+    await first;
+    await sync.flush();
+    expect(sent).toEqual([{ gridSize: 10 }, { gridSize: 20 }]);
+    expect(sync.getStatus().kind).toBe("synced");
   });
 
   it("records elements that vanish from the editor (scene replaced) as deletions", async () => {

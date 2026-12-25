@@ -76,11 +76,11 @@ async function resolvePage(sceneId: string, wantsNew: boolean, folderParam: stri
   }
   try {
     const sb = supabase();
-    const [{ data: r, error: roleErr }, { data: row }] = await Promise.all([
+    const [{ data: r, error: roleErr }, { data: row, error: rowErr }] = await Promise.all([
       sb.rpc("scene_role", { p_scene: sceneId }),
       sb.from("scenes").select("name, folder_id, app_state, kind").eq("id", sceneId).maybeSingle(),
     ]);
-    if (roleErr) throw roleErr;
+    if (roleErr ?? rowErr) throw roleErr ?? rowErr;
     if (!r || !row) {
       if (wantsNew) return { kind: "ready", props: { sceneId, role: "owner", isNew: true, initialName: "Untitled", folderId: folderParam } };
       return { kind: "missing" };
@@ -123,7 +123,7 @@ function Board({ id, params }: { id: string; params: URLSearchParams }) {
   const [state, setState] = useState<BoardState>({ kind: "loading" });
 
   useEffect(() => {
-    if (session.status === "signed-out") router.replace(`/login`);
+    if (session.status === "signed-out") router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
   }, [session.status, router]);
 
   useEffect(() => {

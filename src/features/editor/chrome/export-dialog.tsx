@@ -3,6 +3,7 @@
 import { exportToBlob, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useRef, useState } from "react";
+import { download } from "@/lib/download";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { exportPdf } from "../export-pdf";
@@ -17,14 +18,6 @@ const FORMATS: [Format, string, string][] = [
   ["pdf", "PDF", "A page per frame"],
   ["file", "Board file", "Editable .excalidraw"],
 ];
-
-function download(blob: Blob, filename: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 function pick(api: ExcalidrawImperativeAPI, selectionOnly: boolean) {
   const all = api.getSceneElements();
