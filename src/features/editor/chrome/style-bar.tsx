@@ -6,7 +6,7 @@ import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger } 
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
-import { canFit, fitOf } from "../autosize";
+import { canFit, modeOf, spills, type FitMode } from "../autosize";
 import { isNoteDecoration, NOTE_COLORS, selectedNote } from "../sticky-note";
 import { canRound } from "../finish";
 import { isTextBox, selectedContainer } from "../containers";
@@ -138,6 +138,8 @@ function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
     types,
     texts,
     textEls: texts.length ? texts : sel,
+    /** Shapes with text in them. A library shape's is in its hidden box, which is left out of `sel`. */
+    fitting: ui.selected.filter(canFit),
     shapes,
     pen,
     value,
@@ -816,16 +818,23 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
         onPick={(v) => run("changeTextAlign", v)}
       />
       {m.texts.length > 0 && <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />}
-      {m.sel.some(canFit) && (
-        <Options
-          title={m.box ? "Size" : "Shape size"}
-          value={common(m.sel.filter(canFit), (e) => (fitOf(e) ? "fit" : "fixed"), "fixed")}
+      {m.fitting.length > 0 && (
+        <Options<FitMode>
+          title="Text fitting"
+          value={common(m.fitting, modeOf, "auto" as FitMode)}
           options={[
-            ["fit", "Grows and shrinks with its text", <span key="f" className="text-[13px] font-medium">Auto-fit</span>],
-            ["fixed", "Keeps the size you give it", <span key="x" className="text-[13px] font-medium">Fixed</span>],
+            ["auto", "Auto resize", <span key="a" className="text-[13px] font-medium">Auto</span>, "The shape takes the size its text needs."],
+            ["keep", "Preserve shape", <span key="k" className="text-[13px] font-medium">Preserve</span>, "Grows with its text and keeps its proportions."],
+            ["fixed", "Fixed size", <span key="f" className="text-[13px] font-medium">Fixed</span>, "Never changes size. Text that is too long runs past the bottom."],
           ]}
-          onPick={(v) => run("drawlith:fit", v === "fit")}
-        />
+          onPick={(v) => run("drawlith:fit", v)}
+        >
+          {m.texts.some((t) => t.type === "text" && m.fitting.some((c) => c.id === t.containerId && spills(c, t))) && (
+            <p role="status" className="mt-2 text-[13px] text-muted">
+              This text is longer than its shape. Make the shape bigger, or choose Preserve.
+            </p>
+          )}
+        </Options>
       )}
       {m.texts.some((t) => t.type === "text" && t.containerId) && (
         <Options

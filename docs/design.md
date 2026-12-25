@@ -167,7 +167,16 @@ the top left. The note keeps its width and grows downwards as you write.
 Any rectangle you write in fits its text (`src/features/editor/autosize.ts`): it grows wider with
 the longest line up to 480px, then wraps and grows taller, and shrinks back as text goes, never
 below the size you drew. Widths come from canvas text metrics in the real font, the same way the
-engine measures. Dragging a side fixes the width you chose (height still fits); *Shape size* in
-the properties panel switches between *Fit text* and *Fixed*. The setting is stored on the shape
+engine measures. Dragging a side fixes the width you chose (height still fits).
+
+*Text fitting* in the properties panel, shown for any shape with text in it, has three modes.
+*Auto* is the above. *Preserve* grows a shape by scaling it, so a circle stays a circle and a
+hexagon regular; it is what circles, regular polygons, stars and hearts start with. *Fixed* never
+changes the size: text wraps, and when there is too much it starts at the top and runs past the
+bottom edge, whole and at its own size, and the panel says so. Text stays inside the outline, in the
+largest level rectangle that fits it (`roomIn` in `shapes.ts`). Preserved shapes grow around their
+middle. Shapes with text from before the modes existed behave as they did until one is chosen.
+
+The setting is stored on the shape
 (`customData.drawlithFit`), so it syncs, exports and undoes with the typing that caused it. Text
 inside shapes has 12px padding (the engine's 5px is raised by `scripts/patch-excalidraw.mjs`).

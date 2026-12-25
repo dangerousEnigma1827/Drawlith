@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@excalidraw/excalidraw", () => ({ convertToExcalidrawElements: (s: object[]) => s, newElementWith: (e: object, p: object) => ({ ...e, ...p }) }));
-const { geometryOf, regular, SHAPES, shapeById, shapeElements, withSides, keepBoxesHidden, takesFill } = await import("./shapes");
+const { geometryOf, regular, roomFor, roomIn, scalePart, SHAPES, shapeById, shapeElements, withSides, keepBoxesHidden, takesFill } = await import("./shapes");
 
 const style = { currentItemStrokeColor: "#1b1d23", currentItemBackgroundColor: "#ffd43b", currentItemFillStyle: "solid", currentItemStrokeWidth: 2, currentItemStrokeStyle: "solid", currentItemRoughness: 1, currentItemOpacity: 100, currentItemRoundness: "sharp" } as never;
 
@@ -28,6 +28,23 @@ describe("shape library", () => {
     expect(els[0]).toMatchObject({ backgroundColor: "#ffd43b", customData: { drawlithShape: { kind: "hexagon", sides: 6 } } });
     expect(els[1]).toMatchObject({ strokeColor: "transparent", backgroundColor: "transparent", customData: { drawlithHidden: true, drawlithLabel: true } });
     expect(new Set(els.map((e) => (e.groupIds as string[])[0])).size).toBe(1);
+  });
+  it("finds the room for text inside an outline", () => {
+    const square = roomIn([[0, 0], [1, 0], [1, 1], [0, 1]]);
+    [0, 0, 1, 1].forEach((v, i) => expect(square[i]).toBeCloseTo(v, 2));
+    // The largest rectangle in a triangle is half as wide and half as high, on its base.
+    const triangle = roomIn([[0.5, 0], [1, 1], [0, 1]]);
+    [0.25, 0.5, 0.5, 0.5].forEach((v, i) => expect(triangle[i]).toBeCloseTo(v, 2));
+  });
+  it("scales an outline with its text box, keeping both around one middle", () => {
+    const made = shapeElements(shapeById("hexagon")!, 10, 20, 140, 120, style) as never as { x: number; y: number; width: number; height: number; points: number[][] }[];
+    const [line, box] = made.map((e) => ({ angle: 0, ...e })) as never as Parameters<typeof scalePart>[0][];
+    const room = roomFor(box, [line])!;
+    expect(room[0] + room[2] / 2).toBeCloseTo(0.5, 2);
+    const big = scalePart(line, box, 2, 2) as never as (typeof made)[number];
+    const xs = big.points.map((p) => p[0] + big.x);
+    const ys = big.points.map((p) => p[1] + big.y);
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(Math.round)).toEqual([-60, 220, -40, 200]);
   });
   it("keeps native shapes native", () => {
     const els = shapeElements(SHAPES.find((s) => s.id === "decision")!, 0, 0, 170, 110, style) as never as Record<string, unknown>[];

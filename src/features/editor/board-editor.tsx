@@ -52,7 +52,7 @@ import { loadLibrary, saveLibrary } from "./library";
 import { activateRichBlock, insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
 import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
-import { canFit, fitScene, hugging, PAD, rewrap } from "./autosize";
+import { canFit, fitScene, PAD, rewrap, withMode, type FitMode } from "./autosize";
 import { installClickToEdit } from "./click-to-edit";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
@@ -76,7 +76,7 @@ import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
-import { moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
+import { commit, followFitted, moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
 import { setOpacity, setCorners, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
 import { applyLook, copiedLook, copyLook, lookOf, type Look } from "./look";
 import { assetsOf, openAssets, putAsset } from "./assets";
@@ -748,6 +748,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           if (!fitted) return;
           const swap = new Map(fitted.map((e) => [e.id, e]));
           api.updateScene({ elements: now.map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+          if (engineRef.current) followFitted(engineRef.current, fitted);
         });
       }
       if (canEdit) containerChores(elements, appState);
@@ -1019,11 +1020,10 @@ export default function BoardEditor(props: BoardEditorProps) {
         return apply(now.filter((e) => ids[e.id] && isTextBox(e)).flatMap((c) => reink(c, now)), CaptureUpdateAction.EVENTUALLY);
       }
       if (action === "drawlith:fit") {
+        // The mode and the size it leads to are one undo step.
         const ids = api.getAppState().selectedElementIds;
-        const elements = api.getSceneElementsIncludingDeleted().map((e) =>
-          ids[e.id] && canFit(e) ? newElementWith(e, { customData: { ...e.customData, drawlithFit: value ? (isNoteSheet(e) ? { ...NOTE_FIT } : hugging(e)) : false } }) : e,
-        );
-        return api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        const all = api.getSceneElementsIncludingDeleted();
+        return commit(engine, true, all.filter((e) => ids[e.id] && !e.locked && canFit(e)).map((e) => withMode(e, value as FitMode, all, isNoteSheet(e) ? NOTE_FIT : undefined)));
       }
       native(action, value);
     },
