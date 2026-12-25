@@ -1219,9 +1219,9 @@ export default function BoardEditor(props: BoardEditorProps) {
     try {
       await keepHome(sceneId, reset ? null : readView(api.getAppState()));
       setHasHome(!reset);
-      api.setToast({ message: reset ? "This page now opens where its content begins." : "This page now opens at this view.", duration: TOAST_MS.info, closable: true });
+      api.setToast({ message: reset ? "Starting view reset. This page opens where its content begins." : "Starting view set. This page now opens here.", duration: TOAST_MS.info, closable: true });
     } catch {
-      return api.setToast({ message: "Home couldn't be saved on this device.", duration: TOAST_MS.error, closable: true });
+      return api.setToast({ message: "The starting view couldn't be saved on this device.", duration: TOAST_MS.error, closable: true });
     }
     refocus();
     if (!me.isGuest) void pushHome(sceneId).catch(() => {});
@@ -1351,9 +1351,9 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("zoom-out", "Zoom out", () => run("zoomOut"), "minus", `${MOD}−`);
     add("zoom-reset", "Zoom to 100%", () => run("resetZoom"), "search", `${SHIFT}0`);
     add("zoom-fit", "Fit everything", () => run("zoomToFit"), "fit", `${SHIFT}1`);
-    add("home", "Go to Home", () => void goHome(), "home", undefined, "start beginning view position");
-    add("set-home", "Set current view as Home", () => void setHome(), "home", undefined, "start opening view position");
-    if (hasHome) add("reset-home", "Reset Home View", () => void setHome(true), undefined, undefined, "remove clear automatic start position");
+    add("home", "Go to start", () => void goHome(), "home", undefined, "home starting beginning view position");
+    add("set-home", "Set starting view", () => void setHome(), "home", undefined, "home current opens position");
+    if (hasHome) add("reset-home", "Reset starting view", () => void setHome(true), undefined, undefined, "home remove clear automatic position");
     add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
     add("snap-grid", "Snap to grid on or off", toggleSnapToGrid, "magnet");
     add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
@@ -1417,9 +1417,9 @@ export default function BoardEditor(props: BoardEditorProps) {
     // The zoom menu has these where there is room for it.
     ...(narrow
       ? ([
-          { id: "home", label: "Go to Home", icon: "home" },
-          { id: "set-home", label: "Set current view as Home" },
-          ...(hasHome ? ([{ id: "reset-home", label: "Reset Home View" }] as const) : []),
+          { id: "home", label: "Go to start", icon: "home" },
+          { id: "set-home", label: "Set starting view" },
+          ...(hasHome ? ([{ id: "reset-home", label: "Reset starting view" }] as const) : []),
         ] as const)
       : []),
     "separator",

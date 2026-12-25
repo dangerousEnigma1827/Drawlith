@@ -38,7 +38,7 @@ library, with Excalidraw's hand-drawn look or clean lines. Drawlith adds sticky 
 boxes (`B`), shapes that grow with the text you type in them, list shortcuts, code blocks with
 syntax highlighting, an outline of everything on the board, find on board (`Ctrl+F`), a command
 palette (`Ctrl+/`) and a present mode that shows each frame full screen. Boards open where their content
-begins, or at a Home view you choose for each page.
+begins, or at a starting view you choose for each page.
 
 <img src="docs/screenshots/properties.webp" alt="A selected sticky note with the style bar and the properties panel" width="100%">
 

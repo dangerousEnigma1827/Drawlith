@@ -318,7 +318,7 @@ export function ViewControls({
             <Tip
               placement="top"
               title="Zoom"
-              hint="Fit everything, go back to 100%, or go to your Home view."
+              hint="Fit everything, go back to 100%, or go to the start. Choose where this board opens."
             />
           </TooltipTrigger>
           <Popover
@@ -367,25 +367,25 @@ export function ViewControls({
               <Separator className="mx-2.5 my-1 border-t border-rule" />
               <MenuItem
                 id="home"
-                textValue="Go to Home"
+                textValue="Go to start"
                 className={menuItemClass()}
               >
-                <MenuRow label="Go to Home" icon="home" />
+                <MenuRow label="Go to start" icon="home" />
               </MenuItem>
               <MenuItem
                 id="set-home"
-                textValue="Set current view as Home"
+                textValue="Set starting view"
                 className={menuItemClass()}
               >
-                <MenuRow label="Set current view as Home" />
+                <MenuRow label="Set starting view" />
               </MenuItem>
               {onResetHome && (
                 <MenuItem
                   id="reset-home"
-                  textValue="Reset Home View"
+                  textValue="Reset starting view"
                   className={menuItemClass()}
                 >
-                  <MenuRow label="Reset Home View" />
+                  <MenuRow label="Reset starting view" />
                 </MenuItem>
               )}
             </Menu>
