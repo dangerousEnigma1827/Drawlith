@@ -8,7 +8,7 @@ import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icons";
-import { resumeWatchers, suspendWatchers } from "./drawing-source";
+import { framesOf, resumeWatchers, suspendWatchers } from "./drawing-source";
 
 const BoardEditor = dynamic(() => import("@/features/editor/board-editor"), {
   ssr: false,
@@ -28,9 +28,16 @@ export function DrawingPicker({
   docId: string;
   docTitle: string;
   canvases: Page[];
-  onPick(pageId: string): void;
+  onPick(pageId: string, frameId?: string): void;
   onClose(): void;
 }) {
+  /** The canvas chosen, when it has frames to choose from. */
+  const [chosen, setChosen] = useState<{ page: Page; frames: { id: string; name: string }[] } | null>(null);
+  const choose = async (page: Page) => {
+    const frames = await framesOf(page.id).catch(() => []);
+    if (frames.length) setChosen({ page, frames });
+    else onPick(page.id);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
@@ -42,8 +49,26 @@ export function DrawingPicker({
       setBusy(false);
     }
   };
+  if (chosen)
+    return (
+      <Dialog title={`What to show of “${chosen.page.title}”`} description="It stays live: change it on the canvas and it changes here." onClose={onClose}>
+        <ul className="max-h-80 overflow-auto rounded-[10px] border border-rule">
+          {[{ id: undefined, name: "The whole canvas" }, ...chosen.frames].map((f) => (
+            <li key={f.id ?? "all"} className="border-b border-rule last:border-0">
+              <button type="button" onClick={() => onPick(chosen.page.id, f.id)} className="flex h-11 w-full items-center gap-2.5 px-3 text-left text-[14px] hover:bg-paper-2">
+                <Icon name={f.id ? "frame" : "canvasPage"} size={16} className="text-muted" />
+                <span className="truncate">{f.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <Button className="mt-4" variant="quiet" size="sm" onClick={() => setChosen(null)}>
+          Back
+        </Button>
+      </Dialog>
+    );
   return (
-    <Dialog title="Add a drawing" description="Draw here, or show one of this board's canvases. A linked canvas stays one page: change it anywhere and it changes everywhere." onClose={onClose}>
+    <Dialog title="Add a drawing" description="Draw here, or show one of this board's canvases or a frame of it. A linked canvas stays one page: change it anywhere and it changes everywhere." onClose={onClose}>
       <button
         type="button"
         disabled={busy}
@@ -64,7 +89,7 @@ export function DrawingPicker({
           <ul className="max-h-64 overflow-auto rounded-[10px] border border-rule">
             {canvases.map((c) => (
               <li key={c.id} className="border-b border-rule last:border-0">
-                <button type="button" onClick={() => onPick(c.id)} className="flex h-11 w-full items-center gap-2.5 px-3 text-left text-[14px] hover:bg-paper-2">
+                <button type="button" onClick={() => void choose(c)} className="flex h-11 w-full items-center gap-2.5 px-3 text-left text-[14px] hover:bg-paper-2">
                   <Icon name="canvasPage" size={16} className="text-muted" />
                   <span className="truncate">{c.title}</span>
                 </button>

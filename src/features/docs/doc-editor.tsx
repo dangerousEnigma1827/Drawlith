@@ -373,9 +373,9 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
           docId={pageId}
           docTitle={title}
           canvases={pages.pages.filter((p) => p.kind === "canvas" && !p.deletedAt && !p.embeddedIn)}
-          onPick={(id) => {
+          onPick={(id, frameId) => {
             setDialog(null);
-            editor.chain().focus().insertDrawing(id).run();
+            editor.chain().focus().insertDrawing(id, frameId).run();
           }}
           onClose={() => setDialog(null)}
         />

@@ -46,6 +46,14 @@ export async function loadDrawing(pageId: string): Promise<DrawingState> {
   }
 }
 
+/** The frames of a canvas, in reading order, as they can be shown in a document. */
+export async function framesOf(pageId: string): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await supabase().from("scene_elements").select("data").eq("scene_id", pageId).eq("is_deleted", false).in("data->>type", ["frame", "magicframe"]);
+  if (error) throw error;
+  const frames = data.map((r) => r.data as unknown as SyncElement).filter(isShown) as (SyncElement & { x: number; y: number; name?: string | null })[];
+  return frames.sort((a, b) => a.y - b.y || a.x - b.x).map((f, i) => ({ id: f.id, name: f.name || `Frame ${i + 1}` }));
+}
+
 const isShown = (e: SyncElement) => !e.isDeleted && !isHiddenLayer(e);
 
 async function withFiles(pageId: string, elements: SyncElement[]) {

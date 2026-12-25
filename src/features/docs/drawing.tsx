@@ -19,7 +19,7 @@ export interface DrawingOptions {
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
-    drawing: { insertDrawing: (pageId: string) => ReturnType };
+    drawing: { insertDrawing: (pageId: string, frameId?: string) => ReturnType };
   }
 }
 
@@ -41,6 +41,8 @@ export const Drawing = Node.create<DrawingOptions>({
   addAttributes() {
     return {
       pageId: { default: null, parseHTML: (el) => el.getAttribute("data-page"), renderHTML: (a) => ({ "data-page": a.pageId }) },
+      /** Only this frame of the canvas; all of it without one. */
+      frameId: { default: null, parseHTML: (el) => el.getAttribute("data-frame"), renderHTML: (a) => (a.frameId ? { "data-frame": a.frameId } : {}) },
       height: {
         default: 380,
         parseHTML: (el) => Number(el.getAttribute("data-height")) || 380,
@@ -53,9 +55,9 @@ export const Drawing = Node.create<DrawingOptions>({
   addCommands() {
     return {
       insertDrawing:
-        (pageId) =>
+        (pageId, frameId) =>
         ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: { pageId } }),
+          commands.insertContent({ type: this.name, attrs: { pageId, frameId: frameId ?? null } }),
     };
   },
   addNodeView() {
@@ -68,6 +70,7 @@ type View = { x: number; y: number; s: number };
 function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeViewProps) {
   const opts = extension.options as DrawingOptions;
   const pageId = node.attrs.pageId as string;
+  const frameId = node.attrs.frameId as string | null;
   const height = node.attrs.height as number;
   const [state, setState] = useState<DrawingState>({ kind: "loading" });
   const [embedded, setEmbedded] = useState<boolean | null>(null);
@@ -92,6 +95,10 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
     });
   }, [pageId, reload]);
 
+  const frame = frameId && state.kind === "ready" ? state.elements.find((e) => e.id === frameId) : undefined;
+  /** The frame was deleted from its canvas. */
+  const gone = !!frameId && state.kind === "ready" && !frame;
+
   // Render (a little after the last change, so live drawing doesn't re-render every stroke).
   useEffect(() => {
     if (state.kind !== "ready") return;
@@ -100,7 +107,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
       const [{ exportToSvg }, { installEffects }] = await Promise.all([import("@excalidraw/excalidraw"), import("@/features/editor/draw-effects")]);
       installEffects();
       if (cancelled || !holder.current) return;
-      if (!state.elements.length) {
+      if (!state.elements.length || gone) {
         holder.current.replaceChildren();
         setSize(null);
         return;
@@ -109,7 +116,8 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
         elements: flattenRichBlocks(state.elements as never),
         files: Object.fromEntries(state.files.map((f) => [f.id, f])),
         appState: { viewBackgroundColor: (state.appState.viewBackgroundColor as string) ?? "#ffffff", exportBackground: false, exportWithDarkMode: false },
-        exportPadding: 24,
+        // A frame is shown as its own page, without its outline or name.
+        ...(frame ? { exportingFrame: frame as never, exportPadding: 0 } : { exportPadding: 24 }),
       });
       if (cancelled || !holder.current) return;
       const w = Number(svg.getAttribute("width")) || 1;
@@ -122,7 +130,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
       cancelled = true;
       clearTimeout(t);
     };
-  }, [state]);
+  }, [state, frame, gone]);
 
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
@@ -167,7 +175,9 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
   const resize = useRef<{ y: number; h: number } | null>(null);
   const [liveH, setLiveH] = useState<number | null>(null);
 
-  const title = state.kind === "ready" ? state.title : "";
+  const page = state.kind === "ready" ? state.title : "";
+  const frameName = frame ? (frame.name as string | null) || "Frame" : "";
+  const title = frameName || page;
   const count = state.kind === "ready" ? state.elements.length : 0;
   return (
     <NodeViewWrapper
@@ -177,7 +187,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
       <div className="flex h-11 items-center gap-1 border-b border-rule px-2" data-drag-handle="">
         <Icon name="canvasPage" size={16} className="ml-1 shrink-0 text-muted" />
         <span className="min-w-0 truncate text-[14px] font-medium">{title || "Drawing"}</span>
-        <span className="shrink-0 text-[13px] text-muted">{embedded === false ? "· Linked canvas" : ""}</span>
+        <span className="shrink-0 text-[13px] text-muted">{frame ? `· Frame in ${page}` : embedded === false ? "· Linked canvas" : ""}</span>
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           <BlockButton label="Zoom out" onPress={() => zoomAt(1 / 1.25)}>
             <Icon name="minus" size={16} />
@@ -225,7 +235,16 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
           className="absolute top-0 left-0 origin-top-left"
           style={shown ? { transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.s})` } : { visibility: "hidden" }}
         />
-        {state.kind !== "ready" || !count ? (
+        {gone ? (
+          <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center text-[14px] text-muted">
+            <p>The frame shown here was deleted from “{page}”.</p>
+            {opts.canEdit && (
+              <button type="button" onClick={() => updateAttributes({ frameId: null })} className="h-8 rounded-[7px] border border-rule-strong px-3 text-[13px] font-semibold text-[#1b1d23] hover:border-[#1b1d23]">
+                Show the whole canvas
+              </button>
+            )}
+          </div>
+        ) : state.kind !== "ready" || !count ? (
           <div className="absolute inset-0 grid place-items-center p-6 text-center text-[14px] text-muted">
             {state.kind === "loading"
               ? "Loading drawing…"
