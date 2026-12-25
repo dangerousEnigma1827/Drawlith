@@ -14,7 +14,7 @@ export function Section({ title, value, field, children }: { title?: string; val
     <section className="space-y-2.5">
       {title && (
         <div className={`flex justify-between gap-3 text-[13px] ${field ? "h-7 items-center" : "items-baseline"}`}>
-          <h3 className="font-semibold">{title}</h3>
+          <h3 className="shrink-0 font-semibold">{title}</h3>
           {field ?? (value && <span className="truncate text-muted">{value}</span>)}
         </div>
       )}

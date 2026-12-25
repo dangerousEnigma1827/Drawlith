@@ -441,13 +441,13 @@ export function PropertiesPanel({
             {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
             <ComponentControls selected={ui.selected} all={[...all.values()]} run={run} />
             {m.box && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <BoxAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />
                 {isTextBox(m.box) && <BoxAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
               </div>
             )}
             {picture && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <BoxAct icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />
                 <BoxAct icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />
               </div>
@@ -579,7 +579,7 @@ export function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconNam
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 text-[14px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 px-3 whitespace-nowrap text-[14px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
       >
         <Icon name={icon} size={16} /> {label}
       </AriaButton>
