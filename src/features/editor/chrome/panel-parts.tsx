@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
+import { Icon } from "@/ui/icons";
 
 /** Parts of the properties panel that more than one group of controls uses. */
 
@@ -29,6 +30,7 @@ export function Options<T extends string | number>({
   onPick,
   field,
   cols,
+  children,
 }: {
   title: string;
   value: T | null;
@@ -37,6 +39,8 @@ export function Options<T extends string | number>({
   field?: ReactNode;
   /** Laid out in this many columns instead of one row. */
   cols?: number;
+  /** More about the choice, below it. */
+  children?: ReactNode;
 }) {
   const current = options.find(([v]) => v === value)?.[1] ?? (value === null ? "Mixed" : "");
   return (
@@ -61,7 +65,32 @@ export function Options<T extends string | number>({
           );
         })}
       </div>
+      {children}
     </Section>
+  );
+}
+
+/** A section folded away until you want it; it stays as you leave it. */
+export function Fold({ title, id, children }: { title: string; id: string; children: ReactNode }) {
+  const key = `drawlith:${id}-open`;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) === "on");
+  return (
+    <section>
+      <h3>
+        <AriaButton
+          aria-expanded={open}
+          onPress={() => {
+            localStorage.setItem(key, open ? "off" : "on");
+            setOpen(!open);
+          }}
+          className="-mx-2 flex h-8 w-[calc(100%+16px)] items-center justify-between rounded-[7px] px-2 text-[13px] font-semibold outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+        >
+          {title}
+          <Icon name="down" size={16} className={`text-muted ${open ? "rotate-180" : ""}`} />
+        </AriaButton>
+      </h3>
+      {open && <div className="mt-1.5">{children}</div>}
+    </section>
   );
 }
 

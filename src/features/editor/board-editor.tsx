@@ -61,6 +61,8 @@ import { OutlinePanel, type LeftTab } from "./chrome/outline-panel";
 import { addFrame, clearSlideOrder, moveSlide, skipSlide, type FrameSize } from "./frame-actions";
 import { isFrame } from "./frames";
 import { installEffects } from "./draw-effects";
+import { fxOf, withFx } from "./effects";
+import { setFx, type FxChange } from "./fx-actions";
 import { replaceImage } from "./replace-image";
 import { Presenter } from "./chrome/present";
 import { TOOLS } from "./chrome/tool-tray";
@@ -820,6 +822,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (action === "drawlith:slide") return moveSlide(engine, (value as { id: string }).id, (value as { by: number }).by);
       if (action === "drawlith:skipSlide") return skipSlide(engine, (value as { id: string }).id, (value as { skip: boolean }).skip);
       if (action === "drawlith:slideOrder") return clearSlideOrder(engine);
+      if (action === "drawlith:fx") {
+        const { change, done } = value as { change: FxChange; done: boolean };
+        return setFx(engine, change, done);
+      }
       if (action === "drawlith:useStyle") return void applyLook(engine, new Set(sel().map((e) => e.id)), value as Look);
       if (action === "drawlith:saveStyle") return setNaming(lookOf(sel(), api.getSceneElements()));
       if (action === "drawlith:roller") {
@@ -914,7 +920,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           return api.updateScene({ appState: { currentItemBackgroundColor: next.backgroundColor, currentItemFillStyle: next.fillStyle } as never, captureUpdate: CaptureUpdateAction.NEVER });
         }
         // Each shape keeps its own colour when only the mode changes.
-        const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && takesFill(e) ? newElementWith(e, changeFill(e, change, fallback) as never) : e));
+        const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && takesFill(e) ? newElementWith(e, { ...changeFill(e, change, fallback), ...(fxOf(e)?.gradient ? { customData: withFx(e, { gradient: undefined }) } : {}) } as never) : e));
         api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
         // A text box's texts keep reading on its new fill.
         const now = api.getSceneElements();
@@ -949,6 +955,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     const t = setTimeout(() => (!document.activeElement || document.activeElement === document.body) && engineRef.current?.focus());
     return () => clearTimeout(t);
   }, [dialog]);
+  const fileUrl = useCallback((id: string) => h.api?.getFiles()[id]?.dataURL as string | undefined, [h]);
   const toggleLibrary = useCallback(() => setLibraryOpen((o) => !o), []);
   /** Opens the library where what was just saved is shown. */
   const showSaved = useCallback(() => {
@@ -1384,7 +1391,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             onDone={() => refocus()}
             onLibrary={showSaved}
             onShowPanel={roomy && !panelOn && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame") ? () => showPanel(true) : undefined}
-            highlighter={highlighterSettings}
+            highlighter={highlighterSettings} fileUrl={fileUrl}
           />
         )}
       </div>
@@ -1453,7 +1460,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
       {ready && canEdit && roomy && panelOn && !zen && !libraryOpen && ui && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame") && (
         <div className="pointer-events-none fixed top-[68px] right-3 bottom-[84px] z-30 flex items-start">
-          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={showSaved} onDone={() => refocus()} highlighter={highlighterSettings} />
+          <PropertiesPanel ui={ui} all={all} run={runStyle} onHide={() => showPanel(false)} onLibrary={showSaved} onDone={() => refocus()} highlighter={highlighterSettings} fileUrl={fileUrl} />
         </div>
       )}
 

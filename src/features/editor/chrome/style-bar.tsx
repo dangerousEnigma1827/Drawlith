@@ -13,7 +13,9 @@ import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
 import { lookOf } from "../look";
 import { SavedStyles } from "./style-roller";
+import { frameFillOf, fxOf } from "../effects";
 import { isFrame } from "../frames";
+import { GradientControl, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
 import { Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
@@ -175,6 +177,7 @@ export function StyleBar({
   onLibrary,
   onShowPanel,
   highlighter,
+  fileUrl,
 }: {
   ui: EditorUi;
   /** Every element by id, to find text bound inside selected shapes. */
@@ -191,6 +194,8 @@ export function StyleBar({
   onShowPanel?: () => void;
   /** The highlighter's settings, offered while it is the tool. */
   highlighter?: Highlighter;
+  /** A picture's file, to preview looks on. */
+  fileUrl(id: string): string | undefined;
 }) {
   const setOpacity = (value: number, done: boolean) => run("drawlith:opacity", { value, done });
   const v = useSyncExternalStore(view.subscribe, view.get, view.get);
@@ -257,6 +262,7 @@ export function StyleBar({
       {frame && (
         <Pop label="Frame" face={<Icon name="present" />} onDone={onDone} wide>
           <FrameControls frame={frame} all={[...all.values()]} run={run} />
+          <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />
         </Pop>
       )}
 
@@ -298,6 +304,12 @@ export function StyleBar({
       {m.hasText && (
         <Pop label="Text" face={<span className="text-[15px] leading-none font-semibold">Aa</span>} onDone={onDone}>
           <TextControls m={m} run={run} />
+          {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
+        </Pop>
+      )}
+      {sel.length > 0 && sel.every((e) => e.type === "image") && (
+        <Pop label="Look and shape" face={<Icon name="palette" />} onDone={onDone} wide>
+          <PictureControls selected={sel} url={fileUrl} run={run} />
         </Pop>
       )}
 
@@ -312,6 +324,7 @@ export function StyleBar({
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
             <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />
+            <ShadowControl selected={sel} run={run} />
             <OpacityControl value={m.opacity} onChange={setOpacity} />
             <PositionControls selected={sel} all={[...all.values()]} run={run} />
           </Pop>
@@ -339,6 +352,7 @@ export function PropertiesPanel({
   onLibrary,
   onDone,
   highlighter,
+  fileUrl,
 }: {
   ui: EditorUi;
   all: ReadonlyMap<string, ExcalidrawElement>;
@@ -349,6 +363,7 @@ export function PropertiesPanel({
   onDone(): void;
   /** The highlighter's settings, shown while it is the tool. */
   highlighter: Highlighter;
+  fileUrl(id: string): string | undefined;
 }) {
   const m = styleModel(ui, all);
   const marker = ui.tool === "highlighter" && !ui.selected.length;
@@ -427,6 +442,10 @@ export function PropertiesPanel({
             {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
             {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
             {m.hasText && <TextControls m={m} run={run} />}
+            {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
+            <PictureControls selected={sel} url={fileUrl} run={run} />
+            {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
+            <ShadowControl selected={sel} run={run} />
           </>
         )}
         {!marker && !framing && <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />}
@@ -542,6 +561,19 @@ function BoxAct({ icon, label, hint, shortcut, onPress, full }: { icon: IconName
   );
 }
 
+const FRAME_FILLS: Swatch[] = [
+  ["transparent", "None"],
+  ["#ffffff", "White"],
+  ["#f8f9fa", "Mist"],
+  ["#fff9db", "Cream"],
+  ["#1b1d23", "Ink"],
+  ["#d0ebff", "Sky"],
+  ["#d3f9d8", "Mint"],
+  ["#ffe3e3", "Blush"],
+  ["#e5dbff", "Lilac"],
+  ["#364fc7", "Indigo"],
+];
+
 const oneFrame = (sel: readonly ExcalidrawElement[]) => (sel.length === 1 && isFrame(sel[0]) ? sel[0] : undefined);
 
 /** How many sides a library polygon has, 3 to 12. */
@@ -609,6 +641,7 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
           onPick={(pattern) => fill({ pattern })}
         />
       )}
+      {m.sel.length > 0 && m.fillMode !== "pattern" && <GradientControl selected={m.sel} run={run} />}
     </>
   );
 }
@@ -629,13 +662,22 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
       {m.has(WITH_LINE_STYLE) && (
         <Options
           title="Style"
-          value={m.value((e) => e.strokeStyle, "strokeStyle")}
+          value={m.value<"strokeStyle", string>((e) => fxOf(e)?.line ?? e.strokeStyle, "strokeStyle")}
+          cols={3}
           options={[
             ["solid", "Solid", <LineGlyph key="s" w={1.8} />],
             ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
             ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
+            // Drawlith's own, for what is on the board already.
+            ...(m.sel.length
+              ? ([
+                  ["long", "Long dashes", <LineGlyph key="l" w={1.8} dash="10 4.5" />],
+                  ["dashdot", "Dash and dot", <LineGlyph key="x" w={1.8} dash="7 4 0.1 4" />],
+                  ["double", "Double", <DoubleGlyph key="2" />],
+                ] as [string, string, ReactNode][])
+              : []),
           ]}
-          onPick={(v) => run("changeStrokeStyle", v)}
+          onPick={(v) => (m.sel.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
         />
       )}
       {m.has(WITH_LINE_STYLE) && (
@@ -1066,6 +1108,13 @@ function LineGlyph({ w, dash }: { w: number; dash?: string }) {
   return (
     <svg width="28" height="14" aria-hidden="true">
       <path d="M3 7h22" stroke="currentColor" strokeWidth={w} strokeDasharray={dash} strokeLinecap="round" />
+    </svg>
+  );
+}
+function DoubleGlyph() {
+  return (
+    <svg width="28" height="14" aria-hidden="true">
+      <path d="M3 5h22M3 9h22" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

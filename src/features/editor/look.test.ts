@@ -44,3 +44,13 @@ test("a stored style that isn't one is ignored", () => {
   expect(readLook("x")).toBeNull();
   expect(readLook(lookOf([source], [source, label]))).not.toBeNull();
 });
+
+test("effects travel with a look, and nothing else kept beside the element does", () => {
+  const shadow = { x: 0, y: 4, blur: 12, color: "#000000", opacity: 20 };
+  const fancy = el({ customData: { drawlithName: "Mine", drawlithFx: { shadow, shape: "star" } } });
+  const look = lookOf([fancy], [fancy])!;
+  expect(look.fx).toEqual({ shadow });
+  expect(lookFor(el({ customData: { drawlithName: "Theirs" } }), look)!.customData).toEqual({ drawlithName: "Theirs", drawlithFx: { shadow } });
+  // A plain look takes effects away.
+  expect(lookFor(fancy, lookOf([source], [source, label])!)!.customData).toEqual({ drawlithName: "Mine", drawlithFx: { shape: "star" } });
+});

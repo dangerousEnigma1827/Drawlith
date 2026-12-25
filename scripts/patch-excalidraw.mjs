@@ -56,6 +56,9 @@ const hooks = [
   // Letter spacing.
   [prod, "Ee=({fontSize:e,fontFamily:t})=>`${e}px ${ea({fontFamily:t})}`", `Ee=q=>\`\${q.fontSize}px \${ea({fontFamily:q.fontFamily})}\${${D}font(q)??""}\``],
   [dev, "var getFontString = ({\n  fontSize,\n  fontFamily\n}) => {\n  return `${fontSize}px ${getFontFamilyString({ fontFamily })}`;\n};", `var getFontString = (text) => \`\${text.fontSize}px \${getFontFamilyString({ fontFamily: text.fontFamily })}\${${D}font(text) ?? ""}\`;`],
+  // The open text editor, each time the engine styles it.
+  [`${dist}/prod/index.js`, "maxHeight:`${qg}px`}),d.scrollTop=0,", `maxHeight:\`\${qg}px\`}),${D}editor(d,O),d.scrollTop=0,`],
+  [`${dist}/dev/index.js`, "        maxHeight: `${editorMaxHeight}px`\n      });\n", `        maxHeight: \`\${editorMaxHeight}px\`\n      });\n      ${D}editor(editable, updatedTextElement);\n`],
 ];
 const edits = [
   ...hooks.map(([file, original, ours]) => [file, [original, ours], () => ours]),

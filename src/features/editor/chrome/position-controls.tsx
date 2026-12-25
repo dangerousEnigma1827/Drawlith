@@ -6,9 +6,7 @@ import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { geometryOf } from "../geometry";
-import { NumberField, type Run } from "./panel-parts";
-
-const OPEN_KEY = "drawlith:position-open";
+import { Fold, NumberField, type Run } from "./panel-parts";
 
 function Dial({ angle }: { angle: number }) {
   return (
@@ -21,7 +19,6 @@ function Dial({ angle }: { angle: number }) {
 
 /** Exact place, size and angle of the selection. Folded away until you want it; it stays as you leave it. */
 export function PositionControls({ selected, all, run }: { selected: readonly ExcalidrawElement[]; all: readonly ExcalidrawElement[]; run: Run }) {
-  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) === "on");
   const [keep, setKeep] = useState<boolean | null>(null);
   const g = geometryOf(selected, all);
   if (!g) return null;
@@ -29,22 +26,8 @@ export function PositionControls({ selected, all, run }: { selected: readonly Ex
   const move = (axis: "x" | "y") => (value: number, done: boolean) => run("drawlith:move", { axis, value, done });
   const size = (side: "w" | "h") => (value: number, done: boolean) => run("drawlith:size", { side, value, ratio, done });
   return (
-    <section>
-      <h3>
-        <AriaButton
-          aria-expanded={open}
-          onPress={() => {
-            localStorage.setItem(OPEN_KEY, open ? "off" : "on");
-            setOpen(!open);
-          }}
-          className="-mx-2 flex h-8 w-[calc(100%+16px)] items-center justify-between rounded-[7px] px-2 text-[13px] font-semibold outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
-        >
-          Position and size
-          <Icon name="down" size={16} className={`text-muted ${open ? "rotate-180" : ""}`} />
-        </AriaButton>
-      </h3>
-      {open && (
-        <div className="mt-1.5 grid grid-cols-2 gap-2">
+    <Fold title="Position and size" id="position">
+        <div className="grid grid-cols-2 gap-2">
           <NumberField label="X, from the left" mark="X" value={g.x} disabled={g.move} onChange={move("x")} />
           <NumberField label="Y, from the top" mark="Y" value={g.y} disabled={g.move} onChange={move("y")} />
           <NumberField label="Width" mark="W" min={1} value={g.w} disabled={g.width} onChange={size("w")} />
@@ -65,7 +48,6 @@ export function PositionControls({ selected, all, run }: { selected: readonly Ex
             <Tip placement="top" title="Keep ratio" hint="Changing the width changes the height with it, and the other way round." />
           </TooltipTrigger>
         </div>
-      )}
-    </section>
+    </Fold>
   );
 }

@@ -379,6 +379,8 @@ export function installEffects() {
     under,
     underSvg,
     font,
+    /** The open text editor looks like the text it writes. */
+    editor: (t: HTMLTextAreaElement, e: ExcalidrawTextElement) => void (t.style.letterSpacing = `${((fxOf(e)?.text?.spacing ?? 0) * e.fontSize) / 100}px`),
     /** Room for the shadow on the element's cached image, in screen pixels. */
     pad: (e: ExcalidrawElement) => (e.customData ? reach(fxOf(e)?.shadow) * window.devicePixelRatio : 0),
     /** Room for shadows around an export. */
