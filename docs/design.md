@@ -71,6 +71,14 @@ sheet and are never inverted.
 What can be put back goes at once and offers Undo (the library, saved styles, palettes, the
 dashboard's trash). What can't, such as a share link or a page deleted for good, asks first in place.
 
+## Making room for the board
+
+Everything around the board folds, and always leaves a visible way back in the same corner: the top bar
+(Alt+4) keeps the board's name, who is here, the save state and the menu, which then holds Share and
+Version history; the zoom controls (Alt+5) keep the zoom and its menu; the properties panel (Alt+2)
+leaves a tab at the edge. Trouble with saving is spelled out even when folded. Each device remembers
+its choice. Phones have a small layout of their own and don't fold further.
+
 ## The properties panel
 
 Every property is laid open; nothing is folded away. Order does the work instead, by what is selected:

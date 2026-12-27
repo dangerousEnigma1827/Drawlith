@@ -87,6 +87,8 @@ const GROUPS: [string, Row[]][] = [
       ["Show or hide the left panel", [`${ALT}1`]],
       ["Show or hide the properties panel", [`${ALT}2`]],
       ["Show or hide the toolbar", [`${ALT}3`], "it comes back as it was, with or without labels"],
+      ["Collapse or expand the top bar", [`${ALT}4`]],
+      ["Collapse or expand the zoom controls", [`${ALT}5`]],
     ],
   ],
   [

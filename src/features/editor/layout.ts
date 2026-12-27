@@ -9,6 +9,8 @@ import { readPreferences } from "@/lib/preferences";
  * - panel:   the right properties panel ("full"), only the small style bar by the selection
  *            ("compact"), or neither ("hidden")
  * - tray:    the bottom tool tray, labelled ("full"), icons only ("compact"), or "hidden"
+ * - top:     the bar along the top, whole or only its essentials
+ * - zoom:    the controls at the bottom left, whole or only the zoom
  * Zen mode hides all of it for this visit; your layout comes back when you leave it.
  */
 export type Size = "full" | "compact" | "hidden";
@@ -17,6 +19,8 @@ export type Layout = {
   outline: boolean;
   panel: Size;
   tray: Size;
+  top: boolean;
+  zoom: boolean;
   zen: boolean;
   lastPanel: Exclude<Size, "hidden">;
   lastTray: Exclude<Size, "hidden">;
@@ -36,6 +40,8 @@ function read(): Layout {
     outline: p.outline,
     panel: localStorage.getItem("drawlith:panel") === "off" ? "compact" : p.properties,
     tray: p.toolbar,
+    top: true,
+    zoom: true,
     zen: false,
     lastPanel: p.properties === "compact" ? "compact" : "full",
     lastTray: p.toolbar === "compact" ? "compact" : "full",
@@ -53,6 +59,8 @@ function read(): Layout {
       outline: typeof saved.outline === "boolean" ? saved.outline : base.outline,
       panel: size(saved.panel, base.panel),
       tray: size(saved.tray, base.tray),
+      top: saved.top !== false,
+      zoom: saved.zoom !== false,
       lastPanel: saved.lastPanel === "compact" ? "compact" : saved.lastPanel === "full" ? "full" : base.lastPanel,
       lastTray: saved.lastTray === "compact" ? "compact" : saved.lastTray === "full" ? "full" : base.lastTray,
     };
@@ -89,6 +97,8 @@ export function useLayout() {
         })),
       toggleTray: () =>
         update((l) => ({ tray: l.tray === "hidden" ? l.lastTray : "hidden" })),
+      toggleTop: () => update((l) => ({ top: !l.top })),
+      toggleZoom: () => update((l) => ({ zoom: !l.zoom })),
       toggleZen: () => update((l) => ({ zen: !l.zen })),
       setZen: (zen: boolean) => update(() => ({ zen })),
     }),
