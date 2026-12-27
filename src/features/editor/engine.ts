@@ -1,6 +1,8 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { mutateElement } from "@excalidraw/excalidraw";
 import { newLabel } from "./autosize";
+import { bindsText, joined, middleOf } from "./free-text";
 import { placeCaret, type Point } from "./text-caret";
 
 /**
@@ -107,6 +109,9 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         }
         // A text put into a shape starts there like one written in it.
         if (name === "bindText") for (const e of api.getSceneElements()) if (api.getAppState().selectedElementIds[e.id]) newLabel(e);
+        // Asked for, so it stays (see free-text.ts).
+        if (name === "bindText" || name === "wrapTextInContainer")
+          for (const e of api.getSceneElements()) if (e.type === "text" && api.getAppState().selectedElementIds[e.id]) mutateElement(e, { customData: joined(e) }, false);
         a.actionManager.executeAction(action, source, value);
         return true;
       },
@@ -124,21 +129,26 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
       editText(id, at) {
         // After the engine has applied the selection that usually comes just before this.
         setTimeout(() => {
-          const el = api.getSceneElements().find((e) => e.id === id);
-          if (!el) return;
+          const asked = api.getSceneElements().find((e) => e.id === id);
+          if (!asked) return;
+          // A shape has no text of its own: write in the one over its middle, if there is one.
+          const middle = asked.type !== "text" && !bindsText(asked, new Map(api.getSceneElements().map((e) => [e.id, e]))) ? middleOf(asked, api.getSceneElements()) : null;
+          const over = middle && a.getElementAtPosition(middle.x, middle.y);
+          const el = over?.type === "text" ? over : asked;
+          const { id: target, groupIds } = el;
           // A quick double-click asks twice, and a second editor on the same text would close both. The
           // engine's state may not have caught up yet, so look for the editor itself.
-          const open = () => editing === id && !!container.querySelector("textarea.excalidraw-wysiwyg");
+          const open = () => (editing === target || editing === id) && !!container.querySelector("textarea.excalidraw-wysiwyg");
           if (open()) return void (at && placeCaret(container, at));
           // Alone in the selection (inside its group, if it has one), so the engine edits its own text.
-          api.updateScene({ appState: { selectedElementIds: { [id]: true }, selectedGroupIds: {}, editingGroupId: el.groupIds[0] ?? null } as never });
+          api.updateScene({ appState: { selectedElementIds: { [target]: true }, selectedGroupIds: {}, editingGroupId: groupIds[0] ?? null } as never });
           // The engine reads the selection from its rendered state: start once it has landed.
           let tries = 0;
           const start = () => {
             const ids = Object.keys(api.getAppState().selectedElementIds);
-            if ((ids.length !== 1 || ids[0] !== id) && ++tries < 20) return void setTimeout(start, 16);
+            if ((ids.length !== 1 || ids[0] !== target) && ++tries < 20) return void setTimeout(start, 16);
             if (open()) return void (at && placeCaret(container, at));
-            editing = id;
+            editing = target;
             a.startTextEditing({ sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2, container: el.type === "text" ? undefined : el });
             if (at) placeCaret(container, at);
           };

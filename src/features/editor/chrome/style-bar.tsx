@@ -251,7 +251,9 @@ export function StyleBar({
       ref={ref}
       role="toolbar"
       aria-label={sel.length ? "Style of the selection" : "Style of the next shape"}
-      className={`rise pointer-events-auto z-20 flex items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none] ${position}`}
+      // Used while writing, it leaves the text open (see text-format.ts).
+      data-words
+      className={`properties-content rise pointer-events-auto z-20 flex items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none] ${position}`}
     >
       {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">{marker ? "Highlighter" : framing ? "New frame" : "Next shape"}</span>}
       {marker && (
@@ -291,6 +293,7 @@ export function StyleBar({
       {!note && !m.box && !m.highlights && !m.onlyMedia && !framing && (
         <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={m.stroke} ring />} onDone={onDone}>
           <StrokeControls m={m} run={run} />
+          {hasLabel(m) && <BoxInk m={m} run={run} />}
         </Pop>
       )}
       {!note && !m.highlights && m.has(WITH_FILL) && (
@@ -322,7 +325,7 @@ export function StyleBar({
         </Pop>
       )}
 
-      {sel.length > 0 && (
+      {sel.length > 0 && !ui.editingText && (
         <>
           {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
           {m.box && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
@@ -385,6 +388,7 @@ export function PropertiesPanel({
   const frame = oneFrame(m.sel);
   if (!m.types.size && !marker && !framing) return null;
   const sel = m.sel;
+  const writing = ui.editingText;
   const picture = sel.length === 1 && sel[0].type === "image";
   // Words matter most in a text, a note or a text box; in a shape or on an arrow, the shape's own style does.
   const textFirst = m.textOnly || !!m.box;
@@ -419,14 +423,21 @@ export function PropertiesPanel({
   return (
     <aside
       aria-label="Properties"
+      // Used while writing, it leaves the text open (see text-format.ts), and the engine leaves it the focus.
+      data-words
+      onKeyDown={(e) => {
+        if (!writing) return;
+        e.stopPropagation();
+        if (e.key === "Escape") requestAnimationFrame(onDone);
+      }}
       onPointerUp={(e) => {
         if (!(e.target as HTMLElement).closest("input, textarea, select")) requestAnimationFrame(onDone);
       }}
-      className="rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
+      className="properties-content rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
-        {sel.length > 0 && (
+        {sel.length > 0 && !writing && (
           <>
             {m.look && <PanelAct icon="roller" label="Copy this style to others" shortcut={`${MOD}${ALT}C`} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
             <PanelAct icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
@@ -441,6 +452,14 @@ export function PropertiesPanel({
           <MarkerControls value={highlighter} onChange={(next) => run("drawlith:highlighter", next)} />
         ) : framing ? (
           <FrameSizes run={run} />
+        ) : writing ? (
+          // Only what can change while the text is open: it is not selected, so it can't be moved or arranged.
+          <>
+            <StrokeControls m={m} run={run} />
+            {text}
+            {opacity}
+            <TextExtras m={m} run={run} />
+          </>
         ) : m.highlights ? (
           <>
             <HighlightControls m={m} run={run} />
@@ -468,6 +487,7 @@ export function PropertiesPanel({
             )}
             {m.note && <NoteControls m={m} run={run} />}
             {m.box ? <BoxInk m={m} run={run} /> : !m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
+            {!m.box && hasLabel(m) && <BoxInk m={m} run={run} />}
             {textFirst && text}
             {m.box && <BoxBorder m={m} run={run} />}
             {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
@@ -510,7 +530,10 @@ function NoteControls({ m, run }: { m: Model; run: Run }) {
   );
 }
 
-/** A note's or text box's own text colour, apart from its border. */
+/** An arrow with a label, or a shape a text was put in: the line and the letters have a colour each. */
+const hasLabel = (m: Model) => !m.textOnly && m.texts.some((t) => t.type === "text" && t.containerId);
+
+/** The colour of the text inside something, apart from its line. */
 function BoxInk({ m, run }: { m: Model; run: Run }) {
   const { strokes } = useColours();
   return <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />;
@@ -882,10 +905,12 @@ function Pop({ label, face, children, onDone, wide = false }: { label: string; f
         </AriaButton>
         <Tip placement="top" title={label} />
       </TooltipTrigger>
-      <Popover placement="top" offset={10} className={`rise overflow-y-auto rounded-[12px] border border-rule bg-paper p-4 text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[288px]"}`}>
-        <Dialog aria-label={label} className="space-y-4 outline-none">
-          {children}
-        </Dialog>
+      <Popover placement="top" offset={10} className={`rise overflow-y-auto rounded-[12px] border border-rule bg-paper text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[288px]"}`}>
+        <div data-words className="properties-content p-4">
+          <Dialog aria-label={label} className="space-y-4 outline-none">
+            {children}
+          </Dialog>
+        </div>
       </Popover>
     </DialogTrigger>
   );

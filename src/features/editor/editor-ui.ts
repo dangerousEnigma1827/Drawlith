@@ -98,14 +98,19 @@ export function penToAppState(p: Pen): Partial<AppState> {
   } as Partial<AppState>;
 }
 
+/** What a choice in the controls is for: the selection, or the text being written (the engine then selects nothing). */
+export const chosenIds = (s: AppState): Readonly<Record<string, true>> =>
+  !Object.keys(s.selectedElementIds).length && s.editingTextElement ? { [s.editingTextElement.id]: true } : s.selectedElementIds;
+
 export function readUi(elements: readonly ExcalidrawElement[], s: AppState): EditorUi {
   let count = 0;
   const selected: ExcalidrawElement[] = [];
   let selKey = "";
+  const ids = chosenIds(s);
   for (const el of elements) {
     if (el.isDeleted) continue;
     count++;
-    if (s.selectedElementIds[el.id] && !isHiddenLayer(el)) {
+    if (ids[el.id] && !isHiddenLayer(el)) {
       selected.push(el);
       selKey += `${el.id}:${el.version},`;
     }

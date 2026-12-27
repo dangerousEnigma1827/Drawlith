@@ -1,5 +1,6 @@
 import { drawlithEngine, mutateElement } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
+import { chosenIds } from "./editor-ui";
 import type { Engine } from "./engine";
 import { commit } from "./geometry";
 import { isNoteDecoration } from "./sticky-note";
@@ -30,7 +31,7 @@ export const spacingOf = (t: ExcalidrawTextElement) => (Object.keys(SPACINGS) as
 
 function scope(engine: Engine) {
   const map = engine.app.scene.getNonDeletedElementsMap() as ElementsMap;
-  const ids = engine.api.getAppState().selectedElementIds;
+  const ids = chosenIds(engine.api.getAppState());
   const all = engine.api.getSceneElements();
   return { map, all, chosen: all.filter((e) => ids[e.id]), has: (e: ExcalidrawElement) => ids[e.id] || (e.type === "text" && !!e.containerId && ids[e.containerId]) };
 }

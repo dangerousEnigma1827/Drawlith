@@ -12,10 +12,28 @@
  * draw on untagged canvases (or SVG), so they keep the real colours.
  */
 
+type Seen = {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle?: number;
+  opacity?: number;
+  points?: readonly (readonly [number, number])[];
+  containerId?: string | null;
+  frameId?: string | null;
+  groupIds?: readonly string[];
+  backgroundColor?: string;
+  strokeColor?: string;
+  isDeleted?: boolean;
+  customData?: Record<string, unknown>;
+};
 type Tagged = CanvasRenderingContext2D & {
   drawlith?: {
-    element?: { type: string; containerId?: string | null; frameId?: string | null; groupIds?: readonly string[] };
-    map?: Map<string, { backgroundColor?: string; groupIds?: readonly string[]; isDeleted?: boolean; customData?: Record<string, unknown> }>;
+    element?: Seen;
+    map?: ReadonlyMap<string, Seen>;
     dark: boolean;
   };
 };
@@ -36,6 +54,74 @@ export function isLightFill(color: string | undefined) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
 }
 
+const middleOf = (e: Seen) => [e.x + e.width / 2, e.y + e.height / 2] as const;
+const turned = (x: number, y: number, a: number) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as const;
+
+/** Tells whether a point is on a shape's fill, as it is drawn: turned, and round, pointed or any outline. */
+function fillOf(e: Seen) {
+  const [w, h] = [e.width / 2, e.height / 2];
+  const points = e.points;
+  if (!points) {
+    const [cx, cy] = middleOf(e);
+    return (px: number, py: number) => {
+      const [x, y] = turned(px - cx, py - cy, -(e.angle ?? 0));
+      if (e.type === "ellipse") return (x / w) ** 2 + (y / h) ** 2 <= 1;
+      if (e.type === "diamond") return Math.abs(x) / w + Math.abs(y) / h <= 1;
+      return Math.abs(x) <= w && Math.abs(y) <= h;
+    };
+  }
+  // shortcut: a rounded outline counts as straight between its points; sample its curve if that shows.
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const [mx, my] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  return (px: number, py: number) => {
+    const [dx, dy] = turned(px - e.x - mx, py - e.y - my, -(e.angle ?? 0));
+    const [x, y] = [dx + mx, dy + my];
+    let inside = false;
+    points.forEach(([x1, y1], i) => {
+      const [x2, y2] = points[(i + 1) % points.length];
+      if (y1 > y !== y2 > y && x < x1 + ((y - y1) / (y2 - y1)) * (x2 - x1)) inside = !inside;
+    });
+    return inside;
+  };
+}
+/** The engine fills a line only when it ends where it starts. */
+const isOpen = (p: Seen["points"]) => !!p && (p.length < 4 || Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) > 8);
+const FILLED = new Set(["rectangle", "ellipse", "diamond", "line", "freedraw"]);
+
+/** The fill most of a free text lies on: at points spread over it, the topmost shape filled there. */
+export function paperUnder(t: Seen, elements: Iterable<Seen>) {
+  const [cx, cy] = middleOf(t);
+  const spots = [-0.4, -0.2, 0, 0.2, 0.4].flatMap((x) => [-0.3, 0, 0.3].map((y) => turned(x * t.width, y * t.height, t.angle ?? 0)));
+  const papers: (string | undefined)[] = spots.map(() => undefined);
+  for (const e of elements) {
+    if (e.id === t.id) break;
+    const paper = e.backgroundColor;
+    if (e.isDeleted || !FILLED.has(e.type) || !paper || isOpen(e.points) || e.customData?.drawlithHide) continue;
+    // What is under a see-through fill still shows.
+    if (paper === "transparent" || /^#[0-9a-f]{8}$/i.test(paper) || (e.opacity ?? 100) < 50) continue;
+    // Too far away at any angle. A line's origin can be anywhere on its outline.
+    const reach = Math.hypot(e.width, e.height) * (e.points ? 1.5 : 0.5) + Math.hypot(t.width, t.height) / 2;
+    const [ex, ey] = middleOf(e);
+    if (Math.hypot(ex - cx, ey - cy) > reach) continue;
+    const on = fillOf(e);
+    spots.forEach(([x, y], i) => {
+      if (on(cx + x, cy + y)) papers[i] = paper;
+    });
+  }
+  const count = (p: string | undefined) => papers.filter((q) => q === p).length;
+  return papers.reduce((most, p) => (count(p) > count(most) ? p : most), papers[7]);
+}
+
+/** The board is being drawn dark. */
+let dark = false;
+/** Changes when a free text comes to lie on a light fill, or leaves it, so that it is drawn again in its other ink. */
+export function inkKey(e: Seen, map: ReadonlyMap<string, Seen>) {
+  if (!dark || e.type !== "text" || e.containerId || !NEUTRALS[e.strokeColor?.toLowerCase() ?? ""]) return "";
+  const paper = paperUnder(e, map.values());
+  return !paper ? "" : isLightFill(paper) ? "light" : "dark";
+}
+
 function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
   const el = tag.element;
   if (!el) return false;
@@ -47,10 +133,14 @@ function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
   if (el.containerId) return box && box !== "transparent" ? isLightFill(box) : onFrame;
   // A text written into a note or text box sits on that container's paper.
   const g = el.groupIds?.[0];
-  if (!g || !tag.map) return onFrame;
+  const onPaper = () => {
+    const paper = tag.map && paperUnder(el, tag.map.values());
+    return paper ? isLightFill(paper) : onFrame;
+  };
+  if (!g || !tag.map) return onPaper();
   for (const c of tag.map.values())
     if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox)) return isLightFill(c.backgroundColor);
-  return onFrame;
+  return onPaper();
 }
 
 let installed = false;
@@ -64,7 +154,8 @@ export function installDarkCanvas() {
   proto.setTransform = function (this: Tagged, ...args: unknown[]) {
     const c = this.canvas;
     if (c instanceof HTMLCanvasElement && c.classList.contains("excalidraw__canvas") && !c.classList.contains("interactive")) {
-      this.drawlith = { dark: !!c.closest(".theme--dark") };
+      dark = !!c.closest(".theme--dark");
+      this.drawlith = { dark };
     }
     return (setTransform as (...a: unknown[]) => void).apply(this, args);
   } as typeof proto.setTransform;

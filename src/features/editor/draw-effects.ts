@@ -1,7 +1,9 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { curveOf, dashes, fontMark, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, type Fx } from "./effects";
 import { fontOf, holds, newLabel, placeText, textRoom, widthOf } from "./autosize";
+import { inkKey } from "./dark-canvas";
 import { isFrame } from "./frames";
+import { bindsText, newTextIn } from "./free-text";
 import { arc } from "./curve";
 import { cornersOf, radiusOf } from "./finish";
 import { registerTypefaces } from "./typefaces";
@@ -535,7 +537,10 @@ export function installEffects() {
     pad: (e: ExcalidrawElement) => (e.customData ? reach(fxOf(e)?.shadow) * window.devicePixelRatio : 0),
     /** Room for shadows around an export. */
     room: (els: readonly ExcalidrawElement[]) => els.reduce((m, e) => Math.max(m, e.customData ? reach(fxOf(e)?.shadow) : 0), 0),
-    /** What a drawing depends on of the frame around it: a new background can change its ink. */
-    frameKey: (f?: ExcalidrawElement) => `${f?.opacity ?? 100}${(f && frameFillOf(f)) ?? ""}`,
+    /** What a drawing depends on around it: a new background, of its frame or under it, can change its ink. */
+    frameKey: (f: ExcalidrawElement | undefined, e: ExcalidrawElement, map: ReadonlyMap<string, ExcalidrawElement>) => `${f?.opacity ?? 100}${(f && frameFillOf(f)) ?? ""}${inkKey(e, map)}`,
+    // Text written in a shape is a text of its own (see free-text.ts).
+    bindsText,
+    newTextIn,
   };
 }

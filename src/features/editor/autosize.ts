@@ -110,9 +110,9 @@ export function layout(text: Pick<ExcalidrawTextElement, "originalText" | "fontS
 }
 
 /** A fixed-width text wrapped to a new width: its lines, width and height. */
-export function rewrap(t: ExcalidrawTextElement, width: number) {
+export function rewrap(t: ExcalidrawTextElement, width: number, measure = widthOf) {
   const font = fontOf(t);
-  const lines = wrap(t.originalText, width, (s) => widthOf(s, font));
+  const lines = wrap(t.originalText, width, (s) => measure(s, font));
   return { width, height: lines.length * t.fontSize * t.lineHeight, text: lines.join("\n") };
 }
 
@@ -137,7 +137,7 @@ const topIn = (a: Area, th: number, align: string) =>
   th > a.full || align === "top" ? a.y : Math.max(a.top, align === "bottom" ? a.y + a.h - th : a.y + (a.h - th) / 2);
 
 /** What the engine wraps the text of a shape to. */
-export const textRoom = (e: ExcalidrawElement) => areaOf(sharesOf(e), e.width, e.height).w;
+export const textRoom = (e: ExcalidrawElement, room?: Room) => areaOf(sharesOf(e, room), e.width, e.height).w;
 /** Where the text of a shape goes. The engine turns a text about its own middle, so that is what turns with the shape. */
 export function placeText(c: ExcalidrawElement, t: Pick<ExcalidrawTextElement, "width" | "height" | "textAlign" | "verticalAlign">, room?: Room) {
   const a = areaOf(sharesOf(c, room), c.width, c.height);
