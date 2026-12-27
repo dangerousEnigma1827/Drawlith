@@ -24,11 +24,22 @@ export const joined = (t: ExcalidrawElement) => ({ ...t.customData, drawlithJoin
 const isJoined = (t: ExcalidrawElement) => !!((t.customData as Custom)?.drawlithJoined || (t.customData as Custom)?.drawlithPart?.c);
 
 const holdsOwnText = (c: ExcalidrawElement) => c.type === "arrow" || isContainer(c);
+type Found = { get(id: string): ExcalidrawElement | undefined };
 /** Whether text written in this belongs to it. What still has a text tied to it was tied on purpose. */
-export const bindsText = (c: ExcalidrawElement) => holdsOwnText(c) || !!c.boundElements?.some((b) => b.type === "text");
+export const bindsText = (c: ExcalidrawElement, all: Found) =>
+  holdsOwnText(c) || !!c.boundElements?.some((b) => b.type === "text" && (all.get(b.id) as ExcalidrawTextElement | undefined)?.containerId === c.id);
 
-/** The groups a shape is in, without the one that only holds a library shape's own parts together. */
-const outerGroups = (c: ExcalidrawElement, elements: readonly ExcalidrawElement[]) => (shapeParts(c, elements).length ? c.groupIds.slice(1) : c.groupIds);
+/**
+ * The group that only holds a library shape's own parts together, if it is in one. With anything else
+ * in it, someone may have made it, and it is left alone.
+ */
+function ownGroup(c: ExcalidrawElement, elements: readonly ExcalidrawElement[]) {
+  const g = c.groupIds[0];
+  const parts = new Set(shapeParts(c, elements).map((e) => e.id));
+  if (!parts.size) return undefined;
+  const own = elements.every((e) => e.isDeleted || e.groupIds[0] !== g || e.id === c.id || parts.has(e.id) || (e.type === "text" && e.containerId === c.id));
+  return own ? g : undefined;
+}
 
 /** The middle of the room a shape has for text, and how wide that is. */
 export function middleOf(c: ExcalidrawElement, elements: readonly ExcalidrawElement[]) {
@@ -42,9 +53,10 @@ let writing: { id?: string; x: number; y: number; width: number } | null = null;
 /** The engine is starting a text in a shape: the groups the text is in, or undefined to leave it to the engine. */
 export function newTextIn(c: ExcalidrawElement | null | undefined, centred: boolean, elements: readonly ExcalidrawElement[]) {
   writing = null;
-  if (!c || bindsText(c)) return undefined;
+  if (!c || bindsText(c, new Map(elements.map((e) => [e.id, e])))) return undefined;
   if (centred) writing = middleOf(c, elements);
-  return [...outerGroups(c, elements)];
+  const own = ownGroup(c, elements);
+  return c.groupIds.filter((g) => g !== own);
 }
 
 /** Keeps the text being written in a shape in its middle, wrapped to its width. Null when it already is. */
@@ -67,28 +79,45 @@ export function settleWriting(elements: readonly ExcalidrawElement[], editing: s
   return newElementWith(t, next);
 }
 
-/** Elements to replace so that no text is tied to a shape by accident; null when none is. They look as they did. */
+/**
+ * A change every device makes by itself. It must never win over one somebody made: where two have the
+ * same version the lower nonce wins (see sync/merge.ts), so this takes one from the very top. And it is
+ * worked out from what was there, so two devices that release the same text have the same revision
+ * already and nothing to send each other.
+ */
+function byItself(was: ExcalidrawElement, updates: object): ExcalidrawElement {
+  const versionNonce = 2 ** 31 - 2 ** 20 + Math.floor(was.versionNonce / 2 ** 11);
+  return { ...newElementWith(was, updates), versionNonce, updated: was.updated };
+}
+
+/**
+ * Elements to replace so that no text is tied to a shape by accident; null when none is. Only the tie
+ * goes: place, angle, lines, words and style stay, and doing it again changes nothing.
+ */
 export function releaseTexts(elements: readonly ExcalidrawElement[], editing?: string): ExcalidrawElement[] | null {
-  let byId: Map<string, ExcalidrawElement> | undefined;
-  const changed = new Map<string, ExcalidrawElement>();
+  let map: Map<string, ExcalidrawElement> | undefined;
+  const get = (id: string) => (map ??= new Map(elements.map((e) => [e.id, e]))).get(id);
+  const changed: ExcalidrawElement[] = [];
+  const freed = new Set<string>();
   for (const t of elements) {
-    if (t.type !== "text" || !t.containerId || t.isDeleted || t.id === editing || isJoined(t)) continue;
-    byId ??= new Map(elements.map((e) => [e.id, e]));
-    const c = byId.get(t.containerId);
+    // A blank label is a place someone may be about to write in: it is let go once it has words.
+    if (t.type !== "text" || !t.containerId || t.isDeleted || t.id === editing || isJoined(t) || !t.originalText.trim()) continue;
+    const c = get(t.containerId);
     if (!c || c.isDeleted || holdsOwnText(c)) continue;
-    changed.set(
-      t.id,
-      newElementWith(t, {
-        containerId: null,
-        groupIds: [...outerGroups(c, elements)],
-        // Lines the shape broke stay where they are broken.
-        autoResize: t.text === t.originalText,
-        // A label left blank was only a place to write.
-        ...(t.originalText.trim() ? {} : { isDeleted: true }),
-      }),
-    );
-    const holder = changed.get(c.id) ?? c;
-    changed.set(c.id, newElementWith(holder, { boundElements: holder.boundElements?.filter((b) => b.id !== t.id) ?? null }));
+    freed.add(t.id);
+    const own = ownGroup(c, elements);
+    // Lines the shape broke stay where they are broken.
+    changed.push(byItself(t, { containerId: null, groupIds: t.groupIds.filter((g) => g !== own), autoResize: t.text === t.originalText }));
   }
-  return changed.size ? [...changed.values()] : null;
+  for (const c of elements) {
+    if (c.isDeleted || holdsOwnText(c)) continue;
+    // Also what is left of a tie when only its text's half of a release came through.
+    const loose = (b: { id: string; type: string }) => {
+      if (b.type !== "text" || b.id === editing) return false;
+      const t = get(b.id);
+      return freed.has(b.id) || (t?.type === "text" && !t.isDeleted && t.containerId !== c.id);
+    };
+    if (c.boundElements?.some(loose)) changed.push(byItself(c, { boundElements: c.boundElements.filter((b) => !loose(b)) }));
+  }
+  return changed.length ? changed : null;
 }

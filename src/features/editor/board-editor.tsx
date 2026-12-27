@@ -121,6 +121,8 @@ interface Handles {
   home: CanvasView | null;
   /** Opened with nothing to show yet: what the first pull brings decides where the board starts. */
   unplaced: boolean;
+  /** The first pull is over, answered or not. */
+  caughtUp: boolean;
 }
 
 export interface BoardEditorProps {
@@ -275,7 +277,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [board] = useState(() => {
     const files = new SceneFiles(sceneId, canEdit);
     /** Live handles filled in after mount (editor API, realtime room). Read only inside callbacks. */
-    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false, home: null, unplaced: false };
+    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false, home: null, unplaced: false, caughtUp: false };
 
     /** Make sure every image element has its file loaded. */
     const loadMissingFiles = async (elements: readonly { type: string; fileId?: unknown; isDeleted?: boolean }[]) => {
@@ -396,9 +398,15 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (disposed) return;
       h.setStatus?.(sync.getStatus());
       setHasHome(!!h.home);
-      if (guestDraft) return;
+      /** What this device has is as new as it gets, so it may be tidied (see free-text.ts). */
+      const caughtUp = () => {
+        h.caughtUp = true;
+        h.api?.updateScene({ appState: {} as never });
+      };
+      if (guestDraft) return caughtUp();
       await sync.flush();
       if (await sync.pull()) h.unplaced = false;
+      caughtUp();
       if (!me.isGuest) void pushHome(sceneId).catch(() => {});
       void boardFiles.upload().catch(() => {});
       if (isNew && navigator.onLine === false) return;
@@ -753,7 +761,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           };
           // Texts and shapes are apart unless joined on purpose (see free-text.ts). Not something to undo.
           const editing = api.getAppState().editingTextElement?.id;
-          const released = releaseTexts(api.getSceneElementsIncludingDeleted(), editing);
+          const released = h.caughtUp && releaseTexts(api.getSceneElementsIncludingDeleted(), editing);
           if (released) put(released, CaptureUpdateAction.NEVER);
           const settled = settleWriting(api.getSceneElements(), editing);
           if (settled) put([settled], CaptureUpdateAction.EVENTUALLY);

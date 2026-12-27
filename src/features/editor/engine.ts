@@ -132,7 +132,7 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
           const asked = api.getSceneElements().find((e) => e.id === id);
           if (!asked) return;
           // A shape has no text of its own: write in the one over its middle, if there is one.
-          const middle = asked.type !== "text" && !bindsText(asked) ? middleOf(asked, api.getSceneElements()) : null;
+          const middle = asked.type !== "text" && !bindsText(asked, new Map(api.getSceneElements().map((e) => [e.id, e]))) ? middleOf(asked, api.getSceneElements()) : null;
           const over = middle && a.getElementAtPosition(middle.x, middle.y);
           const el = over?.type === "text" ? over : asked;
           const { id: target, groupIds } = el;

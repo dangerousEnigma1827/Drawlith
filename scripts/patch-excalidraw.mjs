@@ -79,10 +79,10 @@ const hooks = [
   [prod, "if(a.width>d){let p=qa(a.width,t.type)", `if(a.width>d&&!${D}holds(t)){let p=qa(a.width,t.type)`],
   [dev, "    if (metrics.width > maxContainerWidth) {", `    if (metrics.width > maxContainerWidth && !${D}holds(container)) {`],
   // Whether a text written in a shape is tied to it, and the groups it is in when it isn't.
-  [`${dist}/prod/index.js`, "i&&s&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))", `i&&s&&${D}bindsText(i)!==!1&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))`],
-  [`${dist}/dev/index.js`, "      if (container && parentCenterPosition) {\n", `      if (container && parentCenterPosition && ${D}bindsText(container) !== false) {\n`],
-  [`${dist}/prod/index.js`, ":i?c=ue(m[0],this.scene.getNonDeletedElementsMap())", `:i&&${D}bindsText(i)!==!1?c=ue(m[0],this.scene.getNonDeletedElementsMap())`],
-  [`${dist}/dev/index.js`, "        } else if (container) {\n", `        } else if (container && ${D}bindsText(container) !== false) {\n`],
+  [`${dist}/prod/index.js`, "i&&s&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))", `i&&s&&${D}bindsText(i,this.scene.getNonDeletedElementsMap())!==!1&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))`, `i&&s&&${D}bindsText(i)!==!1&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))`],
+  [`${dist}/dev/index.js`, "      if (container && parentCenterPosition) {\n", `      if (container && parentCenterPosition && ${D}bindsText(container, this.scene.getNonDeletedElementsMap()) !== false) {\n`, `      if (container && parentCenterPosition && ${D}bindsText(container) !== false) {\n`],
+  [`${dist}/prod/index.js`, ":i?c=ue(m[0],this.scene.getNonDeletedElementsMap())", `:i&&${D}bindsText(i,this.scene.getNonDeletedElementsMap())!==!1?c=ue(m[0],this.scene.getNonDeletedElementsMap())`, `:i&&${D}bindsText(i)!==!1?c=ue(m[0],this.scene.getNonDeletedElementsMap())`],
+  [`${dist}/dev/index.js`, "        } else if (container) {\n", `        } else if (container && ${D}bindsText(container, this.scene.getNonDeletedElementsMap()) !== false) {\n`, `        } else if (container && ${D}bindsText(container) !== false) {\n`],
   [`${dist}/prod/index.js`, "groupIds:i?.groupIds??[]", `groupIds:${D}newTextIn(i,!!s,this.scene.getNonDeletedElements())??i?.groupIds??[]`],
   [`${dist}/dev/index.js`, "groupIds: container?.groupIds ?? []", `groupIds: ${D}newTextIn(container, !!parentCenterPosition, this.scene.getNonDeletedElements()) ?? container?.groupIds ?? []`],
   // The first text in a shape.

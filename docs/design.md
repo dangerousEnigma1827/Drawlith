@@ -178,7 +178,8 @@ deleted on its own; being inside a shape never ties it. They act as one only whe
 them. What is one on purpose stays one: notes, text boxes, the label of an arrow, a use of a saved
 component, and a text put in a shape with *Put text in shape* or *Put text in a box* in the context
 menu. Texts tied by older boards, templates or pasted drawings are let go when a board that can be
-edited shows them, and look the same. While a text is written, the properties panel shows its
+edited shows them, once it has caught up with the server, and look the same. Every device makes that
+change as the same revision, one that loses to any edit a person makes. While a text is written, the properties panel shows its
 formatting.
 
 A rectangle with a text put in it fits that text (`src/features/editor/autosize.ts`): it grows wider with
