@@ -2,7 +2,7 @@
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, useMemo } from "react";
-import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger } from "react-aria-components";
+import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger, type PressEvent } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
@@ -171,6 +171,8 @@ export function StyleBar({
   view,
   pressed,
   narrow,
+  left: leftPanel,
+  right: rightPanel,
   onDone,
   onLibrary,
   onShowPanel,
@@ -185,6 +187,9 @@ export function StyleBar({
   /** Where the board was last pressed: the bar never opens there, under a double-click. */
   pressed: RefObject<{ x: number; y: number } | null>;
   narrow: boolean;
+  /** Width taken by the panels open at each side: the bar stays between them. */
+  left: number;
+  right: number;
   /** After a pointer choice, give the keyboard back to the canvas. */
   onDone(): void;
   onLibrary(): void;
@@ -206,7 +211,9 @@ export function StyleBar({
     const el = ref.current;
     if (!el) return;
     // Docked, the bar is placed by its classes; a position left from following a selection would push it off screen.
-    if (docked) return void (el.style.transform = "");
+    if (docked) return void (el.style.transform = el.style.maxWidth = "");
+    // Before measuring: a bar wider than the room between the panels scrolls inside.
+    el.style.maxWidth = `${v.width - leftPanel - rightPanel - 24}px`;
     const b = bounds(sel);
     const w = el.offsetWidth;
     const h = el.offsetHeight;
@@ -216,11 +223,12 @@ export function StyleBar({
     const bottom = (b.y2 + v.scrollY) * v.zoom;
     const below = bottom + 20;
     const above = top - h - 44; // clear the rotation handle
-    const x = Math.min(Math.max((left + right) / 2 - w / 2, 12), v.width - w - 12);
+    const x = Math.max(leftPanel + 12, Math.min((left + right) / 2 - w / 2, v.width - rightPanel - w - 12));
     // No room beside a tall selection: over its top, or its bottom if the top is where you clicked.
     const at = pressed.current;
     const onTop = !at || at.y > 64 + h + 8 || at.x < x - 8 || at.x > x + w + 8 ? 64 : v.height - 96 - h;
-    const y = below + h < v.height - 96 ? below : above > 64 ? above : onTop;
+    // A selection scrolled away above the top leaves the bar at the edge, under the top controls.
+    const y = below + h < v.height - 96 ? Math.max(below, 64) : above > 64 ? above : onTop;
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   });
 
@@ -350,6 +358,7 @@ export function PropertiesPanel({
   ui,
   all,
   run,
+  onMinimize,
   onHide,
   onLibrary,
   onDone,
@@ -359,6 +368,8 @@ export function PropertiesPanel({
   ui: EditorUi;
   all: ReadonlyMap<string, ExcalidrawElement>;
   run: Run;
+  /** Away to the edge of the screen, the style bar with it. */
+  onMinimize(e: PressEvent): void;
   onHide(): void;
   onLibrary(): void;
   /** After a pointer choice, give the keyboard back to the canvas (so R, T and the rest work). */
@@ -422,6 +433,7 @@ export function PropertiesPanel({
             <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           </>
         )}
+        <PanelAct icon="minus" label="Minimize properties" shortcut={`${ALT}2`} hint="Also puts the style bar away. A tab at the edge brings them back." onPress={onMinimize} />
         <PanelAct icon="close" label="Hide properties" hint="The style bar beside the selection stays. Bring the panel back from its last button." onPress={onHide} />
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
@@ -894,7 +906,7 @@ function Act({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: 
   );
 }
 
-export function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint?: string; shortcut?: string; onPress(): void }) {
+export function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint?: string; shortcut?: string; onPress(e: PressEvent): void }) {
   return (
     <TooltipTrigger delay={350} closeDelay={0}>
       <AriaButton
