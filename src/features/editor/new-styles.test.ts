@@ -72,7 +72,7 @@ it("a choice for the next shape is for one shape of that tool, however fast the 
 
 it("a text style picked for the next text goes with its tool, and stays through another choice for it", () => {
   const pen = createPen();
-  const look = { textFx: { background: "#fff3bf" } };
+  const look = { opacity: 100, textFx: { background: "#fff3bf" } };
   pen.choose("text", penFor(plain, "text"), look);
   pen.choose("text", { ...penFor(plain, "text"), fontSize: 28 });
   expect(pen.look()).toBe(look);

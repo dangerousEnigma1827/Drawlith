@@ -46,8 +46,7 @@ one costs nothing. *Reset* also takes back favourites that a preset put there, b
 
 **Text styles** (`look.ts`, `TextStyles` in `style-roller.tsx`). A text style is a saved style without a shape:
 the same assets, storage and action. They stand first in the text controls, for a selected text, one being
-written and the next one. Three are ready-made and leave the colour alone; their names stay clear of the
-sizes'. Picked before writing, the pen carries size, typeface, colour and alignment, and the line spacing and
+written and the next one. Picked before writing, the pen carries size, typeface, colour and alignment, and the line spacing and
 effects go on as the writing starts (`restOf`). Either way it is one step to undo.
 
 **Defaults for new things** (`new-styles.ts`). *Use for new shapes* below a selection's *Save style…*, or on the

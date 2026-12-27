@@ -1,7 +1,7 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { expect, test, vi } from "vitest";
 import type { Engine } from "./engine";
-import { applyLook, lookFor, lookOf, lookTargets, readLook, restOf, TEXT_STYLES, textLookOf, wears } from "./look";
+import { applyLook, lookFor, lookOf, lookTargets, readLook, restOf, textLookOf, wears } from "./look";
 
 vi.mock("@excalidraw/excalidraw", () => ({
   FONT_FAMILY: {},
@@ -62,18 +62,6 @@ test("effects travel with a look, and nothing else kept beside the element does"
   expect(lookFor(fancy, lookOf([source], [source, label])!)!.customData).toEqual({ drawlithName: "Mine", drawlithFx: { shape: "star" } });
 });
 
-test("a ready-made text style changes size and typeface, and leaves the colour, the alignment and the shape around it", () => {
-  const { look } = TEXT_STYLES[0];
-  const change = lookFor(label, look)!;
-  expect(change).toMatchObject({ fontSize: 44, fontFamily: 7 });
-  expect([change.strokeColor, change.textAlign, change.opacity]).toEqual([undefined, undefined, undefined]);
-  expect(lookFor(source, look)).toBeNull();
-  const done = el({ ...label, ...JSON.parse(JSON.stringify(change)) });
-  expect(done.strokeColor).toBe("#111111");
-  expect(wears(textLookOf(done)!, look)).toBe(true);
-  expect(wears(textLookOf(label)!, look)).toBe(false);
-});
-
 test("a text's own style is kept whole, also from inside a shape, and is told apart from one with effects", () => {
   const marked = el({ ...label, customData: { drawlithFx: { text: { background: "#fff3bf" } } } });
   const style = readLook(JSON.parse(JSON.stringify(textLookOf(marked))))!;
@@ -108,7 +96,7 @@ function boardOf(elements: ExcalidrawElement[], editing?: string) {
   } as unknown as Engine;
   return { engine, steps, state, get: (id: string) => elements.find((e) => e.id === id) as ExcalidrawTextElement };
 }
-const marked = { text: { fontSize: 28, fontFamily: 6, lineHeight: 1.35 }, textFx: { background: "#fff3bf" } };
+const marked = { opacity: 100, text: { strokeColor: "#111111", fontSize: 28, fontFamily: 6, lineHeight: 1.35, textAlign: "left" }, textFx: { background: "#fff3bf" } };
 const free = () => el({ id: "t", type: "text", containerId: null, autoResize: true, fontSize: 20, fontFamily: 5, lineHeight: 1.25, textAlign: "left", originalText: "Hi" });
 const fonts = (load: () => Promise<unknown>) => vi.stubGlobal("document", { fonts: { load } });
 
@@ -140,7 +128,7 @@ test("the last style asked for wins, whichever typeface loads first, and other t
   fonts(() => new Promise<void>((r) => waiting.push(r)));
   const b = boardOf([free(), el({ ...free(), id: "u" })]);
   const first = applyLook(b.engine, new Set(["t", "u"]), marked);
-  const second = applyLook(b.engine, new Set(["t"]), { text: { ...marked.text, fontSize: 44 } });
+  const second = applyLook(b.engine, new Set(["t"]), { opacity: 100, text: { ...marked.text, fontSize: 44 } });
   waiting[1]();
   await second;
   waiting[0]();

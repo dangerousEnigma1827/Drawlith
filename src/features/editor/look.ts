@@ -2,7 +2,7 @@ import { drawlithEngine, FONT_FAMILY, mutateElement } from "@excalidraw/excalidr
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { isNoteSheet, labelOf } from "./containers";
 import type { Engine } from "./engine";
-import { canRound, lineHeightOf } from "./finish";
+import { canRound } from "./finish";
 import { fxOf, withFx, type Fx } from "./effects";
 import type { Run } from "./runs";
 import "./typefaces";
@@ -25,22 +25,13 @@ export interface Look {
     /** Corner radius: 0 for square. */
     radius: number;
   };
-  /** A ready-made text style leaves the colour and the alignment as they are. */
-  text?: { strokeColor?: string; fontSize: number; fontFamily: number; lineHeight: number; textAlign?: string };
+  text?: { strokeColor: string; fontSize: number; fontFamily: number; lineHeight: number; textAlign: string };
   heads?: { start: string | null; end: string | null };
   /** Gradient, shadow, line style, picture look and text effects. Not the shape a picture is cut to. */
   fx?: Fx;
   textFx?: Fx["text"];
-  opacity?: number;
+  opacity: number;
 }
-
-/** Ready-made text styles. Their names stay clear of the sizes' (Heading, Title…), which set the size alone. */
-const ready = (fontSize: number, fontFamily: number): Look => ({ text: { fontSize, fontFamily, lineHeight: lineHeightOf(fontFamily) } });
-export const TEXT_STYLES: { name: string; hint: string; look: Look }[] = [
-  { name: "Banner", hint: "Heavy and large, for the top of a page.", look: ready(44, 7) },
-  { name: "Section", hint: "Plain and clear, for the parts of a page.", look: ready(28, 6) },
-  { name: "Side note", hint: "A small handwritten remark.", look: ready(22, 26) },
-];
 
 /** The style of a text's letters, also of one inside a shape. */
 export const textLookOf = (t: ExcalidrawElement): Look | null => lookOf([{ ...t, containerId: null } as ExcalidrawElement], []);
@@ -48,7 +39,7 @@ export const textLookOf = (t: ExcalidrawElement): Look | null => lookOf([{ ...t,
 /** Whether a text has a style already: everything the style decides, and its effects. */
 export function wears(text: Look, style: Look) {
   const has = text.text as Record<string, unknown> | undefined;
-  return !!has && Object.entries(style.text ?? {}).every(([k, v]) => v === undefined || has[k] === v) && (style.opacity ?? text.opacity) === text.opacity && JSON.stringify(text.textFx) === JSON.stringify(style.textFx);
+  return !!has && Object.entries(style.text ?? {}).every(([k, v]) => has[k] === v) && style.opacity === text.opacity && JSON.stringify(text.textFx) === JSON.stringify(style.textFx);
 }
 
 /**

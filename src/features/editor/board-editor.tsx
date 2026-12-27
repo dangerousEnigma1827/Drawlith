@@ -973,7 +973,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         void loadFace(look);
         const { strokeColor, fontSize, fontFamily, textAlign } = look.text!;
         const now = penFrom(st0);
-        const next = { ...now, fontSize, fontFamily, strokeColor: strokeColor ?? now.strokeColor, textAlign: textAlign ?? now.textAlign, opacity: look.opacity ?? now.opacity };
+        const next = { ...now, fontSize, fontFamily, strokeColor, textAlign, opacity: look.opacity };
         pen.choose("text", next, look);
         return api.updateScene({ appState: penToAppState(next) as never, captureUpdate: CaptureUpdateAction.NEVER });
       }
