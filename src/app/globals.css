@@ -291,7 +291,7 @@ a:focus-visible > .sheet {
   box-shadow: 0 0 0 3px var(--inst-halo);
 }
 
-::selection {
+:where(:not(.excalidraw-wysiwyg))::selection {
   background: var(--cobalt);
   color: var(--on-cobalt);
 }
@@ -489,6 +489,15 @@ html[data-account] .landing {
 /* The text editor, likewise: default ink reads light on the dark board, dark on a light fill. */
 .engine:not(.ink-on-light) .excalidraw.theme--dark .excalidraw-wysiwyg:is([style*="color: rgb(27, 29, 35)"], [style*="color: rgb(30, 30, 30)"]) {
   color: #d5d4d0 !important;
+}
+
+/* See-through, or it would cover the highlight and underline of the words it is on (editor/text-format.ts). */
+.excalidraw-wysiwyg::selection {
+  background: rgb(from var(--cobalt) r g b / 0.3);
+}
+/* Its text editor may reach past the screen; following its caret must not scroll the whole board. */
+.engine .excalidraw {
+  overflow: clip;
 }
 
 /* The engine's toast and link editor still appear on the canvas: make them instruments. */

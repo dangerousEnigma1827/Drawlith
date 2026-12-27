@@ -95,6 +95,10 @@ same controls in the same order: colour, then highlight, formatting and *Clear f
 open and its words selected while you use it. Size and typeface are left out: the engine measures,
 wraps and edits a text in one font, so they can't be true for some of its words.
 
+A text has the same lines while it is written and after: Drawlith and the engine share one word wrap,
+and the open editor gets a width at which the browser breaks the words there too. The theme's own ink
+goes by what it looks like: *White* on a dark board, *Black* on a light one. What is stored is the same.
+
 ## Tokens
 
 | Role | Light | Dark |

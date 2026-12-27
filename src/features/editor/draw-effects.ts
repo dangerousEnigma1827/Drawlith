@@ -1,13 +1,13 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { curveOf, dashes, fontMark, frameFillOf, fxOf, gradientLine, localBox, pictureMatrix, reach, rgba, roundedRect, shapePath, type Fx } from "./effects";
-import { fontOf, holds, newLabel, placeText, textRoom, widthOf } from "./autosize";
+import { fontOf, holds, newLabel, placeText, textRoom, widthOf, wrap } from "./autosize";
 import { inkKey } from "./dark-canvas";
 import { isFrame } from "./frames";
 import { bindsText, newTextIn } from "./free-text";
 import { arc } from "./curve";
 import { cornersOf, radiusOf } from "./finish";
 import { registerTypefaces } from "./typefaces";
-import { lineStarts, pieces, type Mark, type Run } from "./runs";
+import { BARS, lineStarts, pieces, type Mark, type Run } from "./runs";
 import { styleEditor } from "./text-format";
 
 /**
@@ -174,15 +174,16 @@ const BOLD = 0.045;
 const SLANT = 0.22;
 /** Some letters with one look, from `x` along the baseline `y`. */
 function ink(ctx: Ctx, write: Ctx["fillText"], size: number, words: string, x: number, y: number, w: number, mark: Mark) {
+  const bar = ([top, height]: readonly [number, number]) => ctx.fillRect(x, y + size * top, w, size * height);
   ctx.save();
   if (mark.h) {
     ctx.fillStyle = mark.h;
-    ctx.fillRect(x, y - size * 0.95, w, size * 1.2);
+    bar(BARS.h);
     // Plain ink stays dark on a light band, also in dark mode.
     ctx.fillStyle = "#1b1d24";
   }
   if (mark.c) ctx.fillStyle = mark.c;
-  if (mark.u) ctx.fillRect(x, y + size * 0.12, w, size * 0.06);
+  if (mark.u) bar(BARS.u);
   if (mark.i) ctx.transform(1, 0, -SLANT, 1, SLANT * y, 0);
   if (mark.b) {
     ctx.strokeStyle = ctx.fillStyle;
@@ -191,7 +192,7 @@ function ink(ctx: Ctx, write: Ctx["fillText"], size: number, words: string, x: n
     ctx.strokeText(words, x, y);
   }
   write.call(ctx, words, x, y);
-  if (mark.s) ctx.fillRect(x, y - size * 0.3, w, size * 0.06);
+  if (mark.s) bar(BARS.s);
   ctx.restore();
 }
 
@@ -516,6 +517,8 @@ export function installEffects() {
       const { w, h } = arc(text.split("\n").map((l) => widthOf(l, font)), size, size * lineHeight, bend);
       return { width: w, height: h };
     },
+    /** Every text on the board is broken into lines by the same rules. */
+    wrap: (text: string, font: string, width: number) => wrap(text, width, (s) => widthOf(s, font)).join("\n"),
     /** A corner's radius for a side this long, where it isn't the engine's own rule. */
     radius(side: number, e: ExcalidrawElement) {
       const own = e.customData && cornersOf(e);

@@ -1125,7 +1125,16 @@ export default function BoardEditor(props: BoardEditorProps) {
   useEffect(installPageZoomGuard, []);
   // Bullets, checkboxes and list continuation while typing on the board.
   useEffect(() => (canEdit ? installTextShortcuts() : undefined), [canEdit]);
-  useEffect(() => (canEdit ? installTextFormat() : undefined), [canEdit]);
+  useEffect(
+    () =>
+      canEdit
+        ? installTextFormat((t) => {
+            const api = engineRef.current?.api;
+            api?.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id === t.id ? t : e)), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+          })
+        : undefined,
+    [canEdit],
+  );
   useEffect(() => (engine ? installEngineToasts(engine.api) : undefined), [engine]);
   // Copy and paste style, from their keys and the menu, carry everything a style is here (see look.ts).
   useEffect(() => {

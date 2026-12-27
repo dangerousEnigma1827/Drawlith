@@ -15,6 +15,9 @@ export interface Mark {
 export type Run = { from: number; to: number; mark: Mark };
 export type MarkKey = keyof Mark;
 
+/** The band behind letters and the lines through them: top and height from the baseline, in font sizes. */
+export const BARS = { h: [-0.95, 1.2], u: [0.12, 0.06], s: [-0.3, 0.06] } as const;
+
 const same = (a: Mark, b: Mark) => (["b", "i", "u", "s", "c", "h"] as const).every((k) => a[k] === b[k]);
 
 /** In order, without empty ones, and joined where neighbours look the same. */

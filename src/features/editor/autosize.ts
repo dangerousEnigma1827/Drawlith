@@ -4,6 +4,7 @@ import type { AppState } from "@excalidraw/excalidraw/types";
 import { containerOf, isContainer, membersOf } from "./containers";
 import "./typefaces";
 import { fontMark } from "./effects";
+import { lineStarts } from "./runs";
 import { boxOnOutline, isHiddenBox, keepsProportions, roomFor, scalePart, shapeOf, shapeParts, type Room } from "./shapes";
 
 /**
@@ -67,7 +68,33 @@ export function widthOf(line: string, font: string) {
   return ctx.measureText(line).width;
 }
 
-/** Greedy word wrap, breaking long words by character: the same rule the engine uses. */
+const [OPEN, CLOSE] = [String.raw`<\(\[\{`, String.raw`>\)\]\}.,:;!\?…\/`];
+const CJK = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}｀＇＾〃〰〆＃＆＊＋－ー／＼＝｜￤〒￢￣`;
+const [CJK_OPEN, CJK_CLOSE] = ["（［｛〈《｟｢「『【〖〔〘〚＜〝", "）］｝〉》｠｣」』】〗〕〙〛＞。．，、〟‥？！：；・〜〞"];
+const JOINER = String.raw`(?:\p{Emoji_Modifier}|\uFE0F\u20E3?|[\u{E0020}-\u{E007E}]+\u{E007F})?`;
+const FLAG = String.raw`\p{RI}\p{RI}`;
+const EMOJI = String.raw`(?:${FLAG}|[\p{Extended_Pictographic}\p{Emoji_Presentation}]${JOINER}(?:\u200D(?:${FLAG}|\p{Emoji}${JOINER}))*)`;
+const IS_EMOJI = new RegExp(EMOJI, "u");
+/** Where a line may be broken: the engine's own rules, which its text on every board was wrapped by. */
+const BREAKS = new RegExp(
+  [
+    `(${EMOJI})`,
+    String.raw`(?=\s)|(?<=[\s\-])`,
+    `(?<![${OPEN}${CJK_OPEN}])(?=[${CJK}￥￦￡￠＄])`,
+    `(?<=[${CJK}])(?![\\-${CLOSE}${CJK_CLOSE}])`,
+    `(?<![${OPEN}${CJK_OPEN}])(?=[${CJK_OPEN}])`,
+    `(?<=[${CJK_CLOSE}])(?![${CJK_CLOSE}${CLOSE}])`,
+    `(?<=[${CLOSE}])(?![${CLOSE}])(?=[${OPEN}])`,
+  ].join("|"),
+  "u",
+);
+/** A line in the pieces it can be broken into. */
+export const tokens = (line: string) => line.split(BREAKS).filter(Boolean);
+
+/**
+ * Greedy word wrap, breaking long words by character. The only one there is: the engine wraps with it
+ * too (scripts/patch-excalidraw.mjs), so a text has the same lines whoever measured it last.
+ */
 export function wrap(text: string, maxWidth: number, measure: (s: string) => number) {
   const out: string[] = [];
   for (const line of text.split("\n")) {
@@ -76,14 +103,14 @@ export function wrap(text: string, maxWidth: number, measure: (s: string) => num
       continue;
     }
     let cur = "";
-    for (const token of line.split(/(\s+)/).filter(Boolean)) {
+    for (const token of tokens(line)) {
       if (/^\s+$/.test(token) || measure(cur + token) <= maxWidth) {
         cur += token;
         continue;
       }
       if (cur) out.push(cur.trimEnd());
       cur = "";
-      for (const ch of Array.from(token)) {
+      for (const ch of IS_EMOJI.test(token) ? [token] : Array.from(token)) {
         if (cur && measure(cur + ch) > maxWidth) {
           out.push(cur);
           cur = "";
@@ -91,9 +118,42 @@ export function wrap(text: string, maxWidth: number, measure: (s: string) => num
         cur += ch;
       }
     }
+    // Spaces at the very end stay as far as there is room.
+    while (/\s$/.test(cur) && measure(cur) > maxWidth) cur = cur.slice(0, -1);
     out.push(cur);
   }
   return out;
+}
+
+/**
+ * How wide the open editor of a wrapped text is, so that the browser breaks it into the lines it has.
+ * The browser measures a hair differently and breaks a line that only just fits. Any width from the
+ * widest line up to where a line could take in the next word gives the same lines: this is the middle.
+ */
+export function writingWidth(t: Pick<ExcalidrawTextElement, "text" | "originalText" | "width" | "fontSize" | "fontFamily" | "customData">, measure = widthOf) {
+  const font = fontOf(t);
+  const lines = t.text.split("\n");
+  const least = Math.max(...lines.map((l) => measure(l, font)));
+  const starts = lineStarts(t.originalText, t.text);
+  let most = Math.max(least, t.width) + 2 * t.fontSize;
+  lines.slice(1).forEach((next, i) => {
+    if (!starts || !next) return;
+    const line = lines[i];
+    const between = t.originalText.slice(starts[i] + line.length, starts[i + 1]);
+    if (between.includes("\n")) return;
+    // Inside a word broken by character, the next line could give just one.
+    const last = Array.from(line).at(-1) ?? "";
+    const [first, second] = tokens(last + next);
+    const word = between ? tokens(next)[0] : first === last ? second : Array.from(next)[0];
+    most = Math.min(most, measure(line + between + word, font));
+  });
+  return (least + Math.max(least, most)) / 2;
+}
+
+/** How far the letters of a font reach above the baseline: where the browser puts the top of a line's words. */
+export function ascentOf(font: string) {
+  widthOf("", font);
+  return Math.round(ctx!.measureText("").fontBoundingBoxAscent);
 }
 
 /** The size a shape needs for its text, and where the text sits inside it. */

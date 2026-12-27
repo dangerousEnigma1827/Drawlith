@@ -3,6 +3,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, useMemo } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger, type PressEvent } from "react-aria-components";
+import { useTheme } from "@/lib/theme";
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
@@ -30,7 +31,8 @@ import { ComponentControls } from "./component-controls";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
-export type Swatch = readonly [string, string];
+/** A colour, its name, and how it looks here if the theme shows it differently. */
+export type Swatch = readonly [string, string, string?];
 
 const SHADE_NAMES = ["pale", "light", "", "deep"];
 const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE_NAMES[i]}` : hue);
@@ -38,16 +40,17 @@ const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE
 /** The colours of this board's palette, by use. */
 export function useColours() {
   const palette = useBoardPalette();
+  const [theme] = useTheme();
   return useMemo(() => {
     const hues = huesOf(palette);
     return {
       hues,
       /** Inks for lines and text. */
-      strokes: hues.map((h): Swatch => (h.name === "Grey" ? [h.shades[3], "Ink"] : [h.shades[2], h.name])),
+      strokes: hues.map((h): Swatch => (h.name === "Grey" ? (theme === "dark" ? [h.shades[3], "White", "#d5d4d0"] : [h.shades[3], "Black", h.shades[3]]) : [h.shades[2], h.name])),
       /** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. "None" is a fill mode. */
       fills: [["#ffffff", "White"], ["#adb5bd", "Grey"], ...hues.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name])] as Swatch[],
     };
-  }, [palette]);
+  }, [palette, theme]);
 }
 
 export { BACKGROUNDS } from "@/lib/preferences";
@@ -291,7 +294,7 @@ export function StyleBar({
         </Pop>
       )}
       {!note && !m.box && !m.highlights && !m.onlyMedia && !framing && (
-        <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<Dot color={m.stroke} ring />} onDone={onDone}>
+        <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<InkDot color={m.stroke} />} onDone={onDone}>
           <StrokeControls m={m} run={run} />
           {hasLabel(m) && <BoxInk m={m} run={run} />}
         </Pop>
@@ -961,6 +964,12 @@ function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) 
   );
 }
 
+/** The colour of a line or a text, as the theme shows it. */
+function InkDot({ color }: { color: string | null }) {
+  const look = useColours().strokes.find(([c]) => c === color?.toLowerCase())?.[2];
+  return <Dot color={look ?? color} ring />;
+}
+
 // ---------------------------------------------------------------------------
 // Panel parts (paper)
 
@@ -1017,7 +1026,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
       {hue && (
         <div className="space-y-1.5">
           <p className="text-[13px] text-muted">{hue.name} shades</p>
-          <SwatchRow label={`${hue.name} shades`} colors={hue.shades.map((c, i): Swatch => [c, shadeName(hue.name, i)])} value={v} onPick={onPick} cols={4} />
+          <SwatchRow label={`${hue.name} shades`} colors={hue.shades.map((c, i): Swatch => colors.find(([own]) => own === c) ?? [c, shadeName(hue.name, i)])} value={v} onPick={onPick} cols={4} />
         </div>
       )}
       {recent.length > 0 && (
@@ -1073,7 +1082,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
 function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void; cols?: number }) {
   return (
     <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="group" aria-label={label}>
-      {colors.map(([c, name]) => {
+      {colors.map(([c, name, look]) => {
         const on = value === c;
         return (
           <TooltipTrigger key={c} delay={400} closeDelay={0}>
@@ -1090,7 +1099,7 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
                   <span className="absolute top-1/2 left-1/2 h-[1.5px] w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-[35deg] bg-danger" />
                 </span>
               ) : (
-                <span aria-hidden="true" className="absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)]" style={{ background: c }} />
+                <span aria-hidden="true" className="absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)]" style={{ background: look ?? c }} />
               )}
               {on && (
                 <span aria-hidden="true" className="relative grid size-5 place-items-center rounded-full bg-paper text-cobalt shadow-sm">
@@ -1098,7 +1107,7 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
                 </span>
               )}
             </AriaButton>
-            <Tip placement="top" title={name} hint={name === "Ink" ? "Shows light on a dark board." : undefined} />
+            <Tip placement="top" title={name} hint={look && (name === "White" ? "Shows dark on a light board or fill." : "Shows light on a dark board.")} />
           </TooltipTrigger>
         );
       })}

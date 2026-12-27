@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -5,7 +6,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
   newElementWith: (e: object, u: object) => ({ ...e, ...u, version: ((e as { version: number }).version ?? 0) + 1 }),
 }));
 
-const { fitScene, holds, layout, modeOf, newLabel, placeText, sizeFor, spills, withMode, wrap, PAD } = await import("./autosize");
+const { fitScene, holds, layout, modeOf, newLabel, placeText, sizeFor, spills, tokens, withMode, wrap, writingWidth, PAD } = await import("./autosize");
 
 // 10px per character keeps the arithmetic readable.
 const m = (s: string) => s.length * 10;
@@ -107,5 +108,46 @@ describe("layout", () => {
     const shrunk = layout(text("one"), fit, m);
     expect(grown.h).toBeGreaterThan(shrunk.h);
     expect(shrunk.h).toBe(60);
+  });
+});
+
+describe("the same lines while writing and after", () => {
+  it("breaks a line where the engine does", () => {
+    const engine = readFileSync("node_modules/@excalidraw/excalidraw/dist/dev/chunk-4FTI6OG3.js", "utf8").replace(/\r\n/g, "\n");
+    const code = engine.slice(engine.indexOf("var cachedCjkRegex;"), engine.indexOf("var wrapText = "));
+    const parse = new Function(`${code}; return parseTokens;`)() as (s: string) => string[];
+    for (const line of [
+      "Instead, it combines the microphone and desktop audio using an audio mixer.",
+      "a well-known  half - open x-1 --flag and/or",
+      "Hello(한글) た。「た」 World 价格￥100，你好！（好）",
+      "ok 👍🏽 family 👨‍👩‍👧 flags 🇵🇰🇮🇳 1️⃣ a👍b",
+      "f(x)(y) [a](b) {c}<d> …",
+    ])
+      expect(tokens(line)).toEqual(parse(line));
+  });
+  it("keeps spaces at the end only while there is room", () => {
+    expect(wrap("one two   ", 40, m)).toEqual(["one", "two "]);
+  });
+
+  const words = "Instead, it combines the microphone and desktop audio using an audio mixer.";
+  // Letters of different widths, as in a real font.
+  const uneven = (s: string) => [...s].reduce((w, c) => w + (/[ilt,. ]/.test(c) ? 5.3 : /[mw]/.test(c) ? 16.7 : 10.1), 0);
+  const written = (original: string, width: number, own?: number) => {
+    const lines = wrap(original, width, uneven);
+    return { ...text(original), text: lines.join("\n"), width: own ?? Math.max(...lines.map(uneven)) } as never;
+  };
+  it.each([words, "a well-known half-open interval", "incomprehensibilities of it all", "你好世界你好世界你好世界", "two\n\nparagraphs that each wrap somewhere"])("gives the browser room to break %j the same", (original) => {
+    for (let width = 90; width < 500; width += 7)
+      for (const own of [undefined, width]) {
+        const t = written(original, width, own) as { text: string; width: number };
+        const w = writingWidth(t as never, uneven);
+        // The width the browser finds is a hair off, either way.
+        if (w - Math.max(...t.text.split("\n").map(uneven)) < 0.5) continue; // No width has room both ways.
+        for (const off of [0.9995, 1, 1.0005]) expect(wrap(original, w, (s) => uneven(s) * off).join("\n")).toBe(t.text);
+      }
+  });
+  it("has spare room beside a line that fills its text exactly", () => {
+    const t = written(words, 400) as { width: number };
+    expect(writingWidth(t as never, uneven) - t.width).toBeGreaterThan(1);
   });
 });

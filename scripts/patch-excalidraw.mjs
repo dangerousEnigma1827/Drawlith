@@ -69,6 +69,11 @@ const hooks = [
   // The box of a text along an arc.
   [prod, "i=B6(r,o,n);return{width:Dd(r,t),height:i}}", `i=B6(r,o,n);return ${D}measure(r,t,n)??{width:Dd(r,t),height:i}}`],
   [dev, "  const width = getTextWidth(_text, font);\n  return { width, height };", `  const width = getTextWidth(_text, font);\n  return ${D}measure(_text, font, lineHeight) ?? { width, height };`],
+  // One word wrap for everything. Its character widths are then no longer collected: no widest one means "measure".
+  [prod, "en=(e,t,n)=>{if(!Number.isFinite(n)||n<0)return e;", `en=(e,t,n)=>{if(!Number.isFinite(n)||n<0)return e;let q=${D}wrap(e,t,n);if(q!=null)return q;`],
+  [dev, "  if (!Number.isFinite(maxWidth) || maxWidth < 0) {\n    return text;\n  }\n", `  if (!Number.isFinite(maxWidth) || maxWidth < 0) {\n    return text;\n  }\n  const own = ${D}wrap(text, font, maxWidth);\n  if (own != null) return own;\n`],
+  [prod, "let n=t.filter(r=>r!==void 0);return Math.max(...n)", "let n=t.filter(r=>r!==void 0);return Math.max(0,...n)"],
+  [dev, "return Math.max(...cacheWithOutEmpty);", "return Math.max(0, ...cacheWithOutEmpty);"],
   // Text in shapes that keep their size or their proportions.
   [prod, "Tt=(e,t)=>{let{width:n}=e;", `Tt=(e,t)=>{let q=${D}textRoom(e);if(q)return q;let{width:n}=e;`],
   [dev, "var getBoundTextMaxWidth = (container, boundTextElement) => {\n", `var getBoundTextMaxWidth = (container, boundTextElement) => {\n  const own = ${D}textRoom(container);\n  if (own) return own;\n`],

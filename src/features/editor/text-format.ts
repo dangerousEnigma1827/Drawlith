@@ -1,8 +1,8 @@
-import { mutateElement } from "@excalidraw/excalidraw";
+import { mutateElement, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import { fontOf, widthOf } from "./autosize";
+import { ascentOf, fontOf, widthOf, writingWidth } from "./autosize";
 import { curveOf, fxOf, spacingPx, withFx } from "./effects";
-import { clearMarks, markIn, pieces, setMark, shiftRuns, type Mark, type MarkKey, type Run } from "./runs";
+import { BARS, clearMarks, markIn, pieces, setMark, shiftRuns, type Mark, type MarkKey, type Run } from "./runs";
 
 /**
  * Formatting part of a text while you write it. The engine's own editor, a plain textarea, stays the
@@ -32,9 +32,30 @@ export function withRuns(e: ExcalidrawTextElement, runs: Run[]) {
   return withFx(e, { text: Object.keys(text).length ? text : undefined });
 }
 
+/**
+ * Puts the editor exactly where the text is drawn, with the same lines. The engine squeezes it at the
+ * edge of the screen, which wraps the words anew, and turns it about a middle of its own.
+ */
+function place(t: HTMLTextAreaElement, e: ExcalidrawTextElement) {
+  const wraps = !!e.containerId || !e.autoResize;
+  // One long line scrolls inside the editor at the edge of the screen, so the caret stays in sight.
+  if (!wraps && parseFloat(t.style.width) < e.width) return;
+  const zoom = Number(/scale\(([\d.e-]+)\)/.exec(t.style.transform)?.[1] ?? 1);
+  const width = wraps ? writingWidth(e) : e.width;
+  // The room to spare goes where the lines don't start from.
+  const before = (width - e.width) * (e.textAlign === "left" ? 0 : e.textAlign === "right" ? 1 : 0.5);
+  Object.assign(t.style, {
+    width: `${width}px`,
+    marginLeft: `${-before}px`,
+    transformOrigin: `${before + e.width / 2}px ${e.height / 2}px`,
+    transform: t.style.transform.replace(/translate\([^)]*\)/, `translate(${(e.width * (zoom - 1)) / 2}px, ${(e.height * (zoom - 1)) / 2}px)`),
+  });
+}
+
 /** Called each time the engine places or styles its open text editor. */
 export function styleEditor(t: HTMLTextAreaElement, e: ExcalidrawTextElement) {
-  t.style.letterSpacing = `${spacingPx(e)}px`;
+  // Letters as the canvas sets them, whatever the page around the editor asks for.
+  Object.assign(t.style, { letterSpacing: `${spacingPx(e)}px`, textRendering: "auto", fontFeatureSettings: "normal", marginLeft: "0", marginTop: "0", transformOrigin: "" });
   // The engine decides once, as writing starts; a text written in a shape starts to wrap on the way.
   if (!e.containerId) Object.assign(t.style, e.autoResize ? { whiteSpace: "pre", wordBreak: "normal" } : { whiteSpace: "pre-wrap", wordBreak: "break-word" });
   if (now?.t !== t) {
@@ -63,7 +84,7 @@ export function styleEditor(t: HTMLTextAreaElement, e: ExcalidrawTextElement) {
     const zoom = Number(/scale\(([\d.]+)\)/.exec(t.style.transform)?.[1] ?? 1);
     const lines = e.text.split("\n").length;
     Object.assign(t.style, { marginLeft: `${(parseFloat(t.style.width) - w) / 2}px`, width: `${w}px`, marginTop: `${-(lines * e.lineHeight * e.fontSize + 10) * zoom}px` });
-  } else if (t.style.marginTop) Object.assign(t.style, { marginLeft: "", marginTop: "" });
+  } else place(t, e);
   paint();
 }
 
@@ -97,20 +118,25 @@ function paint() {
     const at = [from, ...[a, b].filter((x) => x > from && x < to), to];
     return at.slice(1).map((end, i) => ({ from: at[i], to: end, mark }));
   });
+  const ascent = ascentOf(fontOf(e));
+  /** A bar where the canvas draws it (see draw-effects.ts). The span is padded so that it fits on it. */
+  const bar = ([top, height]: readonly [number, number], color: string) => `linear-gradient(${color} 0 0) 0 ${ascent + (1 + top) * e.fontSize}px / 100% ${height * e.fontSize}px no-repeat`;
   m.replaceChildren(
     ...cut.map(({ from, to, mark }) => {
       const span = document.createElement("span");
       span.textContent = t.value.slice(from, to);
       if (mark.b) span.style.setProperty("-webkit-text-stroke", "0.045em currentcolor");
       if (mark.i) span.style.fontStyle = "italic";
-      if (mark.u || mark.s) span.style.textDecoration = `${mark.u ? "underline " : ""}${mark.s ? "line-through" : ""}`;
       if (mark.c) span.style.color = mark.c;
-      if (mark.h) {
-        span.style.background = mark.h;
-        if (!mark.c) span.style.color = ON_BAND;
-      }
-      // The browser hides the selection of a field without focus.
-      if (from >= a && to <= b) span.style.backgroundImage = "linear-gradient(rgb(from var(--cobalt) r g b / .3) 0 0)";
+      if (mark.h && !mark.c) span.style.color = ON_BAND;
+      const bars = [
+        // The browser hides the selection of a field without focus.
+        from >= a && to <= b && "linear-gradient(rgb(from var(--cobalt) r g b / .3) 0 0) 0 1em / 100% calc(100% - 2em) no-repeat",
+        mark.s && bar(BARS.s, "currentcolor"),
+        mark.u && bar(BARS.u, "currentcolor"),
+        mark.h && bar(BARS.h, mark.h),
+      ].filter(Boolean);
+      if (bars.length) Object.assign(span.style, { padding: "1em 0", background: bars.join(", ") });
       return span;
     }),
   );
@@ -130,7 +156,10 @@ function change(edit: (runs: readonly Run[], a: number, b: number) => Run[]) {
   if (!now) return;
   const [a, b] = reach(now.t);
   if (a === b) return;
-  mutateElement(now.e, { customData: withRuns(now.e, edit(runsOf(now.e), a, b)) }, false);
+  // A new element, not the old one changed in place: the engine keeps the drawing of one it has seen,
+  // and tells nobody (sync, undo, the panel) about a change it wasn't told of itself.
+  now.e = newElementWith(now.e, { customData: withRuns(now.e, edit(runsOf(now.e), a, b)) });
+  save(now.e);
   paint();
   changed();
 }
@@ -174,7 +203,10 @@ export const selection = {
 };
 
 const KEYS: Record<string, MarkKey> = { KeyB: "b", KeyI: "i", KeyU: "u" };
-export function installTextFormat() {
+/** Puts a formatted text on the board. */
+let save: (e: ExcalidrawTextElement) => void = () => {};
+export function installTextFormat(onFormat: typeof save) {
+  save = onFormat;
   const onInput = (ev: Event) => {
     // Before the engine takes the new text: the formatting moves in the same change.
     if (!now || ev.target !== now.t) return;
