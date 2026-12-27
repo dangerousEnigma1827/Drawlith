@@ -278,7 +278,7 @@ function Family({
       <MenuTrigger>
         <AriaButton
           aria-label={`More ${label.toLowerCase()}`}
-          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none before:absolute before:-top-0.5 before:-right-0.5 before:-bottom-1.5 before:-left-1.5 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
+          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none before:absolute before:-inset-0.5 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
             on ? "text-on-cobalt/80 data-[hovered]:bg-black/15" : "text-on-inst-muted data-[hovered]:bg-inst-rule data-[hovered]:text-on-inst"
           }`}
         >
