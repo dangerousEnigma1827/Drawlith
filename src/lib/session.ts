@@ -21,6 +21,9 @@ function storedSession(): Session | null {
   }
 }
 
+/** Saving a preference, and coming back to the tab, report the session again. Boards are opened by it, so it stays the same object. */
+const sameSession = (a: Session, b: Session) => a.access_token === b.access_token && a.user.id === b.user.id && a.user.email === b.user.email && displayName(a) === displayName(b);
+
 /** Reads the session from localStorage first, so it works offline. */
 export function useSession(): SessionState {
   const [state, setState] = useState<SessionState>({ status: "loading" });
@@ -29,8 +32,8 @@ export function useSession(): SessionState {
     const apply = (session: Session | null) => {
       if (session) setLocalUser(session.user.id);
       // Preferences set on another device arrive with the account.
-      if (session && !session.user.is_anonymous) void pullPreferences();
-      setState(session ? { status: "signed-in", session } : { status: "signed-out" });
+      void pullPreferences(session && !session.user.is_anonymous ? session.user.id : null);
+      setState((was) => (!session ? { status: "signed-out" } : was.status === "signed-in" && sameSession(was.session, session) ? was : { status: "signed-in", session }));
     };
     sb.auth.getSession().then(({ data }) => apply(data.session ?? storedSession()));
     const { data } = sb.auth.onAuthStateChange((event, session) => apply(event === "SIGNED_OUT" ? null : (session ?? storedSession())));

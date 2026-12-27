@@ -1,8 +1,15 @@
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { expect, test, vi } from "vitest";
-import { lookFor, lookOf, lookTargets, readLook } from "./look";
+import type { Engine } from "./engine";
+import { applyLook, lookFor, lookOf, lookTargets, readLook, restOf, TEXT_STYLES, textLookOf, wears } from "./look";
 
-vi.mock("@excalidraw/excalidraw", () => ({ FONT_FAMILY: {}, newElementWith: (e: object, c: object) => ({ ...e, ...c }) }));
+vi.mock("@excalidraw/excalidraw", () => ({
+  FONT_FAMILY: {},
+  newElementWith: (e: object, c: object) => ({ ...e, ...c }),
+  mutateElement: (e: object, c: object) => Object.assign(e, JSON.parse(JSON.stringify(c))),
+  drawlithEngine: { redrawTextBoundingBox: () => {} },
+  CaptureUpdateAction: { IMMEDIATELY: "one step", EVENTUALLY: "with the next step" },
+}));
 
 const el = (o: object) =>
   ({ id: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 100, groupIds: [], strokeColor: "#111111", backgroundColor: "#ffffff", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 0, roundness: { type: 3, value: 8 }, opacity: 80, locked: false, boundElements: null, ...o }) as unknown as ExcalidrawElement;
@@ -53,4 +60,91 @@ test("effects travel with a look, and nothing else kept beside the element does"
   expect(lookFor(el({ customData: { drawlithName: "Theirs" } }), look)!.customData).toEqual({ drawlithName: "Theirs", drawlithFx: { shadow } });
   // A plain look takes effects away.
   expect(lookFor(fancy, lookOf([source], [source, label])!)!.customData).toEqual({ drawlithName: "Mine", drawlithFx: { shape: "star" } });
+});
+
+test("a ready-made text style changes size and typeface, and leaves the colour, the alignment and the shape around it", () => {
+  const { look } = TEXT_STYLES[0];
+  const change = lookFor(label, look)!;
+  expect(change).toMatchObject({ fontSize: 44, fontFamily: 7 });
+  expect([change.strokeColor, change.textAlign, change.opacity]).toEqual([undefined, undefined, undefined]);
+  expect(lookFor(source, look)).toBeNull();
+  const done = el({ ...label, ...JSON.parse(JSON.stringify(change)) });
+  expect(done.strokeColor).toBe("#111111");
+  expect(wears(textLookOf(done)!, look)).toBe(true);
+  expect(wears(textLookOf(label)!, look)).toBe(false);
+});
+
+test("a text's own style is kept whole, also from inside a shape, and is told apart from one with effects", () => {
+  const marked = el({ ...label, customData: { drawlithFx: { text: { background: "#fff3bf" } } } });
+  const style = readLook(JSON.parse(JSON.stringify(textLookOf(marked))))!;
+  expect(style.shape).toBeUndefined();
+  expect(wears(textLookOf(marked)!, style)).toBe(true);
+  expect(wears(textLookOf(label)!, style)).toBe(false);
+});
+
+test("a style picked before writing gives the finished text only what the pen could not", () => {
+  const written = label as ExcalidrawTextElement;
+  const own = textLookOf(label)!;
+  expect(restOf(own, written)).toBeNull();
+  // Its colour was changed after the style was picked: that choice stays.
+  const rest = restOf({ ...own, text: { ...own.text!, strokeColor: "#e03131" }, textFx: { background: "#fff3bf" } }, written)!;
+  expect(rest.text!.strokeColor).toBe("#111111");
+  expect(rest.textFx).toEqual({ background: "#fff3bf" });
+});
+
+/** A board that keeps what is put on it, and how each change went into the history. */
+function boardOf(elements: ExcalidrawElement[], editing?: string) {
+  const steps: string[] = [];
+  const state = { editingTextElement: editing ? { id: editing } : null, selectedElementIds: {} };
+  const engine = {
+    api: { getSceneElements: () => elements, getSceneElementsIncludingDeleted: () => elements, getAppState: () => state },
+    app: {
+      scene: { getNonDeletedElementsMap: () => new Map(elements.map((e) => [e.id, e])) },
+      syncActionResult: (r: { elements: ExcalidrawElement[]; captureUpdate: string }) => {
+        elements = r.elements;
+        steps.push(r.captureUpdate);
+      },
+    },
+  } as unknown as Engine;
+  return { engine, steps, state, get: (id: string) => elements.find((e) => e.id === id) as ExcalidrawTextElement };
+}
+const marked = { text: { fontSize: 28, fontFamily: 6, lineHeight: 1.35 }, textFx: { background: "#fff3bf" } };
+const free = () => el({ id: "t", type: "text", containerId: null, autoResize: true, fontSize: 20, fontFamily: 5, lineHeight: 1.25, textAlign: "left", originalText: "Hi" });
+const fonts = (load: () => Promise<unknown>) => vi.stubGlobal("document", { fonts: { load } });
+
+test("a highlighted style on a text is one step to undo; while the text is written it is part of the writing", async () => {
+  fonts(async () => []);
+  const done = boardOf([free()]);
+  await applyLook(done.engine, new Set(["t"]), marked);
+  expect(done.get("t")).toMatchObject({ fontSize: 28, customData: { drawlithFx: { text: { background: "#fff3bf" } } } });
+  expect(done.steps).toEqual(["one step"]);
+  const open = boardOf([free()], "t");
+  await applyLook(open.engine, new Set(["t"]), marked);
+  expect(open.get("t").fontSize).toBe(28);
+  expect(open.steps).toEqual(["with the next step"]);
+});
+
+test("a style whose typeface comes late is its own step if the writing ended meanwhile", async () => {
+  let arrive = () => {};
+  fonts(() => new Promise<void>((r) => (arrive = r)));
+  const b = boardOf([free()], "t");
+  const applied = applyLook(b.engine, new Set(["t"]), marked);
+  b.state.editingTextElement = null;
+  arrive();
+  await applied;
+  expect(b.steps).toEqual(["one step"]);
+});
+
+test("the last style asked for wins, whichever typeface loads first, and other texts keep theirs", async () => {
+  const waiting: (() => void)[] = [];
+  fonts(() => new Promise<void>((r) => waiting.push(r)));
+  const b = boardOf([free(), el({ ...free(), id: "u" })]);
+  const first = applyLook(b.engine, new Set(["t", "u"]), marked);
+  const second = applyLook(b.engine, new Set(["t"]), { text: { ...marked.text, fontSize: 44 } });
+  waiting[1]();
+  await second;
+  waiting[0]();
+  await first;
+  expect([b.get("t").fontSize, b.get("u").fontSize]).toEqual([44, 28]);
+  expect(b.get("t").customData).toBeUndefined();
 });

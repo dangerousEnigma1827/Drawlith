@@ -12,8 +12,11 @@ import { isNoteDecoration, NOTE_COLORS, selectedNote } from "../sticky-note";
 import { canRound } from "../finish";
 import { isTextBox, selectedContainer } from "../containers";
 import { ALT, MOD, SHIFT } from "./keys";
-import { lookOf } from "../look";
-import { SavedStyles } from "./style-roller";
+import { lookOf, textLookOf } from "../look";
+import { SavedStyles, TextStyles } from "./style-roller";
+import { changePreferences, readPreferences, usePreferences, type NewKind } from "@/lib/preferences";
+import { kindOfTool, newStyleFrom, startsLike, styleOfElement, withNewStyle } from "../new-styles";
+import { offerUndo } from "./undo-notice";
 import { frameFillOf, fxOf } from "../effects";
 import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch";
 import { isFrame } from "../frames";
@@ -236,6 +239,7 @@ export function StyleBar({
   });
 
   const m = styleModel(ui, all);
+  const newStyle = useNewStyle(ui);
   const marker = ui.tool === "highlighter" && !sel.length ? highlighter : undefined;
   const framing = ui.tool === "frame" && !sel.length;
   const frame = oneFrame(m.sel);
@@ -246,7 +250,7 @@ export function StyleBar({
   const position = docked
     ? narrow
       ? "fixed inset-x-2 bottom-[76px] mx-auto w-fit max-w-[calc(100vw-16px)]"
-      : "fixed inset-x-0 bottom-[84px] mx-auto w-fit"
+      : "fixed bottom-[84px] mx-auto w-fit"
     : "absolute top-0 left-0";
 
   return (
@@ -256,6 +260,7 @@ export function StyleBar({
       aria-label={sel.length ? "Style of the selection" : "Style of the next shape"}
       // Used while writing, it leaves the text open (see text-format.ts).
       data-words
+      style={docked && !narrow ? { left: leftPanel, right: rightPanel } : undefined}
       className={`properties-content rise pointer-events-auto z-20 flex items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none] ${position}`}
     >
       {!sel.length && <span className="shrink-0 px-2.5 text-[13px] text-on-inst-muted">{marker ? "Highlighter" : framing ? "New frame" : "Next shape"}</span>}
@@ -339,7 +344,7 @@ export function StyleBar({
           <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
-            <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />
+            <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} newStyle={newStyle} />
             <OpacityControl value={m.opacity} onChange={setOpacity} />
             <PositionControls selected={sel} all={[...all.values()]} run={run} />
             <ShadowControl selected={sel} run={run} />
@@ -351,6 +356,7 @@ export function StyleBar({
           <OpacityControl value={m.pen.opacity} onChange={setOpacity} />
         </Pop>
       )}
+      {newStyle && !sel.length && !marker && !framing && <Act icon={newStyle.icon} label={newStyle.label} hint={newStyle.hint} onPress={newStyle.act} />}
       {onShowPanel && <Act icon="sliders" label="Show properties" hint="Every property of the selection, in a panel on the right." onPress={onShowPanel} />}
     </div>
   );
@@ -385,6 +391,7 @@ export function PropertiesPanel({
   fileUrl(id: string): string | undefined;
 }) {
   const m = styleModel(ui, all);
+  const newStyle = useNewStyle(ui);
   const marker = ui.tool === "highlighter" && !ui.selected.length;
   const setOpacity = (value: number, done: boolean) => run("drawlith:opacity", { value, done });
   const framing = ui.tool === "frame" && !ui.selected.length;
@@ -398,7 +405,7 @@ export function PropertiesPanel({
   const text = m.hasText && <TextControls m={m} run={run} />;
   const opacity = <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />;
   const position = sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />;
-  const arrange = sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} />;
+  const arrange = sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} newStyle={newStyle} />;
   const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
   const title = marker
     ? "Highlighter"
@@ -842,6 +849,7 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
   const family = familyOf(m);
   return (
     <>
+      <TextStyles current={m.texts.length ? textLookOf(m.texts[0]) : null} run={run} />
       <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
       <TypefaceControl value={family} run={run} />
       {m.texts.length > 0 && <MarkControls texts={m.texts} run={run} />}
@@ -1154,7 +1162,38 @@ function Heads({ title, value, onPick, flip = false }: { title: string; value: s
   );
 }
 
-function Arrange({ selected, editingGroup, run, onLibrary }: { selected: readonly ExcalidrawElement[]; editingGroup: string | null; run: Run; onLibrary(): void }) {
+const NEW_NAMES: Record<NewKind, string> = { shape: "shapes", line: "lines and arrows", draw: "drawings", text: "text" };
+type NewStyleAction = { icon: IconName; label: string; hint: string; act(): void } | null;
+
+/**
+ * "Use for new shapes": what is selected (or the next shape's style, while a tool is in hand) becomes how
+ * new ones start. Once they do, the same place takes it back. Nothing is offered when it would change nothing.
+ */
+function useNewStyle(ui: EditorUi): NewStyleAction {
+  const prefs = usePreferences();
+  const from = ui.selected.length ? ui.selected.filter((e) => !isHiddenBox(e)).flatMap((e) => styleOfElement(e) ?? [])[0] : { kind: kindOfTool(ui.tool), style: ui.current };
+  if (!from || ui.selected.some((e) => isNoteDecoration(e) || isTextBox(e))) return null;
+  const { kind } = from;
+  // What this one can't say (an ellipse has no corners, a line no arrowheads) stays as you had it.
+  const style = newStyleFrom(kind, { ...prefs.newStyles[kind], ...from.style });
+  const name = NEW_NAMES[kind];
+  const set = (next: typeof style, said: string) => {
+    const was = readPreferences().newStyles;
+    changePreferences({ newStyles: withNewStyle(was, kind, next) });
+    offerUndo(said, () => changePreferences({ newStyles: withNewStyle(readPreferences().newStyles, kind, was[kind] ?? {}) }));
+  };
+  if (!startsLike(prefs, kind, style))
+    return {
+      icon: "check",
+      label: `Use for new ${name}`,
+      hint: kind === "text" ? "New text starts with this colour, size, typeface and alignment, on every board." : "They start with this colour and line, on every board. What is drawn already stays as it is.",
+      act: () => set(style, `New ${name} start like this now.`),
+    };
+  if (!prefs.newStyles[kind]) return null;
+  return { icon: "restore", label: `Reset new ${name}`, hint: "New ones start as in your settings again.", act: () => set({}, `New ${name} start as in your settings.`) };
+}
+
+function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selected: readonly ExcalidrawElement[]; editingGroup: string | null; run: Run; onLibrary(): void; newStyle: NewStyleAction }) {
   const many = selected.length > 1;
   const grouped = selected.some((e) => e.groupIds.length > 0);
   const locked = selected.every((e) => e.locked);
@@ -1214,6 +1253,7 @@ function Arrange({ selected, editingGroup, run, onLibrary }: { selected: readonl
         {!many && item("link", "Add link…", () => run("hyperlink"), `${MOD}K`)}
         {item(locked ? "unlock" : "lock", locked ? "Unlock" : "Lock in place", () => run("toggleElementLock"), `${MOD}${SHIFT}L`)}
         {item("palette", "Save style…", () => run("drawlith:saveStyle"))}
+        {newStyle && item(newStyle.icon, newStyle.label, newStyle.act)}
         {item("library", "Add to library", () => {
           run("addToLibrary");
           onLibrary();

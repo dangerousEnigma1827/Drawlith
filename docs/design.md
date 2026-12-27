@@ -75,16 +75,27 @@ dashboard's trash). What can't, such as a share link or a page deleted for good,
 
 Everything around the board folds, and always leaves a visible way back in the same corner: the top bar
 (Alt+4) keeps the board's name, who is here, the save state and the menu, which then holds Share and
-Version history; the zoom controls (Alt+5) keep the zoom and its menu; the properties panel (Alt+2)
+Version history; the zoom controls (Alt+5) start folded, to undo, redo and the zoom, whose menu holds the rest; the properties panel (Alt+2)
 leaves a tab at the edge. Trouble with saving is spelled out even when folded. Each device remembers
 its choice. Phones have a small layout of their own and don't fold further.
+
+The view controls and the toolbar stand in one grid, so neither can lie over the other. `dockLayout`
+(`src/features/editor/toolbar.ts`) decides what fits: open view controls stack first, then labels go, then
+tools move under More, pinned ones last. Select and More never leave.
+
+## Your own toolbar
+
+A right-click on the toolbar, *Customize toolbar…* under More, or the command palette opens the list of
+tools over the toolbar, which follows each change at once. What is hidden is under More and keeps its key.
+Shapes are kept with the star on them (F from the keyboard) and stand first in the picker. Everything
+saves by itself and has a *Reset* with Undo, in the same place. See `docs/customization.md`.
 
 ## The properties panel
 
 Every property is laid open; nothing is folded away. Order does the work instead, by what is selected:
 
 - **Shapes:** stroke colour, fill, weight, line style, opacity, corners, size and position.
-- **Text, notes and text boxes:** text colour, size, typeface, formatting, alignment, line spacing.
+- **Text, notes and text boxes:** text colour, text styles, size, typeface, formatting, alignment, line spacing.
 - **Arrows and lines:** colour, weight, line style, arrowheads, path.
 - **Pictures:** crop, replace, opacity, size and position, look and adjustments.
 

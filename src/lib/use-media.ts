@@ -12,3 +12,10 @@ export function useMedia(query: string) {
     () => false,
   );
 }
+
+const onResize = (cb: () => void) => {
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
+};
+/** The page's width in CSS pixels: browser zoom changes it like a resize does. */
+export const useViewportWidth = () => useSyncExternalStore(onResize, () => window.innerWidth, () => 1280);

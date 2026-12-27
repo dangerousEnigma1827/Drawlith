@@ -22,7 +22,7 @@ test("landing, login, dashboard and board pass axe", async ({ browser }) => {
   found.board = await audit(page);
   // With the properties panel and the outline open, then the shortcuts dialog.
   await drawRectangle(page, 500, 300);
-  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  await page.keyboard.press("Alt+1");
   const panels = await audit(page);
   await page.keyboard.press("Escape");
   await page.keyboard.press("?");

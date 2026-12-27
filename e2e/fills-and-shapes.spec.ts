@@ -139,11 +139,12 @@ test("every shape in the library draws, fills, groups, duplicates, undoes and re
   await page.screenshot({ path: "test-results/shape-picker.png" });
   // Everything fits without a scrollbar.
   expect(await picker.evaluate((d) => d.scrollHeight <= d.clientHeight + 1)).toBe(true);
-  const names = await picker.getByRole("group").filter({ hasNot: page.getByText("Recent") }).getByRole("button").evaluateAll((bs) => [...new Set(bs.map((b) => b.getAttribute("aria-label")!))]);
+  const names = await picker.getByRole("group").filter({ hasNot: page.getByText("Recent") }).getByRole("button").evaluateAll((bs) => [...new Set(bs.map((b) => b.getAttribute("aria-label")!))].filter((n) => !/favourites$/.test(n)));
   await page.keyboard.press("Escape");
   expect(names).toEqual(expect.arrayContaining(["Rectangle", "Circle", "Triangle", "Diamond", "Star", "Pentagon", "Hexagon", "Octagon", "Parallelogram", "Trapezoid", "Ellipse", "Terminator", "Slanted quadrilateral", "Left arrow", "Up arrow", "Down arrow", "Right arrow", "Cloud", "Crossed box", "Checked box", "Heart"]));
 
   // Draw every shape on a grid, at half zoom so none overlap.
+  await page.keyboard.press("Alt+5");
   for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Zoom out" }).click();
   await expect(page.getByRole("button", { name: "Zoom 50%" })).toBeVisible();
   const cols = 10;

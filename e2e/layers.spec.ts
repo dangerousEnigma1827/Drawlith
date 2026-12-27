@@ -18,7 +18,7 @@ test("layers: named, reordered, hidden and locked, with undo and reload", async 
   await createBoard(page);
   await pasteElements(page, [shape("a", 0, "Alpha"), shape("b", 180, "Beta"), shape("c", 360, "Gamma")]);
   await page.mouse.click(200, 650);
-  await page.getByRole("button", { name: "Outline" }).click();
+  await page.keyboard.press("Alt+1");
   await page.getByRole("tab", { name: "Layers" }).click();
   await expect.poll(() => names(page)).toEqual(["Gamma", "Beta", "Alpha"]);
 

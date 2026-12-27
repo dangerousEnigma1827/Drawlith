@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { AppBand } from "@/features/scenes/app-band";
 import { resetLayout } from "@/features/editor/layout";
-import { BACKGROUNDS, DEFAULT_PREFERENCES, savePreferences, usePreferences, type Preferences } from "@/lib/preferences";
+import { BACKGROUNDS, DEFAULT_PREFERENCES, NEW_KINDS, savePreferences, usePreferences, type Preferences } from "@/lib/preferences";
 import { isGuest, useSession } from "@/lib/session";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icons";
@@ -17,6 +17,8 @@ const SECTIONS = [
   ["drawing", "Drawing"],
   ["boards", "Boards"],
 ] as const;
+
+const KIND_NAMES = { shape: "shapes", line: "lines and arrows", draw: "drawings", text: "text" };
 
 export default function SettingsPage() {
   const session = useSession();
@@ -161,6 +163,20 @@ export default function SettingsPage() {
             </Section>
 
             <Section id="drawing" title="Drawing" lead="What new shapes and text start as. Restyling a shape never changes these.">
+              {Object.keys(prefs.newStyles).length > 0 && (
+                <Row label="Styles you chose on a board" hint={`New ${NEW_KINDS.filter((k) => prefs.newStyles[k]).map((k) => KIND_NAMES[k]).join(", ")} start with a style you gave them with “Use for new…”. The settings below don't change it: reset it here, or on a board.`}>
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      const was = prefs;
+                      await set("newStyles", {}, "New shapes and text start as set below.");
+                      setBefore(was);
+                    }}
+                  >
+                    Reset
+                  </Button>
+                </Row>
+              )}
               <Row label="Style" hint="Hand-drawn lines, or clean ones.">
                 <Choice label="Style" value={prefs.style} options={[["sketch", "Sketch"], ["clean", "Clean"]]} onChange={(v) => void set("style", v)} />
               </Row>

@@ -49,7 +49,7 @@ test("text boxes, notes, list shortcuts and the outline", async ({ browser }) =>
   expect(rects.map((r) => r.backgroundColor).sort()).toEqual(["#1971c2", "transparent"].sort());
 
   // The outline lists what is written.
-  await page.getByRole("button", { name: "Outline", exact: true }).click();
+  await page.keyboard.press("Alt+1");
   const outline = page.getByRole("complementary", { name: "Outline" });
   await expect(outline.getByRole("button", { name: /Note: Call Sam/ })).toBeVisible();
   await outline.getByRole("textbox", { name: "Filter the outline" }).fill("milk");

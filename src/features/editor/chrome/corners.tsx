@@ -275,7 +275,7 @@ export function BoardActions({
   );
 }
 
-/** Bottom left: undo and redo, and how close you are to the board. Folded, only the zoom and its menu. */
+/** Bottom left: undo and redo, and how close you are to the board. Folded, as it starts, the zoom's menu holds the rest. */
 export function ViewControls({
   zoom,
   canEdit,
@@ -305,31 +305,22 @@ export function ViewControls({
   outlineOpen: boolean;
   onOutline(): void;
 }) {
+  const history = canEdit && (
+    <>
+      <IconButton tone="inst" icon="undo" label="Undo" shortcut={`${MOD}Z`} tooltip="top" size={36} onPress={() => run("undo")} />
+      <IconButton tone="inst" icon="redo" label="Redo" shortcut={`${MOD}${SHIFT}Z`} tooltip="top" size={36} onPress={() => run("redo")} />
+    </>
+  );
   return (
     <div className={`pointer-events-auto flex gap-2 ${stacked ? "flex-col-reverse items-start" : ""}`}>
-      {canEdit && open && (
-        <Instrument label="History">
-          <IconButton
-            tone="inst"
-            icon="undo"
-            label="Undo"
-            shortcut={`${MOD}Z`}
-            tooltip="top"
-            size={36}
-            onPress={() => run("undo")}
-          />
-          <IconButton
-            tone="inst"
-            icon="redo"
-            label="Redo"
-            shortcut={`${MOD}${SHIFT}Z`}
-            tooltip="top"
-            size={36}
-            onPress={() => run("redo")}
-          />
-        </Instrument>
-      )}
+      {open && history && <Instrument label="History">{history}</Instrument>}
       <Instrument label="Zoom">
+        {!open && history && (
+          <>
+            {history}
+            <Sep />
+          </>
+        )}
         {open && (
           <IconButton
             tone="inst"
@@ -352,7 +343,7 @@ export function ViewControls({
             <Tip
               placement="top"
               title="Zoom"
-              hint="Fit everything, go back to 100%, or go to the start. Choose where this board opens."
+              hint={open ? "Fit everything, go back to 100%, or go to the start. Choose where this board opens." : "Zoom in or out, fit everything, the outline and keyboard shortcuts."}
             />
           </TooltipTrigger>
           <Popover
@@ -363,7 +354,7 @@ export function ViewControls({
             <Menu
               aria-label="Zoom"
               className="outline-none"
-              onAction={(k) => (k === "home" ? onGoHome() : k === "set-home" ? onSetHome() : k === "reset-home" ? onResetHome?.() : run(String(k)))}
+              onAction={(k) => (k === "outline" ? onOutline() : k === "shortcuts" ? onShortcuts() : k === "home" ? onGoHome() : k === "set-home" ? onSetHome() : k === "reset-home" ? onResetHome?.() : run(String(k)))}
             >
               {!open && (
                 <MenuItem id="zoomIn" textValue="Zoom in" className={menuItemClass()}>
@@ -432,6 +423,17 @@ export function ViewControls({
                   <MenuRow label="Reset starting view" />
                 </MenuItem>
               )}
+              {!open && <Separator className="mx-2.5 my-1 border-t border-rule" />}
+              {!open && (
+                <MenuItem id="outline" textValue="Outline and layers" className={menuItemClass()}>
+                  <MenuRow label="Outline and layers" icon="outline" shortcut={`${ALT}1`} checked={outlineOpen} />
+                </MenuItem>
+              )}
+              {!open && (
+                <MenuItem id="shortcuts" textValue="Keyboard shortcuts" className={menuItemClass()}>
+                  <MenuRow label="Keyboard shortcuts" icon="help" shortcut="?" />
+                </MenuItem>
+              )}
             </Menu>
           </Popover>
         </MenuTrigger>
@@ -446,7 +448,7 @@ export function ViewControls({
             onPress={() => run("zoomIn")}
           />
         )}
-        <Fold open={open} what="zoom controls" hint="Keeps the zoom and its menu. Undo, outline and help go too." shortcut={`${ALT}5`} tooltip="top" toward="left" onPress={onFold} />
+        <Fold open={open} what="zoom controls" hint="Keeps undo, redo and the zoom, whose menu holds the rest." shortcut={`${ALT}5`} tooltip="top" toward="left" onPress={onFold} />
       </Instrument>
       {open && <Instrument label="Outline and help">
         <IconButton

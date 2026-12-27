@@ -2,7 +2,7 @@ import { drawlithEngine, FONT_FAMILY, mutateElement } from "@excalidraw/excalidr
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { isNoteSheet, labelOf } from "./containers";
 import type { Engine } from "./engine";
-import { canRound } from "./finish";
+import { canRound, lineHeightOf } from "./finish";
 import { fxOf, withFx, type Fx } from "./effects";
 import type { Run } from "./runs";
 import "./typefaces";
@@ -25,12 +25,42 @@ export interface Look {
     /** Corner radius: 0 for square. */
     radius: number;
   };
-  text?: { strokeColor: string; fontSize: number; fontFamily: number; lineHeight: number; textAlign: string };
+  /** A ready-made text style leaves the colour and the alignment as they are. */
+  text?: { strokeColor?: string; fontSize: number; fontFamily: number; lineHeight: number; textAlign?: string };
   heads?: { start: string | null; end: string | null };
   /** Gradient, shadow, line style, picture look and text effects. Not the shape a picture is cut to. */
   fx?: Fx;
   textFx?: Fx["text"];
-  opacity: number;
+  opacity?: number;
+}
+
+/** Ready-made text styles. Their names stay clear of the sizes' (Heading, Title…), which set the size alone. */
+const ready = (fontSize: number, fontFamily: number): Look => ({ text: { fontSize, fontFamily, lineHeight: lineHeightOf(fontFamily) } });
+export const TEXT_STYLES: { name: string; hint: string; look: Look }[] = [
+  { name: "Banner", hint: "Heavy and large, for the top of a page.", look: ready(44, 7) },
+  { name: "Section", hint: "Plain and clear, for the parts of a page.", look: ready(28, 6) },
+  { name: "Side note", hint: "A small handwritten remark.", look: ready(22, 26) },
+];
+
+/** The style of a text's letters, also of one inside a shape. */
+export const textLookOf = (t: ExcalidrawElement): Look | null => lookOf([{ ...t, containerId: null } as ExcalidrawElement], []);
+
+/** Whether a text has a style already: everything the style decides, and its effects. */
+export function wears(text: Look, style: Look) {
+  const has = text.text as Record<string, unknown> | undefined;
+  return !!has && Object.entries(style.text ?? {}).every(([k, v]) => v === undefined || has[k] === v) && (style.opacity ?? text.opacity) === text.opacity && JSON.stringify(text.textFx) === JSON.stringify(style.textFx);
+}
+
+/**
+ * A style picked before writing: the engine starts the text with its colour, size, typeface and
+ * alignment, and this is the rest of it, given as the writing starts. Null when there is no more.
+ */
+export function restOf(style: Look, t: ExcalidrawTextElement): Look | null {
+  const { strokeColor, fontSize, fontFamily, textAlign, opacity } = t;
+  // Another typeface was picked since: its own line height stays.
+  const lineHeight = fontFamily === style.text?.fontFamily ? style.text.lineHeight : t.lineHeight;
+  if (!style.textFx && !style.fx?.shadow && lineHeight === t.lineHeight) return null;
+  return { ...style, text: { strokeColor, fontSize, fontFamily, textAlign, lineHeight }, opacity };
 }
 
 type Els = readonly ExcalidrawElement[];
@@ -109,14 +139,32 @@ function plainLookFor(e: ExcalidrawElement, look: Look): Record<string, unknown>
 
 const FAMILY = Object.fromEntries(Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]));
 
+export const loadFace = async ({ text }: Look) => void (text && (await document.fonts.load(`${text.fontSize}px "${FAMILY[text.fontFamily]}"`).catch(() => {})));
+
+/** The last style asked for each element: a typeface that loads slowly must not put an older one back. */
+const asked = new Map<string, symbol>();
+
 /** Gives these elements, with the texts inside them, a look. One undo step. */
 export async function applyLook(engine: Engine, ids: ReadonlySet<string>, look: Look) {
+  const { api } = engine;
+  const turn = Symbol();
+  const all = api.getSceneElements().filter((e) => ids.has(e.id) || (e.type === "text" && e.containerId && ids.has(e.containerId)));
+  for (const e of all) asked.set(e.id, turn);
   // The typeface must be here before anything is measured with it.
-  if (look.text) await document.fonts.load(`${look.text.fontSize}px "${FAMILY[look.text.fontFamily]}"`).catch(() => {});
+  await loadFace(look);
+  const mine = new Set(all.flatMap((e) => (asked.get(e.id) === turn ? [e.id] : [])));
+  for (const id of mine) asked.delete(id);
+  // The engine makes one undo step of a text when its editor closes; a style given meanwhile belongs to it.
+  const writing = api.getAppState().editingTextElement?.id;
+  return putLook(engine, mine, look, !writing || !mine.has(writing));
+}
+
+/** The same at once, for exactly these. Without `done` it is part of the undo step that comes next. */
+export function putLook(engine: Engine, ids: ReadonlySet<string>, look: Look, done: boolean) {
   const map = engine.app.scene.getNonDeletedElementsMap() as ElementsMap;
   const changed: ExcalidrawElement[] = [];
   for (const e of engine.api.getSceneElements()) {
-    if (!ids.has(e.id) && !(e.type === "text" && e.containerId && ids.has(e.containerId))) continue;
+    if (!ids.has(e.id)) continue;
     // The hidden text box of a library shape says nothing itself, but its text does.
     const change = lookFor(e, look);
     if (!change) continue;
@@ -128,7 +176,7 @@ export async function applyLook(engine: Engine, ids: ReadonlySet<string>, look: 
     drawlithEngine.redrawTextBoundingBox(t, t.containerId ? (map.get(t.containerId) ?? null) : null, map, false);
     if (!t.containerId && t.autoResize && t.textAlign !== "left") mutateElement(t, { x: x + (width - t.width) / (t.textAlign === "center" ? 2 : 1) }, false);
   }
-  if (changed.length) commit(engine, true, changed.map((e) => ({ ...e })));
+  if (changed.length) commit(engine, done, changed.map((e) => ({ ...e })));
   return changed.length;
 }
 

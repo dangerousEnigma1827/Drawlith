@@ -8,7 +8,7 @@ import { IconButton, Keys, Tip } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { removeAsset, useAssets } from "../assets";
 import type { Engine } from "../engine";
-import { applyLook, lookTargets, readLook, type Look } from "../look";
+import { applyLook, lookTargets, readLook, TEXT_STYLES, wears, type Look } from "../look";
 import { FACES, MORE_FACES } from "../typefaces";
 import { Section, type Run } from "./panel-parts";
 
@@ -25,7 +25,7 @@ export function LookSwatch({ look, className = "h-8 w-[52px]" }: { look: Look; c
         background: s?.backgroundColor,
         border: s && s.strokeColor !== "transparent" ? `${Math.min(3, s.strokeWidth)}px ${s.strokeStyle} ${s.strokeColor}` : undefined,
         borderRadius: s ? Math.min(12, s.radius * 0.6) : undefined,
-        opacity: Math.max(0.25, look.opacity / 100),
+        opacity: Math.max(0.25, (look.opacity ?? 100) / 100),
         color: t?.strokeColor ?? s?.strokeColor,
         fontFamily: t ? `"${FAMILY[t.fontFamily]}", sans-serif` : undefined,
       }}
@@ -118,7 +118,8 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
   const saved = useAssets("style");
   const styles = saved.flatMap(({ id, name, data }) => {
     const look = readLook(data);
-    return look ? [{ id, name, look }] : [];
+    // A style of text alone is with the text controls (TextStyles).
+    return look?.shape ? [{ id, name, look }] : [];
   });
   if (!styles.length) return null;
   const known = styles.find((s) => same(s.look, current));
@@ -146,7 +147,7 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
             </li>
           );
         })}
-        {!known && current && (
+        {!known && current?.shape && (
           <li>
             <TooltipTrigger delay={350} closeDelay={0}>
               <AriaButton
@@ -160,6 +161,59 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
                 <span className="text-[13px] leading-[18px]">Save this</span>
               </AriaButton>
               <Tip placement="top" title="Save this style" hint="Keeps the fill, line, corners, opacity and text style of the selection." />
+            </TooltipTrigger>
+          </li>
+        )}
+      </ul>
+    </Section>
+  );
+}
+
+const TILE = "flex h-10 w-full min-w-0 items-center justify-center rounded-[8px] px-1.5 text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt";
+
+/** Text styles, each written in its own typeface: three to start with, and yours. `current` is the text's, if there is one. */
+export function TextStyles({ current, run }: { current: Look | null; run: Run }) {
+  const saved = useAssets("style");
+  const styles = [
+    ...TEXT_STYLES.map((s) => ({ ...s, id: null })),
+    ...saved.flatMap(({ id, name, data }) => {
+      const look = readLook(data);
+      return look?.text && !look.shape ? [{ id, name, hint: undefined, look }] : [];
+    }),
+  ];
+  const known = current ? styles.find((s) => wears(current, s.look)) : undefined;
+  return (
+    <Section title="Text styles" value={known?.name}>
+      <ul className="grid grid-cols-3 gap-1.5">
+        {styles.map((s) => (
+          <li key={s.id ?? s.name} className="group relative min-w-0">
+            <TooltipTrigger delay={500} closeDelay={0}>
+              <AriaButton
+                aria-label={`Use the text style ${s.name}`}
+                aria-pressed={s === known}
+                onPress={() => run("drawlith:useStyle", s.look)}
+                className={`${TILE} ${s === known ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "bg-paper-2 data-[hovered]:bg-paper-3"}`}
+              >
+                <span className="truncate" style={{ fontFamily: `"${FAMILY[s.look.text!.fontFamily]}", sans-serif` }}>
+                  {s.name}
+                </span>
+              </AriaButton>
+              <Tip placement="top" title={`${s.name}, ${s.look.text!.fontSize}`} hint={s.hint} />
+            </TooltipTrigger>
+            {s.id && (
+              <span className="absolute -top-1.5 -right-1.5 rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                <IconButton icon="close" size={24} label={`Remove the text style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id!)} />
+              </span>
+            )}
+          </li>
+        ))}
+        {current && !known && (
+          <li>
+            <TooltipTrigger delay={350} closeDelay={0}>
+              <AriaButton aria-label="Save this text style" onPress={() => run("drawlith:saveStyle", current)} className={`${TILE} gap-1 border-[1.5px] border-dashed border-rule-strong text-muted data-[hovered]:text-ink`}>
+                <Icon name="plus" size={16} /> Save
+              </AriaButton>
+              <Tip placement="top" title="Save this text style" hint="Keeps its size, typeface, colour, spacing and effects, to use on any board." />
             </TooltipTrigger>
           </li>
         )}

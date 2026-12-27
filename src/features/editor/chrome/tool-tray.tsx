@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { Button as AriaButton, Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, TooltipTrigger, type PressEvent } from "react-aria-components";
+import { Fragment, useRef, useState, type ReactNode, type Ref } from "react";
+import { Button as AriaButton, Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, SubmenuTrigger, TooltipTrigger, type PressEvent } from "react-aria-components";
 import { Keys, Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import { menuItemClass, MenuRow } from "@/ui/menu";
-import { ShapeFamily } from "./shape-picker";
+import type { ToolSlot } from "@/lib/preferences";
+import { CustomizeToolbar } from "./customize-toolbar";
+import { isShapeTool, ShapeFamily, ShapesMenu } from "./shape-picker";
+import type { Dock } from "../toolbar";
 import type { TrayLayout } from "../layout";
 
 export type Tool = { type: string; icon: IconName; label: string; key: string; hint: string };
@@ -34,17 +37,31 @@ export const TOOLS = {
 const LINES = [TOOLS.arrow, TOOLS.line];
 const TEXTS = [TOOLS.text, TOOLS.textbox, TOOLS.richtext, TOOLS.code];
 const DRAWS = [TOOLS.freedraw, TOOLS.highlighter];
+/** The tools behind each place in the toolbar, for the More menu. Shapes and the library have their own. */
+const MEMBERS: Record<Exclude<ToolSlot, "shapes" | "library">, Tool[]> = {
+  select: [TOOLS.selection],
+  hand: [TOOLS.hand],
+  lines: LINES,
+  draw: DRAWS,
+  text: TEXTS,
+  note: [TOOLS.sticky],
+  frame: [TOOLS.frame],
+  image: [TOOLS.image],
+  eraser: [TOOLS.eraser],
+  laser: [TOOLS.laser],
+};
 
 /**
  * The tool tray: a labelled instrument along the bottom of the board. Shape and line families
  * fold into one button each (the last one used shows), so every tool has a name and the tray stays short.
+ * What stands in it and in which order is yours (right-click, or Customize under More); the rest is under More.
  */
 export function ToolTray({
   tool,
   locked,
   canEdit,
   narrow,
-  compact = false,
+  dock,
   penDetected,
   penMode,
   libraryOpen,
@@ -54,13 +71,15 @@ export function ToolTray({
   onLibrary,
   density,
   onLayout,
+  customizing,
+  onCustomize,
 }: {
   tool: string;
   locked: boolean;
   canEdit: boolean;
   narrow: boolean;
-  /** Medium widths: every tool, but icons only. */
-  compact?: boolean;
+  /** What fits beside the view controls. */
+  dock: Dock;
   penDetected: boolean;
   penMode: boolean;
   libraryOpen: boolean;
@@ -72,7 +91,10 @@ export function ToolTray({
   density?: TrayLayout;
   /** Labels on or off, or the toolbar away; the chevron switches labels, the More menu has all three. */
   onLayout?(l: TrayLayout | "hidden"): void;
+  customizing: boolean;
+  onCustomize(open: boolean): void;
 }) {
+  const tray = useRef<HTMLElement>(null);
   const [line, setLine] = useState<Tool>(TOOLS.arrow);
   const [text, setText] = useState<Tool>(TOOLS.text);
   const [pen, setPen] = useState<Tool>(TOOLS.freedraw);
@@ -84,9 +106,8 @@ export function ToolTray({
   const currentText = TEXTS.find((t) => t.type === tool) ?? text;
   if (currentText !== text) setText(currentText);
 
-  const labels = !narrow && !compact;
-  // Phones: dividers cost the width of a tool, so the tray drops them.
-  const divider = narrow ? null : <TrayDivider />;
+  const { labels } = dock;
+  const compact = !labels;
   const btn = (t: Tool) => <TrayButton key={t.type} tool={t} on={tool === t.type} locked={locked && tool === t.type} labels={labels} onPress={(e) => onTool(t.type, e)} />;
 
   if (!canEdit) {
@@ -103,34 +124,44 @@ export function ToolTray({
     );
   }
 
-  const more = [
-    ...(narrow ? [TOOLS.hand, TOOLS.frame, TOOLS.image] : []),
-    TOOLS.laser,
-  ];
-  return (
-    <Tray label="Tools">
-      {btn(TOOLS.selection)}
-      {!narrow && btn(TOOLS.hand)}
-      {divider}
-      <ShapeFamily tool={tool} locked={locked} labels={labels} onTool={onTool} />
-      <Family tools={LINES} current={currentLine} active={tool} locked={locked} labels={labels} label="Lines and arrows" onTool={onTool} />
-      <Family tools={DRAWS} current={currentPen} active={tool} locked={locked} labels={labels} label="Drawing tools" onTool={onTool} />
+  const slots: Record<ToolSlot, () => ReactNode> = {
+    select: () => btn(TOOLS.selection),
+    hand: () => btn(TOOLS.hand),
+    shapes: () => <ShapeFamily tool={tool} locked={locked} labels={labels} onTool={onTool} />,
+    lines: () => <Family tools={LINES} current={currentLine} active={tool} locked={locked} labels={labels} label="Lines and arrows" onTool={onTool} />,
+    draw: () => <Family tools={DRAWS} current={currentPen} active={tool} locked={locked} labels={labels} label="Drawing tools" onTool={onTool} />,
+    text: () => (
       <Family tools={TEXTS} current={currentText} active={tool} locked={locked} labels={labels} label="Text tools" onTool={(t, e) => {
         setText(TOOLS[t as "text" | "textbox" | "richtext" | "code"]);
         onTool(t, e);
       }} />
-      {btn(TOOLS.sticky)}
-      {divider}
-      {!narrow && btn(TOOLS.frame)}
-      {!narrow && btn(TOOLS.image)}
-      {btn(TOOLS.eraser)}
-      {divider}
-      {!narrow && (
-        <TrayToggle icon="library" label="Library" hint="What you saved, icons, and ready-made templates." on={libraryOpen} onPress={onLibrary} labels={labels} />
-      )}
+    ),
+    note: () => btn(TOOLS.sticky),
+    frame: () => btn(TOOLS.frame),
+    image: () => btn(TOOLS.image),
+    eraser: () => btn(TOOLS.eraser),
+    laser: () => btn(TOOLS.laser),
+    library: () => <TrayToggle icon="library" label="Library" hint="What you saved, icons, and ready-made templates." on={libraryOpen} onPress={onLibrary} labels={labels} />,
+  };
+  const inMore = dock.more.some((s) => (s === "shapes" ? isShapeTool(tool) : s !== "library" && MEMBERS[s].some((t) => t.type === tool)));
+  return (
+    <>
+    <Tray label="Tools" ref={tray} onContextMenu={(e) => {
+      // Its menus open elsewhere on the page, but their events come through here too.
+      if (!e.currentTarget.contains(e.target as Node)) return;
+      e.preventDefault();
+      onCustomize(true);
+    }}>
+      {dock.shown.map((s) => (
+        <Fragment key={s}>
+          {dock.rules.has(s) && <TrayDivider />}
+          {slots[s]()}
+        </Fragment>
+      ))}
+      {dock.rules.has("more") && <TrayDivider />}
       <MenuTrigger>
-        <TrayToggle icon="more" label="More" hint="Laser pointer, keeping the tool in hand, and how the toolbar looks." on={more.some((t) => t.type === tool)} labels={labels} />
-        <Popover placement="top" offset={10} className="rise min-w-64 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
+        <TrayToggle icon="more" label="More" hint="The other tools, keeping the tool in hand, and how the toolbar looks." on={inMore} labels={labels} />
+        <Popover placement="top" offset={10} className="rise min-w-64 overflow-y-auto rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
           <Menu
             aria-label="More tools"
             className="outline-none"
@@ -139,19 +170,31 @@ export function ToolTray({
               if (key === "lock") onLock();
               else if (key === "pen") onPenMode();
               else if (key === "library") onLibrary();
+              else if (key === "customize") onCustomize(true);
               else if (key.startsWith("layout:")) onLayout?.(key.slice(7) as TrayLayout | "hidden");
-              else onTool(key);
+              else if (key !== "shapes") onTool(key);
             }}
           >
-            {more.map((t) => (
-              <MenuItem key={t.type} id={t.type} textValue={t.label} className={menuItemClass()}>
-                <MenuRow label={t.label} icon={t.icon} shortcut={t.key} />
-              </MenuItem>
-            ))}
-            {narrow && (
-              <MenuItem id="library" textValue="Library" className={menuItemClass()}>
-                <MenuRow label="Library" icon="library" />
-              </MenuItem>
+            {dock.more.flatMap((s) =>
+              s === "library" ? (
+                <MenuItem key={s} id="library" textValue="Library" className={menuItemClass()}>
+                  <MenuRow label="Library" icon="library" checked={libraryOpen ? true : undefined} />
+                </MenuItem>
+              ) : s === "shapes" ? (
+                <SubmenuTrigger key={s}>
+                  <MenuItem id="shapes" textValue="Shapes" className={menuItemClass()}>
+                    <MenuRow label="Shapes" icon="shapes" />
+                    <Icon name="next" size={16} className="text-muted" />
+                  </MenuItem>
+                  <ShapesMenu tool={tool} onTool={onTool} />
+                </SubmenuTrigger>
+              ) : (
+                MEMBERS[s].map((t) => (
+                  <MenuItem key={t.type} id={t.type} textValue={t.label} className={menuItemClass()}>
+                    <MenuRow label={t.label} icon={t.icon} shortcut={t.key} checked={t.type === tool ? true : undefined} />
+                  </MenuItem>
+                ))
+              ),
             )}
             <MenuItem id="lock" textValue="Keep tool after drawing" className={menuItemClass()}>
               <MenuRow label="Keep tool after drawing" icon={locked ? "lock" : "unlock"} checked={locked} />
@@ -161,9 +204,17 @@ export function ToolTray({
                 <MenuRow label="Draw only with the pen" icon="pen" checked={penMode} />
               </MenuItem>
             )}
+            {narrow && (
+              <MenuItem id="customize" textValue="Customize toolbar…" className={menuItemClass()}>
+                <MenuRow label="Customize toolbar…" icon="sliders" />
+              </MenuItem>
+            )}
             {onLayout && !narrow && (
               <MenuSection aria-label="Toolbar">
                 <Header className="mt-1 border-t border-rule px-2.5 pt-2 pb-1 text-[13px] font-medium text-muted">Toolbar</Header>
+                <MenuItem id="customize" textValue="Customize toolbar…" className={menuItemClass()}>
+                  <MenuRow label="Customize toolbar…" icon="sliders" />
+                </MenuItem>
                 {!compact || density === "compact" ? (
                   <>
                     <MenuItem id="layout:full" textValue="Icons and labels" className={menuItemClass()}>
@@ -205,14 +256,17 @@ export function ToolTray({
         </>
       )}
     </Tray>
+    <CustomizeToolbar anchor={tray} open={customizing} onOpenChange={onCustomize} />
+    </>
   );
 }
 
-function Tray({ label, children }: { label: string; children: React.ReactNode }) {
+function Tray({ label, children, ...rest }: { label: string; children: ReactNode; ref?: Ref<HTMLElement>; onContextMenu?(e: React.MouseEvent): void }) {
   return (
     <nav
+      {...rest}
       aria-label={label}
-      className="rise pointer-events-auto flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none]"
+      className="rise pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[12px] bg-inst p-1 text-on-inst shadow-inst [scrollbar-width:none]"
     >
       {children}
     </nav>

@@ -89,6 +89,7 @@ const GROUPS: [string, Row[]][] = [
       ["Show or hide the toolbar", [`${ALT}3`], "it comes back as it was, with or without labels"],
       ["Collapse or expand the top bar", [`${ALT}4`]],
       ["Collapse or expand the zoom controls", [`${ALT}5`]],
+      ["Keep a shape in your favourites, or let it go", ["F"], "with the shape in focus in the shape picker"],
     ],
   ],
   [

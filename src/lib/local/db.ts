@@ -34,6 +34,8 @@ export function setLocalUser(userId: string) {
   dbPromise = undefined;
 }
 
+export const localUser = () => currentUser;
+
 const openUserDb = (userId: string) =>
   openDB<DrawlithDB>(`drawlith:${userId}`, 1, {
     upgrade(db) {
@@ -65,6 +67,22 @@ export async function adoptGuestDrafts(guestId: string, userId: string): Promise
     await Promise.all([...homes.flatMap(([key, home]) => (home ? [tx.objectStore("kv").put(home, key)] : [])), ...drafts.map((s) => tx.objectStore("scenes").put(s)), ...files.map((f) => tx.objectStore("files").put(f)), tx.done]);
     const out = from.transaction("scenes", "readwrite");
     await Promise.all([...drafts.map((s) => out.store.delete(s.id)), out.done]);
+  }
+  // What the guest saved to use again: styles, palettes, components and templates, with their pictures.
+  type Saved = { id: string; pending?: unknown; data?: { files?: string[] } };
+  const saved = ((await from.get("kv", "assets")) ?? []) as Saved[];
+  if (saved.length) {
+    const place = `assets/${userId}`;
+    const pictures = await Promise.all([...new Set(saved.flatMap((a) => a.data?.files ?? []))].map(async (id) => (await to.get("files", id)) ?? (await from.get("files", id))));
+    const tx = to.transaction(["files", "kv"], "readwrite");
+    const theirs = ((await tx.objectStore("kv").get("assets")) ?? []) as Saved[];
+    const known = new Set(theirs.map((a) => a.id));
+    await Promise.all([
+      ...pictures.flatMap((f) => (f ? [tx.objectStore("files").put({ ...f, pendingFor: f.uploadedTo.includes(place) ? f.pendingFor : [...new Set([...f.pendingFor, place])] })] : [])),
+      tx.objectStore("kv").put([...theirs, ...saved.filter((a) => !known.has(a.id)).map((a) => ({ ...a, pending: a.id }))], "assets"),
+      tx.done,
+    ]);
+    await from.delete("kv", "assets");
   }
   from.close();
   to.close();
@@ -98,5 +116,12 @@ export const kv = {
   },
   async set(key: string, value: unknown) {
     await (await localDb()).put("kv", value, key);
+  },
+  /** Changes values from what they are now, in one step: another tab doing the same waits its turn. */
+  async edit<T extends unknown[]>(keys: { [I in keyof T]: string }, change: (now: Partial<T>) => T): Promise<T> {
+    const tx = (await localDb()).transaction("kv", "readwrite");
+    const next = change((await Promise.all(keys.map((k) => tx.store.get(k)))) as Partial<T>);
+    await Promise.all([...next.map((v, i) => tx.store.put(v, keys[i])), tx.done]);
+    return next;
   },
 };

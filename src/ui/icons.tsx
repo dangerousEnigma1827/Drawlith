@@ -156,6 +156,8 @@ const PATHS = {
   canvasPage: <path d="M4.5 3h11v14h-11zM7 12.5c1.2-2.4 2.2-4 3.1-4 1 0 .5 3 1.9 3 .8 0 1.3-1.3 1.6-2.3" />,
   docPage: <path d="M4.5 3h11v14h-11zM7.2 7h5.6M7.2 10h5.6M7.2 13h3.4" />,
   pages: <path d="M6.5 2.8h9.7v12.4M3.8 5.6h9.7v11.6H3.8z" />,
+  star: <path d="m10 2.8 2.2 4.6 5 .7-3.6 3.5.9 5L10 14.2l-4.5 2.4.9-5-3.6-3.5 5-.7z" />,
+  pin: <path d="M7.2 3h5.6M8 3v5l-2.5 3.2h9L12 8V3M10 11.2V17" />,
   grip: <path d="M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01" strokeWidth={2.6} />,
 } as const;
 

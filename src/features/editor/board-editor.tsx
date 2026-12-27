@@ -29,14 +29,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
-import { readPreferences, usePreferences, type Preferences } from "@/lib/preferences";
+import { readPreferences, usePreferences } from "@/lib/preferences";
 import { installDarkCanvas, isLightFill, paperUnder } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
 import { changeFill, type FillChange } from "./fill";
 import { DEFAULT_HIGHLIGHTER, highlighterAppState, resizeHighlights, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { download } from "@/lib/download";
-import { useMedia } from "@/lib/use-media";
+import { useMedia, useViewportWidth } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
 import { byIndex, type SyncElement } from "@/features/sync/merge";
@@ -80,7 +80,8 @@ import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { commit, followFitted, moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
 import { setOpacity, setCorners, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
-import { applyLook, copiedLook, copyLook, lookOf, type Look } from "./look";
+import { applyLook, copiedLook, copyLook, loadFace, lookOf, putLook, restOf, type Look } from "./look";
+import { createPen, penFor } from "./new-styles";
 import { assetsOf, openAssets, putAsset } from "./assets";
 import { saveComponent, saveTemplate, takeLatest, TooLarge, unlink, updateComponent, linkedUse } from "./components";
 import { boardPalette, DEFAULT_PALETTE, PALETTES, readPalette, recolour, swaps, type Palette } from "./palette";
@@ -89,8 +90,9 @@ import { StyleRoller } from "./chrome/style-roller";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { spaceOut, tidyUp, type Axis } from "./arrange";
 import { GapMarks } from "./chrome/spacing-controls";
-import { chosenIds, createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
+import { chosenIds, createViewStore, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
+import { dockLayout } from "./toolbar";
 import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel, type LibraryTab } from "./chrome/library-panel";
 import { BoardActions, BoardChip, Instrument, RestoreTab, ViewControls } from "./chrome/corners";
@@ -169,11 +171,6 @@ if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:highl
 installDarkCanvas();
 installEffects();
 
-/** The style new shapes start with, from your preferences. */
-function penFromPreferences(p: Preferences): Pen {
-  return { ...DEFAULT_PEN, roughness: p.style === "clean" ? 0 : 1, strokeWidth: p.strokeWidth, fontFamily: p.fontFamily, fontSize: p.fontSize };
-}
-
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "replace" | "palette";
 
 // Rich text blocks are ours; any other link keeps the engine's own allowlist.
@@ -192,9 +189,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   const router = useRouter();
   const [theme, setTheme] = useTheme();
   const narrow = useMedia("(max-width: 899px)");
-  const roomy = useMedia("(min-width: 1280px)");
-  // Wide enough for the labelled tray with the view controls in a row beside it.
-  const wide = useMedia("(min-width: 1480px)");
+  const width = useViewportWidth();
+  const [customizing, setCustomizing] = useState(false);
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
   const saveNotice = useSaveNotice(status);
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -209,11 +205,12 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [ui, setUi] = useState<EditorUi | null>(null);
   const uiKey = useRef("");
   /** The style the next shape gets. Only the "Next shape" controls change it (see onChange). */
-  const pen = useRef<Pen | null>(null);
+  const [pen] = useState(createPen);
   /** Set while a "Next shape" control is applying its choice: the only time the pen may change. */
   const penWrite = useRef(false);
-  /** The pen every new shape starts from; a "Next shape" choice lasts for one shape, then this is back. */
-  const basePen = useRef<Pen>(penFromPreferences(readPreferences()));
+  /** The tool at the change before, and the text given its style as it was started. */
+  const inHand = useRef("selection");
+  const styled = useRef<string | null>(null);
   /** The element being made (drawn, clicked point by point, or typed), until it is finished. */
   const making = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
@@ -226,7 +223,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [gapAxis, setGapAxis] = useState<Axis | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>("yours");
-  const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleTop, toggleZoom, toggleZen, setZen } = useLayout();
+  const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleTop, toggleView, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
   // Phones have a small top bar of their own.
   const topFolded = !layout.top && !narrow;
@@ -372,7 +369,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           viewBackgroundColor: prefs.background,
           ...gridPrefs,
           objectsSnapModeEnabled: prefs.snapToObjects,
-          ...penToAppState(penFromPreferences(prefs)),
+          ...penToAppState(penFor(prefs, "text")),
           ...saved,
           ...(forceGrid ? gridPrefs : {}),
           ...viewState(h.home ?? start ?? EMPTY_VIEW),
@@ -599,15 +596,18 @@ export default function BoardEditor(props: BoardEditorProps) {
   const toolPicked = useCallback(
     (tool: string) => {
       if (lastTool.current && lastTool.current !== tool) {
-        if (pen.current !== basePen.current && !highlighter.current.on)
-          h.api?.updateScene({ appState: penToAppState(basePen.current) as never, captureUpdate: CaptureUpdateAction.NEVER });
-        pen.current = basePen.current;
         if (JSON.stringify(highlighter.current.settings) !== JSON.stringify(DEFAULT_HIGHLIGHTER)) queueMicrotask(() => setHighlighterSettings(DEFAULT_HIGHLIGHTER));
       }
       lastTool.current = tool;
+      pen.picked(tool);
     },
-    [h, setHighlighterSettings],
+    [pen, setHighlighterSettings],
   );
+
+  const shapePlaced = useCallback(() => {
+    pen.made();
+    h.api?.updateScene({ appState: {} as never, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [pen, h]);
 
   /** Selects a container as one thing: its group, or (without one) just it, as the engine would. */
   const selectWhole = (c: ExcalidrawElement, elements: readonly ExcalidrawElement[]) =>
@@ -788,6 +788,17 @@ export default function BoardEditor(props: BoardEditorProps) {
       // empty), the next starts from the defaults again. A new text is one with nothing typed yet.
       const typing = appState.editingTextElement;
       const inMaking = appState.newElement?.id ?? appState.multiElement?.id ?? (typing && (typing.id === making.current || ("text" in typing && !typing.text)) ? typing.id : null);
+      const before = inHand.current;
+      inHand.current = tool;
+      const started = typing && typing.id === inMaking && typing.id !== styled.current ? elements.find((e) => e.id === typing.id && !e.isDeleted) : undefined;
+      if (started?.type === "text") {
+        styled.current = started.id;
+        // The rest of a text style picked for it goes on now, so that it is in the text's own undo step.
+        // The engine puts the tool away as the text starts.
+        const look = before === "text" || tool === "text" ? pen.look() : undefined;
+        const rest = look && restOf(look, started);
+        if (rest && engineRef.current) putLook(engineRef.current, new Set([started.id]), rest, false);
+      }
       if (inMaking) making.current = inMaking;
       else if (making.current) {
         const id = making.current;
@@ -795,14 +806,16 @@ export default function BoardEditor(props: BoardEditorProps) {
         if (elements.some((e) => e.id === id && !e.isDeleted)) {
           if (marker.on) {
             if (JSON.stringify(marker.settings) !== JSON.stringify(DEFAULT_HIGHLIGHTER)) queueMicrotask(() => setHighlighterSettings(DEFAULT_HIGHLIGHTER));
-          } else pen.current = basePen.current;
+          } else pen.made();
         }
       }
       if (!marker.on) {
         const now = penFrom(appState);
-        if (!pen.current || penWrite.current) pen.current = now;
-        else if (JSON.stringify(now) !== JSON.stringify(pen.current)) {
-          const kept = penToAppState(pen.current);
+        const same = (p: Pen) => JSON.stringify(p) === JSON.stringify(now);
+        if (penWrite.current && !same(pen.with(readPreferences(), tool))) pen.choose(tool, now);
+        const wanted = pen.with(readPreferences(), tool);
+        if (!same(wanted)) {
+          const kept = penToAppState(wanted);
           h.api?.updateScene({ appState: kept as never, captureUpdate: CaptureUpdateAction.NEVER });
           appState = { ...appState, ...kept } as AppState;
         }
@@ -827,7 +840,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         queueMicrotask(() => setMenu(takeContextMenu(e, opened)));
       }
     },
-    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm, containerChores, setHighlighterSettings, toolPicked],
+    [canEdit, boardSync, boardFiles, view, h, leaveHighlighter, disarm, containerChores, setHighlighterSettings, toolPicked, pen],
   );
 
   // Keep full-resolution images: register the file ourselves so Excalidraw skips its 1440px downscale.
@@ -953,8 +966,18 @@ export default function BoardEditor(props: BoardEditorProps) {
           () => say("That is too much for one component."),
         );
       }
-      if (action === "drawlith:useStyle") return void applyLook(engine, new Set(sel().map((e) => e.id)), value as Look);
-      if (action === "drawlith:saveStyle") return setNaming(lookOf(sel(), api.getSceneElements()));
+      if (action === "drawlith:useStyle") {
+        const look = value as Look;
+        if (!forPen) return void applyLook(engine, new Set(sel().map((e) => e.id)), look);
+        // For the next text.
+        void loadFace(look);
+        const { strokeColor, fontSize, fontFamily, textAlign } = look.text!;
+        const now = penFrom(st0);
+        const next = { ...now, fontSize, fontFamily, strokeColor: strokeColor ?? now.strokeColor, textAlign: textAlign ?? now.textAlign, opacity: look.opacity ?? now.opacity };
+        pen.choose("text", next, look);
+        return api.updateScene({ appState: penToAppState(next) as never, captureUpdate: CaptureUpdateAction.NEVER });
+      }
+      if (action === "drawlith:saveStyle") return setNaming((value as Look | undefined) ?? lookOf(sel(), api.getSceneElements()));
       if (action === "drawlith:roller") {
         const look = lookOf(sel(), api.getSceneElements());
         if (!look) return;
@@ -1065,7 +1088,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       }
       native(action, value);
     },
-    [engine, setHighlighterSettings, editContainer],
+    [engine, setHighlighterSettings, editContainer, pen],
   );
   const panelOn = layout.panel === "full" && !(panelAside && ui?.selected.length);
   const showPanel = useCallback(
@@ -1213,6 +1236,8 @@ export default function BoardEditor(props: BoardEditorProps) {
         leaveHighlighter();
         arm(type.slice(6));
         toolPicked(type);
+        // The overlay keeps the pointer from the engine, so nothing else would bring its pen in time.
+        api.updateScene({ appState: penToAppState(pen.with(readPreferences(), type)) as never, captureUpdate: CaptureUpdateAction.NEVER });
         return refocus(e);
       }
       if (type === "highlighter") {
@@ -1237,7 +1262,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       } else api.setActiveTool({ type } as never);
       if (type !== "image") refocus(e);
     },
-    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm, editContainer, toolPicked],
+    [h, refocus, enterHighlighter, leaveHighlighter, arm, disarm, editContainer, toolPicked, pen],
   );
 
   const openFile = useCallback(
@@ -1330,7 +1355,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       else if (e.altKey && !mod && e.code === "Digit2") togglePanel();
       else if (e.altKey && !mod && e.code === "Digit3") toggleTray();
       else if (e.altKey && !mod && !narrow && e.code === "Digit4") toggleTop();
-      else if (e.altKey && !mod && !narrow && e.code === "Digit5") toggleZoom();
+      else if (e.altKey && !mod && !narrow && e.code === "Digit5") toggleView();
       else if (e.key === "F2" && !mod && !e.altKey) {
         if (role === "owner" && onBoardPage) setRenameRequest((n) => n + 1);
         else if (pages?.canEdit) pages.renamePage(sceneId);
@@ -1360,7 +1385,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, toggleTop, toggleZoom, narrow, setZen, role, onBoardPage, pages, sceneId, h, editContainer, roller]);
+  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, toggleTop, toggleView, narrow, setZen, role, onBoardPage, pages, sceneId, h, editContainer, roller]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
@@ -1429,9 +1454,14 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("tray", layout.tray === "hidden" ? "Show the toolbar" : "Hide the toolbar", toggleTray, "shapes", `${ALT}3`, "tools bottom tray");
     add("tray-full", "Toolbar: icons and labels", () => setTray("full"), "textLeft", undefined, "tray layout show labels expanded");
     add("tray-compact", "Toolbar: icons only", () => setTray("compact"), "shapes", undefined, "tray layout compact");
+    if (canEdit)
+      add("tray-customize", "Customize the toolbar", () => {
+        if (layout.tray === "hidden") toggleTray();
+        setCustomizing(true);
+      }, "sliders", undefined, "tools reorder pin hide restore show arrange workspace preset notes diagrams mathematics computer science");
     if (!narrow) {
       add("top", layout.top ? "Collapse the top bar" : "Expand the top bar", toggleTop, "sidebar", `${ALT}4`, "minimize hide header share saved");
-      add("zoom-controls", layout.zoom ? "Collapse the zoom controls" : "Expand the zoom controls", toggleZoom, "fit", `${ALT}5`, "minimize hide undo view");
+      add("zoom-controls", layout.view ? "Collapse the zoom controls" : "Expand the zoom controls", toggleView, "fit", `${ALT}5`, "minimize hide undo view");
     }
     group = "Board";
     if (role === "owner" && onBoardPage) add("rename", "Rename board", () => setRenameRequest((n) => n + 1), "pen", "F2", "title name");
@@ -1458,7 +1488,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [goHome, setHome, hasHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, layout.top, layout.zoom, togglePanel, setPanel, toggleTray, setTray, toggleTop, toggleZoom, narrow, onBoardPage]);
+  }, [goHome, setHome, hasHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, layout.top, layout.view, togglePanel, setPanel, toggleTray, setTray, toggleTop, toggleView, narrow, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
   const canShare = role === "owner" && !guestDraft;
@@ -1523,7 +1553,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           ? []
           : ([
               { id: "top", label: "Full top bar", icon: "sidebar", shortcut: `${ALT}4`, checked: layout.top },
-              { id: "zoom-controls", label: "Full zoom controls", icon: "fit", shortcut: `${ALT}5`, checked: layout.zoom },
+              { id: "zoom-controls", label: "Full zoom controls", icon: "fit", shortcut: `${ALT}5`, checked: layout.view },
             ] as const)),
       ],
     },
@@ -1544,7 +1574,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "panel") togglePanel();
     else if (id === "tray") toggleTray();
     else if (id === "top") toggleTop();
-    else if (id === "zoom-controls") toggleZoom();
+    else if (id === "zoom-controls") toggleView();
     // Labels on or off, and the toolbar shown so the change can be seen.
     else if (id === "tray-labels") setTray((layout.tray === "hidden" ? layout.lastTray : layout.tray) === "full" ? "compact" : "full");
     else if (id === "rename") setRenameRequest((n) => n + 1);
@@ -1582,6 +1612,9 @@ export default function BoardEditor(props: BoardEditorProps) {
   const wordsChosen = useSyncExternalStore(selection.subscribe, () => !!selection.get(), () => false);
   const panelOpen = !!ready && canEdit && !narrow && panelOn && !zen && !libraryOpen && hasProperties && !wordsChosen;
   const prefs = usePreferences();
+  // Preferences changed while the board is open: the next shape takes them (see onChange).
+  useEffect(() => h.api?.updateScene({ appState: {} as never, captureUpdate: CaptureUpdateAction.NEVER }), [h, prefs]);
+  const dock = dockLayout({ width, narrow, canEdit, open: layout.view, density: layout.tray, tools: prefs });
   // "Keep the tool after drawing" from your preferences, once the board is up.
   const lockedOnce = useRef(false);
   useEffect(() => {
@@ -1616,7 +1649,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             isRichBlock(element) ? <RichBlock element={element} appState={appState} api={h.api} canEdit={canEdit && !presenting} /> : null
           }
         />
-        {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onPlaced={() => (pen.current = basePen.current)} onDone={() => setTool("selection")} />}
+        {armedShape && h.api && shapeById(armedShape) && <ShapeOverlay def={shapeById(armedShape)!} api={h.api} onPlaced={shapePlaced} onDone={() => setTool("selection")} />}
         {roller && engine && !presenting && <StyleRoller look={roller} engine={engine} onDone={() => setRoller(null)} />}
         {gapAxis && ui && ui.selected.length > 1 && <GapMarks selected={ui.selected} editingGroup={ui.editingGroup} axis={gapAxis} view={view} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
@@ -1630,7 +1663,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             narrow={narrow}
             onDone={() => refocus()}
             onLibrary={showSaved}
-            left={outlineCovers ? 312 : 0}
+            left={outlineCovers ? 312 : dock.stacked ? 186 : 0}
             right={!narrow && (panelOpen || libraryOpen) ? 300 : 0}
             onShowPanel={!narrow && !panelOn && hasProperties ? () => showPanel(true) : undefined}
             highlighter={highlighterSettings} fileUrl={fileUrl}
@@ -1723,17 +1756,18 @@ export default function BoardEditor(props: BoardEditorProps) {
 
       <div
         inert={zen}
-        className={`pointer-events-none fixed inset-x-2 bottom-2 z-30 flex items-end justify-center gap-2 transition-[opacity,translate] duration-200 ease-out sm:inset-x-3 sm:bottom-3 ${zen ? "translate-y-2 opacity-0" : ""}`}
+        className={`pointer-events-none fixed inset-x-2 bottom-2 z-30 grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(0,1fr)] items-end transition-[opacity,translate] duration-200 ease-out sm:inset-x-3 sm:bottom-3 ${narrow ? "" : "gap-2"} ${zen ? "translate-y-2 opacity-0" : ""}`}
       >
-        {!narrow && ui && (
-          <div className="absolute bottom-0 left-0">
+        {/* One grid, so the controls and the toolbar take room from each other and never lie on top. */}
+        <div>
+          {!narrow && ui && (
             <ViewControls
               zoom={ui.zoom}
               canEdit={canEdit}
-              stacked={!wide}
-              open={layout.zoom}
+              stacked={dock.stacked}
+              open={layout.view}
               onFold={(e) => {
-                toggleZoom();
+                toggleView();
                 refocus(e);
               }}
               run={run}
@@ -1744,8 +1778,9 @@ export default function BoardEditor(props: BoardEditorProps) {
               outlineOpen={outlineOpen}
               onOutline={() => setOutlineOpen((o) => !o)}
             />
-          </div>
-        )}
+          )}
+        </div>
+        <div className="min-w-0">
         {layout.tray === "hidden" ? (
           <RestoreTab label="Show the toolbar" shortcut={`${ALT}3`} onPress={toggleTray} />
         ) : (
@@ -1754,8 +1789,10 @@ export default function BoardEditor(props: BoardEditorProps) {
           locked={ui?.locked ?? false}
           canEdit={canEdit}
           narrow={narrow}
-          compact={!roomy || layout.tray === "compact"}
+          dock={dock}
           density={layout.tray}
+          customizing={customizing}
+          onCustomize={setCustomizing}
           onLayout={setTray}
           penDetected={ui?.penDetected ?? false}
           penMode={ui?.penMode ?? false}
@@ -1772,6 +1809,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           onLibrary={toggleLibrary}
         />
         )}
+        </div>
       </div>
 
       {/* The properties were put away: a tab at the edge brings them back. */}
@@ -1798,7 +1836,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       )}
 
       {outlineOpen && !zen && ui && h.api && (
-        <div className={`pointer-events-none fixed top-[68px] left-3 z-30 flex items-start ${narrow ? "right-3 bottom-[76px]" : wide || !layout.zoom ? "bottom-[84px]" : "bottom-[176px]"}`}>
+        <div className={`pointer-events-none fixed top-[68px] left-3 z-30 flex items-start ${narrow ? "right-3 bottom-[76px]" : dock.stacked ? "bottom-[176px]" : "bottom-[84px]"}`}>
           <OutlinePanel
             elements={[...all.values()]}
             tab={leftTab}
@@ -1874,9 +1912,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       {dialog === "export" && h.api && <ExportDialog api={h.api} name={name} onClose={() => setDialog(null)} />}
       {naming && (
         <PromptDialog
-          title="Save style"
+          title={naming.shape ? "Save style" : "Save text style"}
           label="Name"
-          initial={`Style ${assetsOf("style").length + 1}`}
+          initial={`${naming.shape ? "Style" : "Text style"} ${assetsOf("style").length + 1}`}
           submitLabel="Save"
           onSubmit={(styleName) => void putAsset({ kind: "style", name: styleName, data: naming })}
           onClose={() => setNaming(null)}
