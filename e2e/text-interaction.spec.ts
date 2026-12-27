@@ -63,8 +63,8 @@ const KINDS: { name: string; heading: string; make(page: Page): Promise<void> }[
     },
   },
   {
-    name: "rectangle label",
-    heading: "Rectangle",
+    name: "text in a rectangle",
+    heading: "Text",
     make: async (page) => {
       await drawRectangle(page, 400, 260, 260, 140);
       await page.keyboard.press("Enter");
@@ -292,7 +292,7 @@ test("a wrapped note, its blank paper, a second text in a box, a library shape",
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Delete");
 
-  // A library shape's label, in its hidden box.
+  // A text written in a library shape.
   await page.getByRole("button", { name: "More shapes" }).click();
   await page.getByRole("dialog", { name: "Shapes" }).getByRole("button", { name: "Hexagon", exact: true }).click();
   await page.mouse.move(400, 260);

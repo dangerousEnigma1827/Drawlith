@@ -1,6 +1,7 @@
 import { drawlithEngine, newElementWith } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { fxOf, withFx, type Fx, type LineStyle, type PictureLook, type TextFx } from "./effects";
+import { chosenIds } from "./editor-ui";
 import type { Engine } from "./engine";
 import { isFrame } from "./frames";
 import { commit } from "./geometry";
@@ -65,7 +66,7 @@ function changeFor(e: ExcalidrawElement, c: FxChange): Record<string, unknown> |
 
 export function setFx(engine: Engine, change: FxChange, done: boolean) {
   const { api, app } = engine;
-  const ids = api.getAppState().selectedElementIds;
+  const ids = chosenIds(api.getAppState());
   const map = app.scene.getNonDeletedElementsMap() as ElementsMap;
   const next: ExcalidrawElement[] = [];
   for (const e of api.getSceneElements()) {

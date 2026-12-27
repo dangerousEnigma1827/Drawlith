@@ -64,7 +64,8 @@ test("the shape library: pick, draw, write in, connect, restyle and keep", async
   await page.keyboard.press("Escape");
   els = await scene(page);
   const label = els.find((e) => e.type === "text")!;
-  expect(hidden(els.find((e) => e.id === (label as unknown as { containerId: string }).containerId)!)).toBe(true);
+  // Its own thing, in neither the shape nor its group.
+  expect(label).toMatchObject({ containerId: null, groupIds: [] });
 
   // A click places a database at its usual size; an arrow joins the two.
   await pick(page, "Database");

@@ -172,12 +172,21 @@ orange, violet: the engine's own palette, so notes sit with everything else), 6p
 stroke, and a faint contact shadow 3px below: no folded corner or curl. Text is Nunito 20 from
 the top left. The note keeps its width and grows downwards as you write.
 
-Any rectangle you write in fits its text (`src/features/editor/autosize.ts`): it grows wider with
+Text and the shape around it are two things (`src/features/editor/free-text.ts`). Writing in a shape
+makes a text over its middle, wrapped to its width, that is selected, moved, styled, resized and
+deleted on its own; being inside a shape never ties it. They act as one only when someone groups
+them. What is one on purpose stays one: notes, text boxes, the label of an arrow, a use of a saved
+component, and a text put in a shape with *Put text in shape* or *Put text in a box* in the context
+menu. Texts tied by older boards, templates or pasted drawings are let go when a board that can be
+edited shows them, and look the same. While a text is written, the properties panel shows its
+formatting.
+
+A rectangle with a text put in it fits that text (`src/features/editor/autosize.ts`): it grows wider with
 the longest line up to 480px, then wraps and grows taller, and shrinks back as text goes, never
 below the size you drew. Widths come from canvas text metrics in the real font, the same way the
 engine measures. Dragging a side fixes the width you chose (height still fits).
 
-*Text fitting* in the properties panel, shown for any shape with text in it, has three modes.
+*Text fitting* in the properties panel, shown for any shape with a text put in it, has three modes.
 *Auto* is the above. *Preserve* grows a shape by scaling it, so a circle stays a circle and a
 hexagon regular; it is what circles, regular polygons, stars and hearts start with. *Fixed* never
 changes the size: text wraps, and when there is too much it starts at the top and runs past the

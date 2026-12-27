@@ -19,6 +19,8 @@
 // 7. For a shape whose size Drawlith looks after (see src/features/editor/autosize.ts) it asks the same
 //    object how wide the text may be and where it goes, and never resizes the shape for its text. The
 //    height it has for text is then NaN, which fails each of the engine's "too tall" and "shrink" checks.
+// 8. Before it ties a text to the shape it is written in, it asks the same object whether to, and which
+//    groups the text joins (see src/features/editor/free-text.ts). Mostly it is a text of its own.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PADDING = 12;
@@ -32,7 +34,7 @@ const SELECT_DEV = "  if (!editable.value.trim()) {\n    editable.select();";
 const LIVE_PROD = "r.isDeleted||r.customData?.drawlithHide||(n.push(r),t.set(r.id,r))";
 const LIVE_DEV = "    if (!element.isDeleted && !element.customData?.drawlithHide) {\n      elements.push(element);\n      elementsMap.set(";
 const D = "globalThis.drawlithDraw?.";
-/** [file, the engine's code, ours]: found as is, once. */
+/** [file, the engine's code, ours, ...what ours was before]: found as is, once. */
 const hooks = [
   // Room on the cached image.
   [prod, 'ri=e=>{switch(e.type){case"freedraw":return e.strokeWidth*12;case"text":return e.fontSize/2;default:return 20}}', `ri=e=>(e.type==="freedraw"?e.strokeWidth*12:e.type==="text"?e.fontSize/2:20)+(${D}pad(e)??0)`],
@@ -41,10 +43,10 @@ const hooks = [
   [prod, 'ni=(e,t,n,r,o)=>{switch(e.type){case"rectangle":case"iframe"', `ni=(e,t,n,r,o)=>{if(${D}draw(e,t,n,r,o,ni,he))return;switch(e.type){case"rectangle":case"iframe"`],
   [dev, "var drawElementOnCanvas = (element, rc, context, renderConfig, appState) => {\n", `var drawElementOnCanvas = (element, rc, context, renderConfig, appState) => {\n  if (${D}draw(element, rc, context, renderConfig, appState, drawElementOnCanvas, ShapeCache)) return;\n`],
   // Redrawing when the frame around it changes.
-  [prod, "containingFrameOpacity:We(e,t)?.opacity||100", `containingFrameOpacity:${D}frameKey(We(e,t))??(We(e,t)?.opacity||100)`],
-  [prod, "l=We(e,t)?.opacity||100", `l=${D}frameKey(We(e,t))??(We(e,t)?.opacity||100)`],
-  [dev, "containingFrameOpacity: getContainingFrame(element, elementsMap)?.opacity || 100", `containingFrameOpacity: ${D}frameKey(getContainingFrame(element, elementsMap)) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`],
-  [dev, "const containingFrameOpacity = getContainingFrame(element, elementsMap)?.opacity || 100", `const containingFrameOpacity = ${D}frameKey(getContainingFrame(element, elementsMap)) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`],
+  [prod, "containingFrameOpacity:We(e,t)?.opacity||100", `containingFrameOpacity:${D}frameKey(We(e,t),e,t)??(We(e,t)?.opacity||100)`, `containingFrameOpacity:${D}frameKey(We(e,t))??(We(e,t)?.opacity||100)`],
+  [prod, "l=We(e,t)?.opacity||100", `l=${D}frameKey(We(e,t),e,t)??(We(e,t)?.opacity||100)`, `l=${D}frameKey(We(e,t))??(We(e,t)?.opacity||100)`],
+  [dev, "containingFrameOpacity: getContainingFrame(element, elementsMap)?.opacity || 100", `containingFrameOpacity: ${D}frameKey(getContainingFrame(element, elementsMap), element, elementsMap) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`, `containingFrameOpacity: ${D}frameKey(getContainingFrame(element, elementsMap)) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`],
+  [dev, "const containingFrameOpacity = getContainingFrame(element, elementsMap)?.opacity || 100", `const containingFrameOpacity = ${D}frameKey(getContainingFrame(element, elementsMap), element, elementsMap) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`, `const containingFrameOpacity = ${D}frameKey(getContainingFrame(element, elementsMap)) ?? (getContainingFrame(element, elementsMap)?.opacity || 100)`],
   // Beneath everything, on canvas and in SVG.
   [prod, "let m=new Set;o.forEach(E=>{E.groupIds.length>0&&a.frameToHighlight", `${D}under(p,o,a);let m=new Set;o.forEach(E=>{E.groupIds.length>0&&a.frameToHighlight`],
   [dev, "  const groupsToBeAddedToFrame = /* @__PURE__ */ new Set();\n  visibleElements.forEach(", `  ${D}under(context, visibleElements, appState);\n  const groupsToBeAddedToFrame = /* @__PURE__ */ new Set();\n  visibleElements.forEach(`],
@@ -76,6 +78,13 @@ const hooks = [
   [dev, "var computeBoundTextPosition = (container, boundTextElement, elementsMap) => {\n", `var computeBoundTextPosition = (container, boundTextElement, elementsMap) => {\n  const own = ${D}placeText(container, boundTextElement);\n  if (own) return own;\n`],
   [prod, "if(a.width>d){let p=qa(a.width,t.type)", `if(a.width>d&&!${D}holds(t)){let p=qa(a.width,t.type)`],
   [dev, "    if (metrics.width > maxContainerWidth) {", `    if (metrics.width > maxContainerWidth && !${D}holds(container)) {`],
+  // Whether a text written in a shape is tied to it, and the groups it is in when it isn't.
+  [`${dist}/prod/index.js`, "i&&s&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))", `i&&s&&${D}bindsText(i)!==!1&&(ue(i,this.scene.getNonDeletedElementsMap())||(l=!0))`],
+  [`${dist}/dev/index.js`, "      if (container && parentCenterPosition) {\n", `      if (container && parentCenterPosition && ${D}bindsText(container) !== false) {\n`],
+  [`${dist}/prod/index.js`, ":i?c=ue(m[0],this.scene.getNonDeletedElementsMap())", `:i&&${D}bindsText(i)!==!1?c=ue(m[0],this.scene.getNonDeletedElementsMap())`],
+  [`${dist}/dev/index.js`, "        } else if (container) {\n", `        } else if (container && ${D}bindsText(container) !== false) {\n`],
+  [`${dist}/prod/index.js`, "groupIds:i?.groupIds??[]", `groupIds:${D}newTextIn(i,!!s,this.scene.getNonDeletedElements())??i?.groupIds??[]`],
+  [`${dist}/dev/index.js`, "groupIds: container?.groupIds ?? []", `groupIds: ${D}newTextIn(container, !!parentCenterPosition, this.scene.getNonDeletedElements()) ?? container?.groupIds ?? []`],
   // The first text in a shape.
   [`${dist}/prod/index.js`, "E=Math.max(i.height,T),w=Math.max(i.width,x);P(i,", `q=${D}newLabel(i),E=q?i.height:Math.max(i.height,T),w=q?i.width:Math.max(i.width,x);P(i,`],
   [
@@ -88,7 +97,7 @@ const hooks = [
   [`${dist}/dev/index.js`, "        maxHeight: `${editorMaxHeight}px`\n      });\n", `        maxHeight: \`\${editorMaxHeight}px\`\n      });\n      ${D}editor(editable, updatedTextElement);\n`],
 ];
 const edits = [
-  ...hooks.map(([file, original, ours]) => [file, [original, ours], () => ours]),
+  ...hooks.map(([file, original, ours, ...older]) => [file, [original, ours, ...older], () => ours]),
   [prod, ["r.isDeleted||(n.push(r),t.set(r.id,r))", LIVE_PROD], LIVE_PROD],
   [dev, ["    if (!element.isDeleted) {\n      elements.push(element);\n      elementsMap.set(", LIVE_DEV], LIVE_DEV],
   [prod, /,Se=\d+,Vs=\.7,/, `,Se=${PADDING},Vs=.7,`],
@@ -102,8 +111,9 @@ for (const [file, pattern, replacement] of edits) {
   const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   let out;
   if (Array.isArray(pattern)) {
-    const [original, patched] = pattern;
-    out = src.includes(patched) ? src : src.includes(original) ? src.replace(original, replacement) : null;
+    const [original, patched, ...older] = pattern;
+    const found = [original, ...older].find((code) => src.includes(code));
+    out = src.includes(patched) ? src : found ? src.replace(found, replacement) : null;
   } else out = pattern.test(src) ? src.replace(pattern, replacement) : null;
   if (out === null) throw new Error(`patch-excalidraw: ${pattern} not found in ${file}; update this script for the new engine version`);
   writeFileSync(file, out);

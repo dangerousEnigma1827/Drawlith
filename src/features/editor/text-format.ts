@@ -35,6 +35,8 @@ export function withRuns(e: ExcalidrawTextElement, runs: Run[]) {
 /** Called each time the engine places or styles its open text editor. */
 export function styleEditor(t: HTMLTextAreaElement, e: ExcalidrawTextElement) {
   t.style.letterSpacing = `${spacingPx(e)}px`;
+  // The engine decides once, as writing starts; a text written in a shape starts to wrap on the way.
+  if (!e.containerId) Object.assign(t.style, e.autoResize ? { whiteSpace: "pre", wordBreak: "normal" } : { whiteSpace: "pre-wrap", wordBreak: "break-word" });
   if (now?.t !== t) {
     now?.mirror?.remove();
     now = { t, e, value: e.originalText };
@@ -138,7 +140,11 @@ export const formatSelection = (key: MarkKey, value: Mark[MarkKey] = true) => ch
 export const setFormat = (key: MarkKey, value: Mark[MarkKey]) => change((runs, a, b) => setMark(runs, a, b, key, value));
 export const clearFormat = () => change(clearMarks);
 /** Back to the words, still selected. */
-export const focusWords = () => now?.t.focus({ preventScroll: true });
+export function focusWords() {
+  if (!now?.t.isConnected) return false;
+  now.t.focus({ preventScroll: true });
+  return true;
+}
 
 export interface Selected {
   rect: DOMRect;

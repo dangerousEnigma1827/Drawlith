@@ -12,10 +12,26 @@
  * draw on untagged canvases (or SVG), so they keep the real colours.
  */
 
+type Seen = {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  points?: readonly (readonly [number, number])[];
+  containerId?: string | null;
+  frameId?: string | null;
+  groupIds?: readonly string[];
+  backgroundColor?: string;
+  strokeColor?: string;
+  isDeleted?: boolean;
+  customData?: Record<string, unknown>;
+};
 type Tagged = CanvasRenderingContext2D & {
   drawlith?: {
-    element?: { type: string; containerId?: string | null; frameId?: string | null; groupIds?: readonly string[] };
-    map?: Map<string, { backgroundColor?: string; groupIds?: readonly string[]; isDeleted?: boolean; customData?: Record<string, unknown> }>;
+    element?: Seen;
+    map?: ReadonlyMap<string, Seen>;
     dark: boolean;
   };
 };
@@ -36,6 +52,29 @@ export function isLightFill(color: string | undefined) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
 }
 
+/**
+ * The fill a free text lies on: the topmost filled shape under its middle, if any.
+ * shortcut: goes by each shape's level box, so near the corner of a turned or pointed shape it can be
+ * wrong; use the engine's hit test if that shows.
+ */
+export function paperUnder(t: Seen, elements: Iterable<Seen>) {
+  const [x, y] = [t.x + t.width / 2, t.y + t.height / 2];
+  let paper: string | undefined;
+  for (const e of elements) {
+    if (e.id === t.id) break;
+    if (e.isDeleted || e.type === "text" || !e.backgroundColor || e.backgroundColor === "transparent") continue;
+    const [px, py] = e.points?.length ? [Math.min(...e.points.map((p) => p[0])), Math.min(...e.points.map((p) => p[1]))] : [0, 0];
+    if (x >= e.x + px && x <= e.x + px + e.width && y >= e.y + py && y <= e.y + py + e.height) paper = e.backgroundColor;
+  }
+  return paper;
+}
+
+/** The board is being drawn dark. */
+let dark = false;
+/** Changes when a free text comes to lie on a light fill, or leaves it, so that it is drawn again in its other ink. */
+export const inkKey = (e: Seen, map: ReadonlyMap<string, Seen>) =>
+  dark && e.type === "text" && !e.containerId && NEUTRALS[e.strokeColor?.toLowerCase() ?? ""] ? (paperUnder(e, map.values()) ?? "") : "";
+
 function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
   const el = tag.element;
   if (!el) return false;
@@ -47,10 +86,14 @@ function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
   if (el.containerId) return box && box !== "transparent" ? isLightFill(box) : onFrame;
   // A text written into a note or text box sits on that container's paper.
   const g = el.groupIds?.[0];
-  if (!g || !tag.map) return onFrame;
+  const onPaper = () => {
+    const paper = tag.map && paperUnder(el, tag.map.values());
+    return paper ? isLightFill(paper) : onFrame;
+  };
+  if (!g || !tag.map) return onPaper();
   for (const c of tag.map.values())
     if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox)) return isLightFill(c.backgroundColor);
-  return onFrame;
+  return onPaper();
 }
 
 let installed = false;
@@ -64,7 +107,8 @@ export function installDarkCanvas() {
   proto.setTransform = function (this: Tagged, ...args: unknown[]) {
     const c = this.canvas;
     if (c instanceof HTMLCanvasElement && c.classList.contains("excalidraw__canvas") && !c.classList.contains("interactive")) {
-      this.drawlith = { dark: !!c.closest(".theme--dark") };
+      dark = !!c.closest(".theme--dark");
+      this.drawlith = { dark };
     }
     return (setTransform as (...a: unknown[]) => void).apply(this, args);
   } as typeof proto.setTransform;

@@ -53,40 +53,47 @@ test("new shapes are sketched, solid, medium and opaque, text handwritten, even 
   expect(els.find((e) => e.type === "text")!.fontFamily).toBe(5); // Excalifont, the handwritten face
 });
 
-test("a drawn rectangle grows and shrinks with its text while typing", async ({ browser }) => {
-  const { page } = await newSignedInPage(browser, "fit");
+test("text written in a rectangle is a thing of its own: selected, moved, coloured and deleted apart", async ({ browser }) => {
+  const { page } = await newSignedInPage(browser, "apart");
   await createBoard(page);
-  await draw(page, "r", 400, 300, 200, 80);
+  await draw(page, "r", 400, 300, 200, 160);
   const drawn = rect(await scene(page));
-  expect([Math.round(drawn.width), Math.round(drawn.height)]).toEqual([200, 80]);
+  const textOf = async () => (await scene(page)).find((e) => e.type === "text")!;
 
-  await page.mouse.dblclick(500, 340);
-  await page.keyboard.type("Hi");
-  // Live, before editing ends: it hugs the text, with its padding, at the same top.
-  const small = rect(await scene(page));
-  expect(small.width).toBeLessThan(100);
-  expect(small.height).toBeLessThan(60);
-  expect(Math.round(small.y)).toBe(Math.round(drawn.y));
-  const text = (await scene(page)).find((e) => e.type === "text")!;
-  expect(Math.round(text.x - small.x)).toBe(12);
-  expect(Math.round(text.y - small.y)).toBe(12);
-
-  await page.keyboard.type(" — and then a much longer label that has to wrap onto another line");
-  const wide = rect(await scene(page));
-  expect(wide.width).toBeGreaterThan(400);
-  expect(wide.height).toBeGreaterThan(small.height);
-
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("new line");
-  const taller = rect(await scene(page));
-  expect(taller.height).toBeGreaterThan(wide.height);
-
-  for (let i = 0; i < 90; i++) await page.keyboard.press("Backspace");
-  const shrunk = rect(await scene(page));
-  expect(shrunk.width).toBeLessThan(wide.width);
-  expect(shrunk.height).toBeLessThan(taller.height);
-  expect(Math.round(shrunk.y)).toBe(Math.round(drawn.y));
+  await page.mouse.dblclick(500, 380);
+  await page.keyboard.type("Words");
+  // The formatting is there while writing, and using it leaves the text open.
+  const panel = page.getByRole("complementary", { name: "Properties" });
+  await expect(panel.getByRole("heading", { name: "Text", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Centre", exact: true }).click();
+  await page.keyboard.type(" that are too long for one line of it");
   await page.keyboard.press("Escape");
+  const text = await textOf();
+  expect(text).toMatchObject({ containerId: null });
+  expect(text.width).toBeLessThanOrEqual(200);
+  expect(rect(await scene(page))).toMatchObject({ x: drawn.x, y: drawn.y, width: drawn.width, height: drawn.height });
+
+  // Dragging the text leaves the rectangle; dragging the rectangle leaves the text.
+  await page.mouse.click(1000, 600);
+  await page.mouse.move(500, 380);
+  await page.mouse.down();
+  await page.mouse.move(500, 420, { steps: 6 });
+  await page.mouse.up();
+  const moved = await textOf();
+  expect(moved.y - text.y).toBeGreaterThan(20);
+  expect(rect(await scene(page)).y).toBe(drawn.y);
+  await page.mouse.click(1000, 600);
+  await page.mouse.move(400, 320);
+  await page.mouse.down();
+  await page.mouse.move(300, 320, { steps: 6 });
+  await page.mouse.up();
+  expect(rect(await scene(page)).x).toBeLessThan(drawn.x - 50);
+  expect((await textOf()).x).toBe(moved.x);
+
+  // The rectangle is selected: its panel is its own, and deleting it keeps the text.
+  await expect(panel.getByRole("heading", { name: "Rectangle", exact: true })).toBeVisible();
+  await page.keyboard.press("Delete");
+  expect((await scene(page)).map((e) => e.type)).toEqual(["text"]);
 });
 
 for (const theme of ["light", "dark"] as const) {

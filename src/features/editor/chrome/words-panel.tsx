@@ -68,7 +68,7 @@ function WordsPanel({ at, onHide }: { at: Selected; onHide(): void }) {
         <div className="flex">
           <BoxAct icon="eraser" label="Clear formatting" hint="These words look like the rest of the text again." onPress={clearFormat} />
         </div>
-        <p className="text-[13px] text-muted">Only these words change. Size and typeface belong to the whole text: press Esc to finish writing and change them.</p>
+        <p className="text-[13px] text-muted">Only these words change. Size and typeface belong to the whole text: click in it, with no words selected, to change them.</p>
       </div>
     </aside>
   );

@@ -26,11 +26,11 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
 import { readPreferences, usePreferences, type Preferences } from "@/lib/preferences";
-import { installDarkCanvas, isLightFill } from "./dark-canvas";
+import { installDarkCanvas, isLightFill, paperUnder } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
 import { changeFill, type FillChange } from "./fill";
@@ -56,7 +56,8 @@ import { canFit, fitScene, PAD, rewrap, withMode, type FitMode } from "./autosiz
 import { installClickToEdit } from "./click-to-edit";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
 import { installTextShortcuts } from "./text-shortcuts";
-import { installTextFormat } from "./text-format";
+import { focusWords, installTextFormat, selection } from "./text-format";
+import { releaseTexts, settleWriting } from "./free-text";
 import { WordFormatting } from "./chrome/words-panel";
 import { UndoNotice } from "./chrome/undo-notice";
 import { placeCaret, type Point } from "./text-caret";
@@ -88,7 +89,7 @@ import { StyleRoller } from "./chrome/style-roller";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { spaceOut, tidyUp, type Axis } from "./arrange";
 import { GapMarks } from "./chrome/spacing-controls";
-import { createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
+import { chosenIds, createViewStore, DEFAULT_PEN, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel, type LibraryTab } from "./chrome/library-panel";
@@ -711,7 +712,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       const holder = (appState.editingTextElement as { containerId?: string | null } | null)?.containerId;
       const writing = appState.editingTextElement && elements.find((e) => e.id === appState.editingTextElement!.id);
       const box = holder ? elements.find((e) => e.id === holder) : writing ? (containerOf(writing, elements) ?? undefined) : undefined;
-      stage.current?.classList.toggle("ink-on-light", isLightFill(box?.backgroundColor));
+      stage.current?.classList.toggle("ink-on-light", isLightFill(box ? box.backgroundColor : writing ? paperUnder(writing, elements) : undefined));
       const group = appState.editingGroupId;
       if (!group) noteEdit.current = null;
       else if (group !== noteEdit.current && !appState.editingTextElement && Date.now() - doubleClicked.current.time < 600) {
@@ -746,11 +747,20 @@ export default function BoardEditor(props: BoardEditorProps) {
           fitQueued.current = false;
           const api = h.api;
           if (!api) return;
+          const put = (changed: readonly ExcalidrawElement[], captureUpdate: (typeof CaptureUpdateAction)[keyof typeof CaptureUpdateAction]) => {
+            const swap = new Map(changed.map((e) => [e.id, e]));
+            api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => swap.get(e.id) ?? e), captureUpdate });
+          };
+          // Texts and shapes are apart unless joined on purpose (see free-text.ts). Not something to undo.
+          const editing = api.getAppState().editingTextElement?.id;
+          const released = releaseTexts(api.getSceneElementsIncludingDeleted(), editing);
+          if (released) put(released, CaptureUpdateAction.NEVER);
+          const settled = settleWriting(api.getSceneElements(), editing);
+          if (settled) put([settled], CaptureUpdateAction.EVENTUALLY);
           const now = api.getSceneElementsIncludingDeleted();
           const fitted = fitScene(now, api.getAppState());
           if (!fitted) return;
-          const swap = new Map(fitted.map((e) => [e.id, e]));
-          api.updateScene({ elements: now.map((e) => swap.get(e.id) ?? e), captureUpdate: CaptureUpdateAction.EVENTUALLY });
+          put(fitted, CaptureUpdateAction.EVENTUALLY);
           if (engineRef.current) followFitted(engineRef.current, fitted);
         });
       }
@@ -858,7 +868,10 @@ export default function BoardEditor(props: BoardEditorProps) {
     (action: string, value?: unknown) => {
       if (!engine) return;
       const api = engine.api;
-      const sel = () => api.getSceneElements().filter((e) => api.getAppState().selectedElementIds[e.id]);
+      const sel = () => {
+        const ids = chosenIds(api.getAppState());
+        return api.getSceneElements().filter((e) => ids[e.id]);
+      };
       // Nothing selected and no text being typed: the choice is for the next shape. The engine commits
       // the change before the next task, so the window closes then.
       const st0 = api.getAppState();
@@ -871,7 +884,21 @@ export default function BoardEditor(props: BoardEditorProps) {
       const native = (action: string, value: unknown) => {
         const keep = forPen ? null : penToAppState(penFrom(st0));
         if (forPen) writePen();
+        // A line's colour is not its label's: that has its own control.
+        const inks = new Map<string, string>();
+        if (action === "changeStrokeColor") {
+          const byId = new Map(api.getSceneElements().map((e) => [e.id, e]));
+          for (const e of sel()) {
+            const t = e.type === "text" ? null : labelOf(e, byId);
+            if (t && !st0.selectedElementIds[t.id]) inks.set(t.id, t.strokeColor);
+          }
+        }
         engine.run(action, value);
+        if (inks.size)
+          api.updateScene({
+            elements: api.getSceneElementsIncludingDeleted().map((e) => (inks.has(e.id) ? newElementWith(e, { strokeColor: inks.get(e.id) }) : e)),
+            captureUpdate: CaptureUpdateAction.EVENTUALLY,
+          });
         if (keep) engine.api.updateScene({ appState: keep as never });
         // A shape's text box stays invisible whatever colour the shape takes.
         const boxes = keepBoxesHidden(engine.api.getSceneElementsIncludingDeleted());
@@ -953,7 +980,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         if (action === "drawlith:lineHeight") return setText(engine, () => ({ lineHeight: to }), done);
         if (action === "drawlith:radius") return setRadius(engine, to, done);
         const text = action === "drawlith:textSize";
-        if (Object.keys(st0.selectedElementIds).length && !st0.editingTextElement) return text ? setText(engine, () => ({ fontSize: to }), done) : setOpacity(engine, to, done);
+        if (!forPen) return text ? setText(engine, () => ({ fontSize: to }), done) : setOpacity(engine, to, done);
         return native(text ? "changeFontSize" : "changeOpacity", to);
       }
       if (action === "drawlith:noteColor") {
@@ -1042,7 +1069,8 @@ export default function BoardEditor(props: BoardEditorProps) {
   );
   /** After a pointer click on Drawlith's chrome, keys go back to the canvas; keyboard users keep their place. */
   const refocus = useCallback((e?: PressEvent) => {
-    if (!e || e.pointerType !== "keyboard") engineRef.current?.focus();
+    // Back to the text being written, if there is one.
+    if ((!e || e.pointerType !== "keyboard") && !focusWords()) engineRef.current?.focus();
   }, []);
   /** For a control that replaces itself with another: keyboard users land on that one. */
   const focusNext = (e: PressEvent, label: string) =>
@@ -1533,7 +1561,9 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   const ready = engine && ui;
   const hasProperties = !!ui && (ui.selected.length > 0 || ui.tool === "highlighter" || ui.tool === "frame");
-  const panelOpen = !!ready && canEdit && !narrow && panelOn && !zen && !libraryOpen && hasProperties;
+  // Selected words have a bar and a panel of their own, in the same place.
+  const wordsChosen = useSyncExternalStore(selection.subscribe, () => !!selection.get(), () => false);
+  const panelOpen = !!ready && canEdit && !narrow && panelOn && !zen && !libraryOpen && hasProperties && !wordsChosen;
   const prefs = usePreferences();
   // "Keep the tool after drawing" from your preferences, once the board is up.
   const lockedOnce = useRef(false);
@@ -1573,7 +1603,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         {roller && engine && !presenting && <StyleRoller look={roller} engine={engine} onDone={() => setRoller(null)} />}
         {gapAxis && ui && ui.selected.length > 1 && <GapMarks selected={ui.selected} editingGroup={ui.editingGroup} axis={gapAxis} view={view} />}
         {menu && engine && ui && <ContextMenu state={menu} engine={engine} selected={ui.selected} ui={ui} onClose={() => setMenu(null)} />}
-        {ready && canEdit && !presenting && !zen && layout.panel !== "hidden" && (
+        {ready && canEdit && !presenting && !zen && !wordsChosen && layout.panel !== "hidden" && (
           <StyleBar
             ui={ui}
             all={all}
