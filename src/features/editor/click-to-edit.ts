@@ -39,9 +39,13 @@ export function installClickToEdit(stage: HTMLElement, engine: Engine, onEdit: (
     const selected = selection();
     const elements = api.getSceneElements();
     const box = selectedContainer(selected, elements);
-    if (box) return membersOf(box, elements).find(inside) ?? (inside(box) ? box : null);
     const [only] = selected;
-    return selected.length === 1 && only.type === "text" && inside(only) ? only : null;
+    const text = box ? (membersOf(box, elements).find(inside) ?? (inside(box) ? box : null)) : selected.length === 1 && only.type === "text" && inside(only) ? only : null;
+    if (!text) return null;
+    // Something lying over it, like a highlight, is what was clicked.
+    const top = engine.app.getElementAtPosition(x, y);
+    const at = (e: ExcalidrawElement) => elements.findIndex((o) => o.id === e.id);
+    return top && !s.selectedElementIds[top.id] && at(top) > at(text) ? null : text;
   };
 
   const down = (e: PointerEvent) => {

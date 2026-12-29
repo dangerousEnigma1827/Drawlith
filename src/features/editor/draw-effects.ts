@@ -6,6 +6,7 @@ import { isFrame } from "./frames";
 import { bindsText, newTextIn } from "./free-text";
 import { arc } from "./curve";
 import { cornersOf, radiusOf } from "./finish";
+import { snapLine, snapTurn } from "./line-snap";
 import { registerTypefaces } from "./typefaces";
 import { BARS, lineStarts, pieces, type Mark, type Run } from "./runs";
 import { styleEditor } from "./text-format";
@@ -488,6 +489,22 @@ const SPACING = /\/\*ls([\d.-]+)\*\//;
 const BEND = /\/\*cv(-?[\d.]+)\*\//;
 const COMMENTS = /\/\*.*?\*\//g;
 
+let probe: CanvasRenderingContext2D | null = null;
+/**
+ * How far from its line an element's ink reaches, so a click anywhere on the ink picks it. A freehand
+ * stroke varies in width: there it is the outline the engine drew that decides, all of it or none.
+ */
+function ink(e: ExcalidrawElement, x: number, y: number, drawn: Path2D | undefined) {
+  if (e.type !== "freedraw") return (e.strokeWidth / 2) * (fxOf(e)?.line === "double" ? 3 : 1);
+  if (!drawn) return 0;
+  const box = localBox(e);
+  const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
+  const [dx, dy] = [x - e.x - cx, y - e.y - cy];
+  const [cos, sin] = [Math.cos(-e.angle), Math.sin(-e.angle)];
+  probe ??= document.createElement("canvas").getContext("2d");
+  return probe?.isPointInPath(drawn, cx + dx * cos - dy * sin, cy + dx * sin + dy * cos) ? Infinity : 0;
+}
+
 let installed = false;
 export function installEffects() {
   if (installed || typeof window === "undefined") return;
@@ -545,5 +562,9 @@ export function installEffects() {
     // Text written in a shape is a text of its own (see free-text.ts).
     bindsText,
     newTextIn,
+    // What a click touches, and where the end of a line goes (see line-snap.ts).
+    ink,
+    snapLine,
+    snapTurn,
   };
 }

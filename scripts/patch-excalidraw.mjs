@@ -21,6 +21,11 @@
 //    height it has for text is then NaN, which fails each of the engine's "too tall" and "shrink" checks.
 // 8. Before it ties a text to the shape it is written in, it asks the same object whether to, and which
 //    groups the text joins (see src/features/editor/free-text.ts). Mostly it is a text of its own.
+// 9. A click picks what it touches: the ink of a stroke at its real width, not a fixed distance from its
+//    middle, and the topmost element touched rather than the second one when the top one is missed.
+//    Writing under an unfilled stroke, such as a highlight, can still be opened through it.
+// 10. While the end of a line or arrow is drawn or dragged, or one is turned, it asks the same object
+//    whether to lean to a common angle (see src/features/editor/line-snap.ts).
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PADDING = 12;
@@ -100,6 +105,38 @@ const hooks = [
   // The open text editor, each time the engine styles it.
   [`${dist}/prod/index.js`, "maxHeight:`${qg}px`}),d.scrollTop=0,", `maxHeight:\`\${qg}px\`}),${D}editor(d,O),d.scrollTop=0,`],
   [`${dist}/dev/index.js`, "        maxHeight: `${editorMaxHeight}px`\n      });\n", `        maxHeight: \`\${editorMaxHeight}px\`\n      });\n      ${D}editor(editable, updatedTextElement);\n`],
+  // What a click touches.
+  [prod, "threshold:o=10,frameNameBound:i=null})=>{", `threshold:o=10,frameNameBound:i=null})=>{o=Math.max(o,${D}ink(n,e,t,Bm(n))??0);`],
+  [dev, "  frameNameBound = null\n}) => {\n", `  frameNameBound = null\n}) => {\n  threshold = Math.max(threshold, ${D}ink(element, x, y, getFreeDrawPath2D(element)) ?? 0);\n`],
+  [`${dist}/prod/index.js`, "hitElement(t,r,n,i=!0){", "hitElement(t,r,n,i=!0,near=this.getElementHitThreshold()){"],
+  [`${dist}/dev/index.js`, "  hitElement(x, y, element, considerBoundingBox = true) {", "  hitElement(x, y, element, considerBoundingBox = true, near = this.getElementHitThreshold()) {"],
+  [`${dist}/prod/index.js`, "threshold:this.getElementHitThreshold(),frameNameBound:ie(n)?", "threshold:near,frameNameBound:ie(n)?"],
+  [`${dist}/dev/index.js`, "threshold: this.getElementHitThreshold(),\n      frameNameBound: isFrameLikeElement(element) ?", "threshold: near,\n      frameNameBound: isFrameLikeElement(element) ?"],
+  [`${dist}/prod/index.js`, "let a=i[i.length-1];return ai({x:t,y:r,element:a,", "for(let near of[this.getElementHitThreshold()/2,this.getElementHitThreshold()])for(let l=i.length-1;l>-1;l--)if(this.hitElement(t,r,i[l],!1,near))return i[l];let a=i[i.length-1];return ai({x:t,y:r,element:a,"],
+  [`${dist}/dev/index.js`, "      const elementWithHighestZIndex = ", "      for (const near of [this.getElementHitThreshold() / 2, this.getElementHitThreshold()]) {\n        for (let index = allHitElements.length - 1; index > -1; index--) {\n          if (this.hitElement(x, y, allHitElements[index], false, near)) {\n            return allHitElements[index];\n          }\n        }\n      }\n      const elementWithHighestZIndex = "],
+  // Writing under a stroke.
+  [`${dist}/prod/index.js`, "getElementAtPosition(t,r,{includeBoundTextElement:!0});return n&&", "getElementAtPosition(t,r,{includeBoundTextElement:!0,throughStrokes:!0});return n&&"],
+  [`${dist}/dev/index.js`, "      includeBoundTextElement: true\n    });\n    if (element && isTextElement(element)", "      includeBoundTextElement: true,\n      throughStrokes: true\n    });\n    if (element && isTextElement(element)"],
+  [`${dist}/prod/index.js`, "n?.includeBoundTextElement,n?.includeLockedElements);", 'n?.includeBoundTextElement,n?.includeLockedElements).filter(l=>!n?.throughStrokes||l.type!=="freedraw"&&l.type!=="line"||l.backgroundColor!=="transparent");'],
+  [`${dist}/dev/index.js`, "      opts?.includeLockedElements\n    );", '      opts?.includeLockedElements\n    ).filter((el) => !opts?.throughStrokes || el.type !== "freedraw" && el.type !== "line" || el.backgroundColor !== "transparent");'],
+  // Lines leaning to common angles: a new one dragged out, one drawn point by point, an end dragged, a point added, a turn.
+  [`${dist}/prod/index.js`, "h=l-p.x,f=s-p.y;ds(r)&&", `h=l-p.x,f=s-p.y,leant=u.length<3&&${D}snapLine(p,1,[h,f],r,this);leant&&([h,f]=leant),ds(r)&&`],
+  [`${dist}/dev/index.js`, "          let dy = gridY - newElement2.y;\n          if (shouldRotateWithDiscreteAngle(event) && points.length === 2) {", `          let dy = gridY - newElement2.y;\n          const leant = points.length < 3 && ${D}snapLine(newElement2, 1, [dx, dy], event, this);\n          if (leant) {\n            [dx, dy] = leant;\n          }\n          if (shouldRotateWithDiscreteAngle(event) && points.length === 2) {`],
+  [`${dist}/prod/index.js`, "_=E-h-S,k=w-f-I;ds(t)&&", `_=E-h-S,k=w-f-I,leant=${D}snapLine(u,b.length-1,[S+_,I+k],t,this);leant&&(_=leant[0]-S,k=leant[1]-I),ds(t)&&`],
+  [`${dist}/dev/index.js`, "          let dyFromLastCommitted = gridY - ry - lastCommittedY;\n", `          let dyFromLastCommitted = gridY - ry - lastCommittedY;\n          const leant = ${D}snapLine(multiElement, points.length - 1, [lastCommittedX + dxFromLastCommitted, lastCommittedY + dyFromLastCommitted], event, this);\n          if (leant) {\n            dxFromLastCommitted = leant[0] - lastCommittedX;\n            dyFromLastCommitted = leant[1] - lastCommittedY;\n          }\n`],
+  [prod, "t[Q.CTRL_OR_CMD]?null:n.getEffectiveGridSize()),g=E[0]-m[0],", `t[Q.CTRL_OR_CMD]?null:n.getEffectiveGridSize());E=U.length===1&&${D}snapLine(l,p,E,t,n)||E;let g=E[0]-m[0],`],
+  [prod, "y=x===p?K.createPointAt(l,c,r-a.pointerOffset.x,o-a.pointerOffset.y,t[Q.CTRL_OR_CMD]?null:n.getEffectiveGridSize()):u(", "y=x===p?E:u("],
+  [dev, "        const deltaX = newDraggingPointPosition[0] - draggingPoint[0];\n", `        const draggedTo = selectedPointsIndices.length === 1 && ${D}snapLine(element, lastClickedPoint, newDraggingPointPosition, event, app) || newDraggingPointPosition;\n        const deltaX = draggedTo[0] - draggingPoint[0];\n`],
+  [dev, "        const deltaY = newDraggingPointPosition[1] - draggingPoint[1];\n", "        const deltaY = draggedTo[1] - draggingPoint[1];\n"],
+  [
+    dev,
+    "const newPointPosition = pointIndex === lastClickedPoint ? _LinearElementEditor.createPointAt(\n              element,\n              elementsMap,\n              scenePointerX - linearElementEditor.pointerOffset.x,\n              scenePointerY - linearElementEditor.pointerOffset.y,\n              event[KEYS.CTRL_OR_CMD] ? null : app.getEffectiveGridSize()\n            ) : ",
+    "const newPointPosition = pointIndex === lastClickedPoint ? draggedTo : ",
+  ],
+  [prod, "return U===d?K.movePoints(c,[{index:c.points.length-1,point:p}])", `return p=${D}snapLine(c,U===d?l.length-1:l.length,p,t,o)??p,U===d?K.movePoints(c,[{index:c.points.length-1,point:p}])`],
+  [dev, "    if (lastPoint === lastUncommittedPoint) {\n      _LinearElementEditor.movePoints(", `    newPoint = ${D}snapLine(element, lastPoint === lastUncommittedPoint ? points.length - 1 : points.length, newPoint, event, app) ?? newPoint;\n    if (lastPoint === lastUncommittedPoint) {\n      _LinearElementEditor.movePoints(`],
+  [prod, "i&&(p=p+Nt/2,p=p-p%Nt),p=hr(p)", `i?(p=p+Nt/2,p=p-p%Nt):p=${D}snapTurn(e,p)??p,p=hr(p)`],
+  [dev, "      angle = angle - angle % SHIFT_LOCKING_ANGLE;\n    }\n", `      angle = angle - angle % SHIFT_LOCKING_ANGLE;\n    } else {\n      angle = ${D}snapTurn(element, angle) ?? angle;\n    }\n`],
 ];
 const edits = [
   ...hooks.map(([file, original, ours, ...older]) => [file, [original, ours, ...older], () => ours]),
