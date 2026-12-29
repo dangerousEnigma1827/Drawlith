@@ -73,8 +73,9 @@ dashboard's trash). What can't, such as a share link or a page deleted for good,
 
 ## Making room for the board
 
-Everything around the board folds, and always leaves a visible way back in the same corner: the top bar
-(Alt+4) keeps the board's name, who is here, the save state and the menu, which then holds Share and
+Everything around the board folds, and always leaves a visible way back in the same corner: the top left bar
+keeps the way back to your boards, and opens by itself while the board is being named; the top right bar
+(Alt+4) keeps who is here, the save state and the menu, which then holds Share and
 Version history; the zoom controls (Alt+5) start folded, to undo, redo and the zoom, whose menu holds the rest; the properties panel (Alt+2)
 leaves a tab at the edge. Trouble with saving is spelled out even when folded. Each device remembers
 its choice. Phones have a small layout of their own and don't fold further.

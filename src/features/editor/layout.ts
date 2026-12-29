@@ -9,7 +9,8 @@ import { readPreferences } from "@/lib/preferences";
  * - panel:   the right properties panel ("full"), only the small style bar by the selection
  *            ("compact"), or neither ("hidden")
  * - tray:    the bottom tool tray, labelled ("full"), icons only ("compact"), or "hidden"
- * - top:     the bar along the top, whole or only its essentials
+ * - board:   the bar at the top left, whole or only the way back
+ * - top:     the bar at the top right, whole or only its essentials
  * - view:    the controls at the bottom left, whole or only undo, redo and the zoom
  * Zen mode hides all of it for this visit; your layout comes back when you leave it.
  */
@@ -19,6 +20,7 @@ export type Layout = {
   outline: boolean;
   panel: Size;
   tray: Size;
+  board: boolean;
   top: boolean;
   view: boolean;
   zen: boolean;
@@ -33,13 +35,14 @@ export function resetLayout() {
   localStorage.removeItem(KEY);
 }
 
-function read(): Layout {
+export function read(): Layout {
   // Until you change the layout on a device, it is the one in your preferences.
   const p = readPreferences();
   const base: Layout = {
     outline: p.outline,
     panel: localStorage.getItem("drawlith:panel") === "off" ? "compact" : p.properties,
     tray: p.toolbar,
+    board: true,
     top: true,
     view: false,
     zen: false,
@@ -59,6 +62,7 @@ function read(): Layout {
       outline: typeof saved.outline === "boolean" ? saved.outline : base.outline,
       panel: size(saved.panel, base.panel),
       tray: size(saved.tray, base.tray),
+      board: saved.board !== false,
       top: saved.top !== false,
       // Once kept as "zoom", which was saved as open for everyone, chosen or not.
       view: saved.view === true,
@@ -98,6 +102,7 @@ export function useLayout() {
         })),
       toggleTray: () =>
         update((l) => ({ tray: l.tray === "hidden" ? l.lastTray : "hidden" })),
+      toggleBoard: () => update((l) => ({ board: !l.board })),
       toggleTop: () => update((l) => ({ top: !l.top })),
       toggleView: () => update((l) => ({ view: !l.view })),
       toggleZen: () => update((l) => ({ zen: !l.zen })),

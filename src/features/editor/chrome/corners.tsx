@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 import {
   Button as AriaButton,
   Menu,
@@ -51,7 +51,7 @@ export function Sep() {
 }
 
 /** The chevron at the end of an instrument: folds it to its essentials, and back. It stays put, so keyboard focus does too. */
-function Fold({ open, what, hint, shortcut, tooltip, toward, onPress }: { open: boolean; what: string; hint: string; shortcut: string; tooltip: "top" | "bottom"; /** The side it folds to. */ toward: "left" | "right"; onPress(e: PressEvent): void }) {
+function Fold({ open, what, hint, shortcut, tooltip, toward, onPress }: { open: boolean; what: string; hint: string; shortcut?: string; tooltip: "top" | "bottom"; /** The side it folds to. */ toward: "left" | "right"; onPress(e: PressEvent): void }) {
   const label = `${open ? "Collapse" : "Expand"} the ${what}`;
   return (
     <TooltipTrigger delay={350} closeDelay={0}>
@@ -77,6 +77,8 @@ export function BoardChip({
   showBack,
   narrow,
   collapsed = false,
+  onFold,
+  onNaming,
   page,
   renameRequest = 0,
 }: {
@@ -89,7 +91,11 @@ export function BoardChip({
   onRename(name: string): void;
   showBack: boolean;
   narrow: boolean;
+  /** Folded to the way back; the rest waits behind the chevron. */
   collapsed?: boolean;
+  onFold?: (e: PressEvent) => void;
+  /** The name is being written, or no longer is. */
+  onNaming?: (naming: boolean) => void;
 }) {
   const home = folder ? `/?folder=${folder.id}` : "/";
   return (
@@ -134,13 +140,14 @@ export function BoardChip({
         </span>
       )}
       {/* On a phone there's room for one name: the page you are on (its navigator shows the rest). */}
-      {name && !(narrow && page) && <BoardName name={name} canRename={canRename} onRename={onRename} request={renameRequest} />}
+      {name && !(narrow && page) && <BoardName name={name} canRename={canRename} onRename={onRename} request={renameRequest} hidden={collapsed} onNaming={onNaming} />}
       {page && (
         <>
-          {name && !narrow && <Sep />}
+          {name && !narrow && !collapsed && <Sep />}
           {page}
         </>
       )}
+      {onFold && <Fold open={!collapsed} what="top left bar" hint="Keeps the way back to your boards." tooltip="bottom" toward="left" onPress={onFold} />}
     </Instrument>
   );
 }
@@ -151,8 +158,16 @@ const backToBoard = (editing: boolean) => {
   if (!editing && document.activeElement === document.body) document.querySelector<HTMLElement>(".excalidraw-container")?.focus();
 };
 
-function BoardName({ name, canRename, onRename, request }: { name: string; canRename: boolean; onRename(n: string): void; request: number }) {
-  if (!canRename) return <h1 className="truncate px-1.5 text-[14px] font-semibold">{name}</h1>;
+function BoardName({ name, canRename, onRename, request, hidden, onNaming }: { name: string; canRename: boolean; onRename(n: string): void; request: number; /** Out of sight in a folded bar, yet still there for F2 to rename. */ hidden: boolean; onNaming?: (naming: boolean) => void }) {
+  const onEditing = useCallback(
+    (editing: boolean) => {
+      onNaming?.(editing);
+      backToBoard(editing);
+    },
+    [onNaming],
+  );
+  useEffect(() => () => onNaming?.(false), [onNaming]);
+  if (!canRename) return <h1 className={hidden ? "sr-only" : "truncate px-1.5 text-[14px] font-semibold"}>{name}</h1>;
   return (
     <InlineRename
       value={name}
@@ -160,9 +175,10 @@ function BoardName({ name, canRename, onRename, request }: { name: string; canRe
       request={request}
       clickToRename
       onCommit={onRename}
-      onEditingChange={backToBoard}
-      className="h-9 max-w-[min(360px,40vw)] truncate rounded-[8px] px-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
-      inputClassName="mx-0.5 h-8 text-[14px] font-semibold"
+      onEditingChange={onEditing}
+      className={`${hidden ? "hidden" : ""} h-9 max-w-[min(360px,40vw)] truncate rounded-[8px] px-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt`}
+      // Important, as .rename-field is unlayered. The margin leaves the 3px halo clear of the bar's edge.
+      inputClassName="mx-1.5! h-8 min-w-[12ch]! max-w-[360px]! px-2! text-[14px]! font-semibold!"
     />
   );
 }
@@ -270,7 +286,7 @@ export function BoardActions({
           Share
         </AriaButton>
       )}
-      {!narrow && onFold && <Fold open={open} what="top bar" hint="Keeps the save state and the menu, which then holds the rest." shortcut={`${ALT}4`} tooltip="bottom" toward="right" onPress={onFold} />}
+      {!narrow && onFold && <Fold open={open} what="top right bar" hint="Keeps the save state and the menu, which then holds the rest." shortcut={`${ALT}4`} tooltip="bottom" toward="right" onPress={onFold} />}
     </Instrument>
   );
 }

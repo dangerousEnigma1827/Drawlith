@@ -223,10 +223,13 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [gapAxis, setGapAxis] = useState<Axis | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>("yours");
-  const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleTop, toggleView, toggleZen, setZen } = useLayout();
+  const { layout, setOutline: setOutlineOpen, setPanel, togglePanel, toggleTray, setTray, toggleBoard, toggleTop, toggleView, toggleZen, setZen } = useLayout();
   const outlineOpen = layout.outline;
   // Phones have a small top bar of their own.
   const topFolded = !layout.top && !narrow;
+  /** While the board is being named its bar is whole, then goes back to how it was. */
+  const [namingBoard, setNamingBoard] = useState(false);
+  const boardFolded = !layout.board && !narrow && !namingBoard;
   /** Whether this page has a Home View of yours: only then can it be reset. */
   const [hasHome, setHasHome] = useState(false);
   const outlineCovers = outlineOpen && !layout.zen && !narrow;
@@ -1349,7 +1352,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         setFindQuery("");
         setDialog("find");
       }
-      // Layout: Ctrl+\ (or Alt+Z) for Zen, Alt+1 to 5 for the left panel, the properties, the tools, the top bar and the zoom controls.
+      // Layout: Ctrl+\ (or Alt+Z) for Zen, Alt+1 to 5 for the left panel, the properties, the tools, the top right bar and the zoom controls.
       else if ((mod && e.code === "Backslash") || (e.altKey && !mod && e.code === "KeyZ")) toggleZen();
       else if (e.altKey && !mod && e.code === "Digit1") setOutlineOpen((o) => !o);
       else if (e.altKey && !mod && e.code === "Digit2") togglePanel();
@@ -1460,7 +1463,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         setCustomizing(true);
       }, "sliders", undefined, "tools reorder pin hide restore show arrange workspace preset notes diagrams mathematics computer science");
     if (!narrow) {
-      add("top", layout.top ? "Collapse the top bar" : "Expand the top bar", toggleTop, "sidebar", `${ALT}4`, "minimize hide header share saved");
+      add("top", layout.top ? "Collapse the top right bar" : "Expand the top right bar", toggleTop, "sidebar", `${ALT}4`, "minimize hide header share saved");
       add("zoom-controls", layout.view ? "Collapse the zoom controls" : "Expand the zoom controls", toggleView, "fit", `${ALT}5`, "minimize hide undo view");
     }
     group = "Board";
@@ -1552,7 +1555,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         ...(narrow
           ? []
           : ([
-              { id: "top", label: "Full top bar", icon: "sidebar", shortcut: `${ALT}4`, checked: layout.top },
+              { id: "top", label: "Full top right bar", icon: "sidebar", shortcut: `${ALT}4`, checked: layout.top },
               { id: "zoom-controls", label: "Full zoom controls", icon: "fit", shortcut: `${ALT}5`, checked: layout.view },
             ] as const)),
       ],
@@ -1700,15 +1703,27 @@ export default function BoardEditor(props: BoardEditorProps) {
           <BoardChip
             name={name}
             folder={folderId && folderName ? { id: folderId, name: folderName } : null}
-            page={(!narrow && !topFolded) || severalPages || pages?.navigatorOpen ? <PageSwitch narrow={narrow} /> : undefined}
+            page={(narrow ? severalPages : !boardFolded) || pages?.navigatorOpen ? <PageSwitch narrow={narrow} /> : undefined}
             canRename={role === "owner"}
             onRename={rename}
             showBack={!me.isGuest}
             narrow={narrow}
-            collapsed={topFolded}
+            collapsed={boardFolded}
+            // Not while naming in a folded bar: it is only open until the name is done.
+            onFold={
+              narrow || (namingBoard && !layout.board)
+                ? undefined
+                : (e) => {
+                    toggleBoard();
+                    refocus(e);
+                  }
+            }
+            onNaming={setNamingBoard}
             renameRequest={renameRequest}
           />
         )}
+        {/* A phone gives the whole row to the name while it is being written. */}
+        <div className={narrow && namingBoard ? "hidden" : "contents"}>
         {guestDraft && (
           <Instrument className="ml-auto" label="Save">
             <a
@@ -1738,6 +1753,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           onUndo={canEdit ? () => run("undo") : undefined}
           onRedo={canEdit ? () => run("redo") : undefined}
         />
+        </div>
       </div>
 
       {panelOpen && (
