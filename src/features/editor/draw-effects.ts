@@ -494,7 +494,7 @@ let probe: CanvasRenderingContext2D | null = null;
  * How far from its line an element's ink reaches, so a click anywhere on the ink picks it. A freehand
  * stroke varies in width: there it is the outline the engine drew that decides, all of it or none.
  */
-function ink(e: ExcalidrawElement, x: number, y: number, drawn: Path2D | undefined) {
+function inkReach(e: ExcalidrawElement, x: number, y: number, drawn: Path2D | undefined) {
   if (e.type !== "freedraw") return (e.strokeWidth / 2) * (fxOf(e)?.line === "double" ? 3 : 1);
   if (!drawn) return 0;
   const box = localBox(e);
@@ -563,7 +563,7 @@ export function installEffects() {
     bindsText,
     newTextIn,
     // What a click touches, and where the end of a line goes (see line-snap.ts).
-    ink,
+    ink: inkReach,
     snapLine,
     snapTurn,
   };
