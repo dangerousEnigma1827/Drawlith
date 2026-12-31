@@ -11,11 +11,12 @@ import type { Engine } from "../engine";
 import { applyLook, lookTargets, readLook, wears, type Look } from "../look";
 import { FACES, MORE_FACES } from "../typefaces";
 import { Section, type Run } from "./panel-parts";
+import { Renameable } from "./renameable";
 
 const FAMILY = Object.fromEntries([...Object.entries(FONT_FAMILY).map(([name, id]) => [id, name]), ...[...FACES, ...MORE_FACES].map((f) => [f.id, f.family])]);
 
 /** A small picture of a look: its fill, line and corners around its letters. */
-export function LookSwatch({ look, className = "h-8 w-[52px]" }: { look: Look; className?: string }) {
+function LookSwatch({ look, className = "h-8 w-[52px]" }: { look: Look; className?: string }) {
   const { shape: s, text: t } = look;
   return (
     <span
@@ -130,20 +131,27 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
           const on = s === known;
           return (
             <li key={s.id} className="group relative">
-              <AriaButton
-                aria-label={`Use the style ${s.name}`}
-                aria-pressed={on}
-                onPress={() => run("drawlith:useStyle", s.look)}
-                className="grid w-full justify-items-center gap-1 rounded-[9px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt"
-              >
-                <span className={`grid h-[52px] w-full place-items-center rounded-[9px] bg-paper-2 ${on ? "shadow-[0_0_0_1.5px_var(--cobalt)]" : "group-hover:bg-paper-3"}`}>
-                  <LookSwatch look={s.look} />
-                </span>
-                <span className={`w-full truncate text-center text-[13px] leading-[18px] ${on ? "font-semibold text-cobalt" : ""}`}>{s.name}</span>
-              </AriaButton>
-              <span className="absolute top-0.5 right-0.5 rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-                <IconButton icon="close" size={24} label={`Remove the style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
-              </span>
+              <Renameable id={s.id} name={s.name} label="Style name">
+                {(rename) => (
+                  <>
+                    <AriaButton
+                      aria-label={`Use the style ${s.name}`}
+                      aria-pressed={on}
+                      onPress={() => run("drawlith:useStyle", s.look)}
+                      className="grid w-full justify-items-center gap-1 rounded-[9px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt"
+                    >
+                      <span className={`grid h-[52px] w-full place-items-center rounded-[9px] bg-paper-2 ${on ? "shadow-[0_0_0_1.5px_var(--cobalt)]" : "group-hover:bg-paper-3"}`}>
+                        <LookSwatch look={s.look} />
+                      </span>
+                      <span className={`w-full truncate text-center text-[13px] leading-[18px] ${on ? "font-semibold text-cobalt" : ""}`}>{s.name}</span>
+                    </AriaButton>
+                    <span className="absolute top-0.5 right-0.5 flex rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                      <IconButton icon="pen" size={24} label={`Rename the style ${s.name}`} tooltip="top" onPress={rename} />
+                      <IconButton icon="close" size={24} label={`Remove the style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
+                    </span>
+                  </>
+                )}
+              </Renameable>
             </li>
           );
         })}
@@ -185,23 +193,30 @@ export function TextStyles({ current, run }: { current: Look | null; run: Run })
       <ul className="grid grid-cols-3 gap-1.5">
         {styles.map((s) => (
           <li key={s.id} className="group relative min-w-0">
-            <TooltipTrigger delay={500} closeDelay={0}>
-              <AriaButton
-                aria-label={`Use the text style ${s.name}`}
-                aria-pressed={s === known}
-                onPress={() => run("drawlith:useStyle", s.look)}
-                className={`${TILE} ${s === known ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "bg-paper-2 data-[hovered]:bg-paper-3"}`}
-              >
-                <span className="truncate" style={{ fontFamily: `"${FAMILY[s.look.text!.fontFamily]}", sans-serif` }}>
-                  {s.name}
-                </span>
-              </AriaButton>
-              <Tip placement="top" title={`${s.name}, ${s.look.text!.fontSize}`} />
-            </TooltipTrigger>
-            <span className="absolute -top-1.5 -right-1.5 rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-              <IconButton icon="close" size={24} label={`Remove the text style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
-            </span>
-          </li>
+            <Renameable id={s.id} name={s.name} label="Style name">
+              {(rename) => (
+                <>
+                  <TooltipTrigger delay={500} closeDelay={0}>
+                    <AriaButton
+                      aria-label={`Use the text style ${s.name}`}
+                      aria-pressed={s === known}
+                      onPress={() => run("drawlith:useStyle", s.look)}
+                      className={`${TILE} ${s === known ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "bg-paper-2 data-[hovered]:bg-paper-3"}`}
+                    >
+                      <span className="truncate" style={{ fontFamily: `"${FAMILY[s.look.text!.fontFamily]}", sans-serif` }}>
+                        {s.name}
+                      </span>
+                    </AriaButton>
+                    <Tip placement="top" title={`${s.name}, ${s.look.text!.fontSize}`} />
+                  </TooltipTrigger>
+                  <span className="absolute -top-1.5 -right-1.5 flex rounded-[6px] bg-paper opacity-0 shadow-[0_0_0_1px_var(--rule)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                    <IconButton icon="pen" size={24} label={`Rename the text style ${s.name}`} tooltip="top" onPress={rename} />
+                    <IconButton icon="close" size={24} label={`Remove the text style ${s.name}`} tooltip="top" onPress={() => void removeAsset(s.id)} />
+                  </span>
+                </>
+              )}
+            </Renameable>
+            </li>
         ))}
         {current && !known && (
           <li>

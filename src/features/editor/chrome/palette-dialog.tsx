@@ -7,6 +7,7 @@ import { Icon } from "@/ui/icons";
 import { putAsset, removeAsset, useAssets } from "../assets";
 import { DEFAULT_PALETTE, PALETTES, readPalette, useBoardPalette, type Palette } from "../palette";
 import { Well } from "./effect-controls";
+import { Renameable } from "./renameable";
 import { UndoNotice } from "./undo-notice";
 
 const HUES = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Violet", "Pink", "Brown"];
@@ -20,8 +21,7 @@ export function PaletteDialog({ onPick, onClose }: { onPick(p: Palette): void; o
   });
   const [making, setMaking] = useState<Palette | null>(null);
   const isOn = (p: Palette) => p.colors.join() === current.colors.join();
-  const row = (p: Palette, id?: string) => (
-    <li key={id ?? p.name} className="flex items-center gap-1">
+  const pick = (p: Palette) => (
       <button
         type="button"
         aria-pressed={isOn(p)}
@@ -36,7 +36,22 @@ export function PaletteDialog({ onPick, onClose }: { onPick(p: Palette): void; o
         </span>
         <Icon name="check" size={18} className={isOn(p) ? "text-cobalt" : "invisible"} />
       </button>
-      {id && <IconButton icon="trash" size={32} label={`Remove the palette ${p.name}`} tooltip="top" onPress={() => void removeAsset(id)} />}
+  );
+  const row = (p: Palette, id?: string) => (
+    <li key={id ?? p.name} className="flex items-center gap-1">
+      {id ? (
+        <Renameable id={id} name={p.name} label="Palette name">
+          {(rename) => (
+            <>
+              {pick(p)}
+              <IconButton icon="pen" size={32} label={`Rename the palette ${p.name}`} tooltip="top" onPress={rename} />
+              <IconButton icon="trash" size={32} label={`Remove the palette ${p.name}`} tooltip="top" onPress={() => void removeAsset(id)} />
+            </>
+          )}
+        </Renameable>
+      ) : (
+        pick(p)
+      )}
     </li>
   );
   return (

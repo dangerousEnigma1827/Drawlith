@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { flattenRichBlocks } from "@/features/docs/rich-flatten";
 import { Icon } from "@/ui/icons";
 import { InlineRename } from "@/ui/inline-rename";
-import { assetFiles, putAsset, removeAsset, type Asset } from "../assets";
+import { assetFiles, renameAsset, removeAsset, type Asset } from "../assets";
 import { usesOf } from "../components";
 
 /** A component or template of yours: click to add it, drag a component to its place, double-click its name to change it. */
@@ -56,7 +56,7 @@ export function AssetTile({ asset, wide = false, onInsert, onPictures }: { asset
       >
         <span ref={holder} aria-hidden="true" className="pointer-events-none block size-full" />
       </button>
-      <InlineRename value={asset.name} label="Name" request={renaming} onCommit={(name) => void putAsset({ ...(asset as Asset<"component">), name })} className="mt-1.5 block truncate text-[13px] leading-[17px] font-medium" inputClassName="field mt-1 h-6 w-full rounded-[5px] px-1 text-[13px]" />
+      <InlineRename value={asset.name} label="Name" request={renaming} onCommit={(name) => void renameAsset(asset.id, name)} className="mt-1.5 block truncate text-[13px] leading-[17px] font-medium" inputClassName="field mt-1 h-6 w-full rounded-[5px] px-1 text-[13px]" />
       <span className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
         <button type="button" onClick={() => setRenaming((n) => n + 1)} aria-label={`Rename ${asset.name}`} title="Rename" className={`${act} hover:text-ink`}>
           <Icon name="pen" size={15} />

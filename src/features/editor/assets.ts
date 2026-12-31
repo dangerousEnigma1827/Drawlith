@@ -20,7 +20,7 @@ export interface Drawn {
   v: number;
 }
 export type Kinds = { component: Drawn; template: Drawn; style: unknown; palette: unknown };
-export type Kind = keyof Kinds;
+type Kind = keyof Kinds;
 export type Asset<K extends Kind = Kind> = { id: string; kind: K; name: string; data: Kinds[K]; /** Not on the server yet: names the change, so a later one isn't taken for it. */ pending?: string | true; /** The server's time of its last change. */ at?: string };
 
 const LIST = "assets";
@@ -180,6 +180,11 @@ export async function putAsset<K extends Kind>(asset: Omit<Asset<K>, "id"> & { i
   await change((l, g) => [l.some((a) => a.id === made.id) ? l.map((a) => (a.id === made.id ? (made as Asset) : a)) : [...l, made as Asset], g.filter((id) => id !== made.id)]);
   void sync();
   return made;
+}
+
+export async function renameAsset(id: string, name: string) {
+  const was = assetById(id);
+  if (was) await putAsset({ ...was, name });
 }
 
 export async function removeAsset(id: string) {
