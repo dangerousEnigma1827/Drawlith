@@ -9,9 +9,8 @@ import { DropMenu, type MenuEntry } from "@/ui/menu";
 import { flattenTree, pageHref, pageTree, type Page, type PageNode } from "./api";
 import { usePages, type PagesApi } from "./pages-context";
 
-const DOCS = true;
 
-export const kindIcon = (p: Pick<Page, "kind">) => (p.kind === "doc" ? "docPage" : "canvasPage");
+const kindIcon = (p: Pick<Page, "kind">) => (p.kind === "doc" ? "docPage" : "canvasPage");
 
 /**
  * The page you are on, in the board's path. Opens the navigator: the board's pages as an outline
@@ -26,7 +25,7 @@ export function PageSwitch({ narrow }: { narrow: boolean }) {
         aria-label={`Page: ${pages.current.title}. Show all pages`}
         className="flex h-9 min-w-0 shrink items-center gap-1.5 rounded-[8px] px-2 text-[14px] outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt pressed:bg-inst-3"
       >
-        <Icon name={kindIcon(pages.current)} size={16} className="shrink-0 text-on-inst-muted" />
+        {!narrow && <Icon name={kindIcon(pages.current)} size={16} className="shrink-0 text-on-inst-muted" />}
         <span className={`truncate ${narrow ? "max-w-28" : "max-w-48"}`}>{pages.current.title}</span>
         <Icon name="down" size={14} className="shrink-0 text-on-inst-muted" />
       </Button>
@@ -131,7 +130,7 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
       { id: "rename", label: "Rename", icon: "pen" },
       { id: "add", label: "Add a page inside", icon: "plus", disabled: isBoard, submenu: [
         { id: "add-canvas", label: "Canvas", icon: "canvasPage" },
-        ...(DOCS ? [{ id: "add-doc", label: "Document", icon: "docPage" } as const] : []),
+        { id: "add-doc", label: "Document", icon: "docPage" },
       ] },
       ...(isBoard
         ? []
@@ -335,16 +334,16 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
       </nav>
 
       {pages.error && (
-        <div role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-[8px] bg-red-50 py-2 pr-1.5 pl-3 text-[13px] text-red-800 dark:bg-red-950/40 dark:text-red-200">
+        <div role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-[8px] bg-danger/10 py-2 pr-1.5 pl-3 text-[13px] text-danger">
           <span className="flex-1">{pages.error}</span>
           <IconButton icon="close" label="Dismiss" tooltip="top" size={28} className="-my-1" onPress={pages.dismissError} />
         </div>
       )}
 
       {pages.canEdit && (
-        <div className={`grid gap-1.5 border-t border-rule p-2 ${DOCS ? "grid-cols-2" : ""}`}>
+        <div className="grid grid-cols-2 gap-1.5 border-t border-rule p-2">
           <NewPageButton kind="canvas" pages={pages} onCreated={created} />
-          {DOCS && <NewPageButton kind="doc" pages={pages} onCreated={created} />}
+          <NewPageButton kind="doc" pages={pages} onCreated={created} />
         </div>
       )}
 
