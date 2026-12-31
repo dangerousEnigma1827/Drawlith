@@ -11,6 +11,7 @@ class FakeServer {
   forbidden = false;
   signedOut = false;
   pushes = 0;
+  app: Record<string, unknown> = {};
 
   transport(): SceneTransport {
     return {
@@ -18,9 +19,14 @@ class FakeServer {
         this.check();
         this.scenes.add(s.id);
       },
-      push: async (_id, elements) => {
+      settings: async () => {
+        this.check();
+        return structuredClone(this.app);
+      },
+      push: async (_id, elements, appState) => {
         this.pushes++;
         this.check();
+        if (appState) this.app = structuredClone(appState);
         this.seq++;
         for (const el of elements) {
           const cur = this.rows.get(el.id);
@@ -67,6 +73,8 @@ function makeClient(server: FakeServer, sceneId = "s1", createdRemotely = true) 
   const store = new MemoryStore();
   const view = new Map<string, SyncElement>();
   const statuses: string[] = [];
+  /** The editor's own settings: it reports them all with every change. */
+  const settings: Record<string, unknown> = {};
   const sync = new SceneSync({
     sceneId,
     store,
@@ -76,8 +84,10 @@ function makeClient(server: FakeServer, sceneId = "s1", createdRemotely = true) 
     pullPageSize: 3,
     maxPushBatch: 2,
     onRemote: (els) => els.forEach((e) => view.set(e.id, e)),
+    onSettings: (c) => Object.assign(settings, c),
     onStatus: (s) => statuses.push(s.kind),
   });
+  const set = (change: Record<string, unknown> = {}) => sync.localChange([...view.values()], { ...Object.assign(settings, change) });
   let nonce = 1;
   const edit = (id: string, props: Record<string, unknown> = {}) => {
     const prev = view.get(id);
@@ -92,7 +102,20 @@ function makeClient(server: FakeServer, sceneId = "s1", createdRemotely = true) 
     sync.localChange([...view.values()]);
     return el;
   };
-  return { sync, store, view, edit, statuses, open: () => sync.open({ name: "x", folderId: null, createdRemotely }) };
+  return {
+    sync,
+    store,
+    view,
+    edit,
+    set,
+    settings,
+    statuses,
+    open: async (had?: Record<string, unknown>) => {
+      const scene = await sync.open({ name: "x", folderId: null, createdRemotely, settings: had });
+      Object.assign(settings, scene.appState);
+      return scene;
+    },
+  };
 }
 
 const visible = (m: Map<string, SyncElement>) =>
@@ -264,19 +287,108 @@ describe("SceneSync", () => {
           return { seq: sent.length, rejected: [] };
         },
         pull: async () => ({ elements: [], seqs: [] }),
+        settings: async () => ({ gridSize: 5 }),
       },
       onRemote: () => {},
       onStatus: () => {},
     });
-    await sync.open({ name: "x", folderId: null, createdRemotely: true });
+    await sync.open({ name: "x", folderId: null, createdRemotely: true, settings: { gridSize: 5 } });
     sync.localChange([], { gridSize: 10 });
     const first = sync.flush();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
     sync.localChange([], { gridSize: 20 });
     release();
     await first;
     await sync.flush();
     expect(sent).toEqual([{ gridSize: 10 }, { gridSize: 20 }]);
     expect(sync.getStatus().kind).toBe("synced");
+  });
+
+  describe("board settings", () => {
+    const palette = { name: "Mine", colors: ["#111111", "#222222"] };
+
+    it("shows what someone else changed, here and after a reload", async () => {
+      const server = new FakeServer();
+      server.app = { gridSize: 20, viewBackgroundColor: "#ffffff" };
+      const [a, b] = [makeClient(server), makeClient(server)];
+      await Promise.all([a.open(server.app), b.open(server.app)]);
+      a.set({ viewBackgroundColor: "#eeeeff" });
+      await a.sync.flush();
+      await b.sync.pull();
+      expect(b.settings.viewBackgroundColor).toBe("#eeeeff");
+      b.set(); // The editor reports what it was just given: not a change of its own.
+      expect(b.sync.pendingCount()).toBe(0);
+      await b.sync.persist();
+      expect(b.store.data.get("s1")!.appState.viewBackgroundColor).toBe("#eeeeff");
+    });
+
+    it("keeps both when two people change different settings", async () => {
+      const server = new FakeServer();
+      server.app = { gridSize: 20, viewBackgroundColor: "#ffffff" };
+      const [a, b] = [makeClient(server), makeClient(server)];
+      await Promise.all([a.open(server.app), b.open(server.app)]);
+      a.set({ viewBackgroundColor: "#eeeeff" });
+      b.set({ gridSize: 40 });
+      await a.sync.flush();
+      await b.sync.flush();
+      expect(server.app).toEqual({ gridSize: 40, viewBackgroundColor: "#eeeeff" });
+      expect(b.settings).toEqual(server.app);
+    });
+
+    it("sends nothing for a palette the server gives back in another order", async () => {
+      const server = new FakeServer();
+      server.app = { palette: { colors: palette.colors, name: palette.name } };
+      const a = makeClient(server);
+      await a.open(server.app);
+      a.set({ palette: { ...palette } });
+      await a.sync.pull();
+      expect(a.sync.pendingCount()).toBe(0);
+      expect(server.pushes).toBe(0);
+    });
+
+    it("a change made offline survives the reload and wins over the server's", async () => {
+      const server = new FakeServer();
+      server.app = { gridSize: 20, snapToGrid: false };
+      const a = makeClient(server);
+      await a.open(server.app);
+      server.online = false;
+      a.set({ gridSize: 40 });
+      await a.sync.flush();
+      server.app = { gridSize: 10, snapToGrid: true };
+      server.online = true;
+      const again = makeClient(server);
+      again.store.data = a.store.data;
+      await again.open({ gridSize: 10, snapToGrid: true });
+      await again.sync.flush();
+      expect(server.app).toEqual({ gridSize: 40, snapToGrid: true });
+      expect(again.settings.snapToGrid).toBe(true);
+    });
+
+    it("reads a scene kept by an older version: unsent settings stay, sent ones follow the server", async () => {
+      for (const dirty of [true, false]) {
+        const server = new FakeServer();
+        server.app = { gridSize: 10 };
+        const a = makeClient(server);
+        a.store.data.set("s1", { id: "s1", name: "x", folderId: null, elements: [], appState: { gridSize: 40 }, cursor: 0, synced: {}, createdRemotely: true, appStateDirty: dirty, updatedAt: 0 });
+        await a.open(server.app);
+        await a.sync.flush();
+        await a.sync.pull();
+        expect(a.sync.current.appState.gridSize).toBe(dirty ? 40 : 10);
+        expect(server.app.gridSize).toBe(dirty ? 40 : 10);
+      }
+    });
+
+    it("opening a board that never had settings doesn't give it yours", async () => {
+      const server = new FakeServer();
+      const a = makeClient(server);
+      await a.open({});
+      a.set({ gridSize: 40 }); // The editor's defaults, reported as it opens.
+      await a.sync.flush();
+      expect(server.app).toEqual({});
+      a.set({ gridSize: 10 });
+      await a.sync.flush();
+      expect(server.app).toEqual({ gridSize: 10 });
+    });
   });
 
   it("records elements that vanish from the editor (scene replaced) as deletions", async () => {

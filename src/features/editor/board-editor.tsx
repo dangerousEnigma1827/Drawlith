@@ -12,7 +12,6 @@ import {
   newElementWith,
   reconcileElements,
   restoreElements,
-  serializeAsJSON,
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type {
@@ -48,6 +47,8 @@ import { TOAST_MS } from "@/lib/toast";
 import { IconButton, Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
+import { boardFile, fileElements, settingsInFile } from "./board-file";
+import { BOARD_SETTINGS, savedSettings, type BoardSettings } from "@/features/sync/board-settings";
 import { loadLibrary, saveLibrary } from "./library";
 import { activateRichBlock, insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
@@ -145,12 +146,10 @@ export interface BoardEditorProps {
   exit?: { label: string; run(): void };
 }
 
-const PERSISTED_APP_STATE = ["viewBackgroundColor", "gridSize", "gridStep", "gridModeEnabled"] as const;
-
-function pickAppState(appState: AppState, snapToGrid: boolean) {
-  const out: Record<string, unknown> = { snapToGrid, palette: boardPalette.get() };
-  for (const k of PERSISTED_APP_STATE) out[k] = appState[k];
-  return out;
+/** The board's settings as they are now. The engine holds all but two of them. */
+function pickAppState(appState: AppState, snapToGrid: boolean): BoardSettings {
+  const ours: BoardSettings = { snapToGrid, palette: boardPalette.get() };
+  return Object.fromEntries(BOARD_SETTINGS.map((k) => [k, k in ours ? ours[k] : (appState as unknown as Record<string, unknown>)[k]]));
 }
 
 /** Where the engine starts an empty board. */
@@ -292,7 +291,14 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (loaded.length) api.addFiles(loaded);
     };
 
-    const applyRemote = (remote: SyncElement[], appState?: Record<string, unknown>) => {
+    /** Puts settings on the open board: someone else's, a restored version's or a file's. */
+    const applySettings = ({ palette, snapToGrid: snaps, ...engines }: BoardSettings) => {
+      if (palette !== undefined) boardPalette.set(readPalette(palette));
+      if (snaps !== undefined) setSnapToGrid((h.snapToGrid = snaps === true));
+      h.api?.updateScene({ appState: engines as never, captureUpdate: CaptureUpdateAction.NEVER });
+    };
+
+    const applyRemote = (remote: SyncElement[]) => {
       const api = h.api;
       if (!api) return;
       const restored = restoreElements(remote as never, null) as unknown as RemoteExcalidrawElement[];
@@ -310,7 +316,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (start) h.unplaced = false;
       api.updateScene({
         elements: merged,
-        ...(appState || start ? { appState: { ...appState, ...(start ? viewState(h.home ?? start) : {}) } as never } : {}),
+        ...(start ? { appState: viewState(h.home ?? start) as never } : {}),
         captureUpdate: CaptureUpdateAction.NEVER,
       });
       // A link to one element: the engine looked for it before it was here, and said it wasn't found.
@@ -328,12 +334,13 @@ export default function BoardEditor(props: BoardEditorProps) {
       readOnly: !canEdit,
       localOnly: guestDraft,
       onRemote: applyRemote,
+      onSettings: applySettings,
       onStatus: (s) => h.setStatus?.(s),
       onLocalChange: (delta) => {
         if (h.room && !h.room.sendElements(delta)) h.pullHintAfterPush = true;
       },
-      onPushed: () => {
-        if (h.pullHintAfterPush) {
+      onPushed: (settings) => {
+        if (h.pullHintAfterPush || settings) {
           h.pullHintAfterPush = false;
           h.room?.sendPullHint();
         }
@@ -347,7 +354,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
     // Initial data comes from IndexedDB first, so the board opens instantly and offline.
     const initialData: Promise<ExcalidrawInitialDataState> = (async () => {
-      const local = await sync.open({ name: props.initialName, folderId: props.folderId, createdRemotely: !isNew });
+      const local = await sync.open({ name: props.initialName, folderId: props.folderId, createdRemotely: !isNew, settings: savedSettings(props.remoteAppState) });
       const elements = restoreElements(local.elements as never, null);
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId && !e.isDeleted ? [e.fileId] : []));
       const loadedFiles = await files.load(imageIds);
@@ -361,7 +368,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       const forceGrid = !!prefs.gridAppliedAt && prefs.gridAppliedAt > applied;
       if (forceGrid) localStorage.setItem(`drawlith:grid-applied:${sceneId}`, String(Date.now()));
       const gridPrefs = { gridModeEnabled: prefs.grid, gridSize: prefs.gridSize };
-      const saved: Record<string, unknown> = { ...(props.remoteAppState ?? {}), ...local.appState };
+      const saved: Record<string, unknown> = { ...local.appState };
       boardPalette.set(readPalette(saved.palette));
       delete saved.palette;
       // A board saved before Snap to grid had its own switch opens with it off.
@@ -382,9 +389,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       };
     })();
 
-    return { files, sync, initialData, h, library };
+    return { files, sync, initialData, h, library, applySettings };
   });
-  const { sync: boardSync, files: boardFiles, h, initialData, library } = board;
+  const { sync: boardSync, files: boardFiles, h, initialData, library, applySettings } = board;
 
   // Network: first sync, realtime, reconnect handling.
   useEffect(() => {
@@ -485,8 +492,7 @@ export default function BoardEditor(props: BoardEditorProps) {
   const downloadCopy = () => {
     const api = h.api;
     if (!api) return;
-    const json = serializeAsJSON(api.getSceneElementsIncludingDeleted().filter((e) => !e.isDeleted), api.getAppState(), api.getFiles(), "local");
-    download(new Blob([json], { type: "application/json" }), `${name || "board"}.excalidraw`);
+    download(boardFile(api, fileElements(api.getSceneElementsIncludingDeleted()), pickAppState(api.getAppState(), h.snapToGrid)), `${name || "board"}.excalidraw`);
   };
 
   // Thumbnail: regenerate a few seconds after the board settles into "synced".
@@ -1275,18 +1281,19 @@ export default function BoardEditor(props: BoardEditorProps) {
       try {
         const data = await loadFromBlob(file, api.getAppState(), api.getSceneElements());
         if (data.files) api.addFiles(Object.values(data.files));
+        applySettings(settingsInFile(await file.text()));
         api.updateScene({
           elements: data.elements,
           appState: { viewBackgroundColor: data.appState.viewBackgroundColor } as never,
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         });
         api.scrollToContent(undefined, { fitToContent: true });
-        api.setToast({ message: `Opened ${file.name}. Undo brings back what was here before.`, duration: TOAST_MS.warning, closable: true });
+        api.setToast({ message: `Opened ${file.name}. Undo brings back the drawing that was here before.`, duration: TOAST_MS.warning, closable: true });
       } catch {
         api.setToast({ message: `${file.name} isn't a board file Drawlith can open.`, duration: TOAST_MS.error, closable: true });
       }
     },
-    [h],
+    [h, applySettings],
   );
 
   /** Your Home View of this page, or without one, where the page starts by itself. */
@@ -1925,7 +1932,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           flush={flushNow}
         />
       )}
-      {dialog === "export" && h.api && <ExportDialog api={h.api} name={name} onClose={() => setDialog(null)} />}
+      {dialog === "export" && h.api && <ExportDialog api={h.api} name={name} settings={() => pickAppState(h.api!.getAppState(), h.snapToGrid)} onClose={() => setDialog(null)} />}
       {naming && (
         <PromptDialog
           title={naming.shape ? "Save style" : "Save text style"}

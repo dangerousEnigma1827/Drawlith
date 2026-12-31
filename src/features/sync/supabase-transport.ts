@@ -3,6 +3,7 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { NO_SESSION, supabase } from "@/lib/supabase/client";
 import type { Json } from "@/lib/supabase/database.types";
+import { savedSettings } from "./board-settings";
 import type { SyncElement } from "./merge";
 import { SyncError, type SceneTransport } from "./scene-sync";
 
@@ -94,5 +95,11 @@ export const supabaseTransport = (userId: string): SceneTransport => ({
     if (error) throw await explainFailure(error, sceneId, userId);
     const rows = data ?? [];
     return { elements: rows.map((r) => r.data as unknown as SyncElement), seqs: rows.map((r) => Number(r.seq)) };
+  },
+
+  async settings(sceneId) {
+    const { data, error } = await supabase().from("scenes").select("app_state").eq("id", sceneId).maybeSingle();
+    if (error) throw await explainFailure(error, sceneId, userId);
+    return data && savedSettings(data.app_state);
   },
 });

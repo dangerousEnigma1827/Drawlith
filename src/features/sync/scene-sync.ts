@@ -1,7 +1,8 @@
+import { same } from "./board-settings";
 import { byIndex, sameRevision, wins, type SyncElement } from "./merge";
 
-export type Revision = { version: number; versionNonce: number };
-export type PullCursor = { seq: number; id: string };
+type Revision = { version: number; versionNonce: number };
+type PullCursor = { seq: number; id: string };
 
 /** What we keep per scene in IndexedDB. */
 export interface LocalScene {
@@ -17,6 +18,8 @@ export interface LocalScene {
   /** False for scenes created offline that the server has not seen yet. */
   createdRemotely: boolean;
   appStateDirty?: boolean;
+  /** Which of the settings in `appState` the server doesn't have yet. Missing in scenes kept by an older version. */
+  appStateKeys?: string[];
   updatedAt: number;
 }
 
@@ -43,6 +46,8 @@ export interface SceneTransport {
   ): Promise<{ seq: number; rejected: SyncElement[] }>;
   /** Rows after the (seq, elementId) keyset, ordered by (seq, elementId), at most `limit`. */
   pull(sceneId: string, after: PullCursor, limit: number): Promise<{ elements: SyncElement[]; seqs: number[] }>;
+  /** The board's settings as they are now, or null when it can't be seen. */
+  settings(sceneId: string): Promise<Record<string, unknown> | null>;
 }
 
 export type SyncStatus =
@@ -76,12 +81,14 @@ export interface SceneSyncOptions {
   /** A guest's own draft: kept on this device only, until its owner signs in and it moves to their account. */
   localOnly?: boolean;
   /** Called with elements that came from elsewhere and should be shown. */
-  onRemote(elements: SyncElement[], appState?: Record<string, unknown>): void;
+  onRemote(elements: SyncElement[]): void;
+  /** Called with the board settings that were changed elsewhere, and only those. */
+  onSettings?(changed: Record<string, unknown>): void;
   onStatus(status: SyncStatus): void;
   /** Elements this client just changed (for live broadcast to peers). */
   onLocalChange?(delta: SyncElement[]): void;
-  /** After elements were stored on the server. */
-  onPushed?(): void;
+  /** After changes were stored on the server; `settings` when the board's settings were among them. */
+  onPushed?(settings: boolean): void;
   pushDelayMs?: number;
   saveDelayMs?: number;
   pullPageSize?: number;
@@ -97,6 +104,10 @@ export class SceneSync {
   private byId = new Map<string, SyncElement>();
   /** Ids the editor has reported, so only those can be recorded as deleted when they vanish. */
   private shown = new Set<string>();
+  /** The board settings as the editor last had them: only what differs from these was changed here. */
+  private seen: Record<string, unknown> = {};
+  /** Settings changed here that the server doesn't have yet. */
+  private unsent = new Set<string>();
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -118,7 +129,7 @@ export class SceneSync {
   }
 
   /** Load from IndexedDB (or create a fresh local scene). Does not touch the network. */
-  async open(fallback: Pick<LocalScene, "name" | "folderId"> & { createdRemotely: boolean }) {
+  async open(fallback: Pick<LocalScene, "name" | "folderId"> & { createdRemotely: boolean; /** As the server last had them. */ settings?: Record<string, unknown> }) {
     const stored = await this.opts.store.load(this.opts.sceneId);
     this.scene = stored ?? {
       id: this.opts.sceneId,
@@ -131,6 +142,9 @@ export class SceneSync {
       createdRemotely: fallback.createdRemotely,
       updatedAt: Date.now(),
     };
+    this.unsent = new Set(this.scene.appStateKeys ?? (this.scene.appStateDirty ? Object.keys(this.scene.appState) : []));
+    this.scene.appState = { ...fallback.settings, ...this.scene.appState };
+    this.seen = { ...this.scene.appState };
     this.byId = new Map(this.scene.elements.map((e) => [e.id, e]));
     if (!stored) await this.opts.store.save(this.scene);
     this.emitStatus();
@@ -141,7 +155,7 @@ export class SceneSync {
     if (this.opts.readOnly) return 0;
     let n = 0;
     for (const el of this.byId.values()) if (!sameRevision(el, this.scene.synced[el.id])) n++;
-    return n + (this.scene.appStateDirty ? 1 : 0) + (this.scene.createdRemotely ? 0 : 1);
+    return n + (this.unsent.size ? 1 : 0) + (this.scene.createdRemotely ? 0 : 1);
   }
 
   /** Feed every editor change here. Cheap when nothing changed. */
@@ -174,11 +188,7 @@ export class SceneSync {
     }
     let changed = delta.length > 0;
     if (changed) this.opts.onLocalChange?.(delta);
-    if (appState && !shallowEqual(appState, this.scene.appState)) {
-      this.scene.appState = appState;
-      this.scene.appStateDirty = true;
-      changed = true;
-    }
+    if (appState && this.settingsChange(appState)) changed = true;
     if (!changed) return;
     this.scheduleSave();
     this.schedulePush();
@@ -204,6 +214,7 @@ export class SceneSync {
     if (!this.scene?.createdRemotely) return false;
     const limit = this.opts.pullPageSize ?? 1000;
     try {
+      await this.pullSettings();
       const accepted: SyncElement[] = [];
       // Keyset paging: one push writes many rows with the same seq.
       let after: PullCursor = { seq: this.scene.cursor, id: "" };
@@ -295,11 +306,38 @@ export class SceneSync {
     return accepted;
   }
 
+  /** Takes in the settings the editor has now. Returns whether any changed. */
+  private settingsChange(now: Record<string, unknown>) {
+    const next = { ...this.scene.appState };
+    let changed = false;
+    for (const [k, v] of Object.entries(now)) {
+      const known = k in this.seen;
+      if (known && same(v, this.seen[k])) continue;
+      this.seen[k] = v;
+      if (k in next && same(v, next[k])) continue;
+      next[k] = v;
+      changed = true;
+      // One the board never had is only filled in with a default by the editor. It goes with the next real change.
+      if (known || !this.scene.createdRemotely) this.unsent.add(k);
+    }
+    if (changed) this.scene.appState = next;
+    return changed;
+  }
+
+  /** Brings in the settings the server has, except over those changed here that it doesn't have yet. */
+  private async pullSettings() {
+    const theirs = await this.opts.transport.settings(this.opts.sceneId);
+    const mine = this.scene.appState;
+    const changed = Object.entries(theirs ?? {}).filter(([k, v]) => !this.unsent.has(k) && !(k in mine && same(v, mine[k])));
+    if (!changed.length) return;
+    this.scene.appState = { ...mine, ...Object.fromEntries(changed) };
+    this.opts.onSettings?.(Object.fromEntries(changed));
+  }
+
   private async doPush() {
     if (!this.scene) return;
     const dirty = [...this.byId.values()].filter((el) => !sameRevision(el, this.scene.synced[el.id]));
-    const appStateDirty = !!this.scene.appStateDirty;
-    if (!dirty.length && !appStateDirty && this.scene.createdRemotely) {
+    if (!dirty.length && !this.unsent.size && this.scene.createdRemotely) {
       this.emitStatus();
       return;
     }
@@ -308,16 +346,24 @@ export class SceneSync {
       if (!this.scene.createdRemotely) {
         await this.opts.transport.createScene(this.scene);
         this.scene.createdRemotely = true;
+      } else if (this.unsent.size) {
+        // The server keeps the settings as one: what others changed has to be in it too.
+        await this.pullSettings();
       }
+      let settings = false;
       const batch = this.opts.maxPushBatch ?? 500;
       for (let i = 0; i < Math.max(dirty.length, 1); i += batch) {
         const chunk = dirty.slice(i, i + batch);
-        const sendAppState = i === 0 && appStateDirty ? this.scene.appState : null;
+        const sending = i === 0 ? [...this.unsent] : [];
+        const sendAppState = sending.length ? this.scene.appState : null;
         if (!chunk.length && !sendAppState) break;
         const { rejected } = await this.opts.transport.push(this.opts.sceneId, chunk, sendAppState);
         for (const el of chunk) this.scene.synced[el.id] = { version: el.version, versionNonce: el.versionNonce };
         // Changed again while this was on its way: still to be sent.
-        if (sendAppState && this.scene.appState === sendAppState) this.scene.appStateDirty = false;
+        if (sendAppState) {
+          settings = true;
+          for (const k of sending) if (same(this.scene.appState[k], sendAppState[k])) this.unsent.delete(k);
+        }
         if (rejected.length) {
           const accepted = this.mergeRemote(rejected);
           if (accepted.length) this.opts.onRemote(accepted);
@@ -328,7 +374,7 @@ export class SceneSync {
       // The server has it; a full or closed local database is no failed save.
       await this.saveNow().catch(() => {});
       this.emitStatus();
-      this.opts.onPushed?.();
+      this.opts.onPushed?.(settings);
     } catch (err) {
       await this.saveNow().catch(() => {});
       this.handleError(err);
@@ -365,6 +411,8 @@ export class SceneSync {
     if (!this.scene) return;
     this.scene.elements = [...this.byId.values()].sort(byIndex);
     this.scene.updatedAt = Date.now();
+    this.scene.appStateKeys = [...this.unsent];
+    this.scene.appStateDirty = this.unsent.size > 0;
     await this.opts.store.save(this.scene);
   }
 
@@ -383,12 +431,6 @@ export class SceneSync {
 
 function randomNonce() {
   return Math.floor(Math.random() * 2 ** 31);
-}
-
-function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>) {
-  const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return false;
-  return ka.every((k) => Object.is(a[k], b[k]));
 }
 
 function dedupeLast(elements: SyncElement[]) {

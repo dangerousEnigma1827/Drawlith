@@ -1,11 +1,13 @@
 "use client";
 
-import { exportToBlob, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
+import { exportToBlob, exportToSvg } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useRef, useState } from "react";
 import { download } from "@/lib/download";
+import type { BoardSettings } from "@/features/sync/board-settings";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { boardFile, fileElements, selectedForFile } from "../board-file";
 import { exportPdf } from "../export-pdf";
 import { exportSelection, isFrame } from "../frames";
 import { flattenRichBlocks } from "@/features/docs/rich-flatten";
@@ -24,7 +26,7 @@ function pick(api: ExcalidrawImperativeAPI, selectionOnly: boolean) {
   return selectionOnly ? exportSelection(all, api.getAppState().selectedElementIds) : { elements: all, frame: null };
 }
 
-export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperativeAPI; name: string; onClose(): void }) {
+export function ExportDialog({ api, name, settings, onClose }: { api: ExcalidrawImperativeAPI; name: string; /** The board's, for its file. */ settings(): BoardSettings; onClose(): void }) {
   const hasSelection = Object.keys(api.getAppState().selectedElementIds).length > 0;
   const [format, setFormat] = useState<Format>("png");
   const [selectionOnly, setSelectionOnly] = useState(hasSelection);
@@ -38,7 +40,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
   const selectedIds = api.getAppState().selectedElementIds;
   const chosenFrames = api.getSceneElements().filter((e) => isFrame(e) && selectedIds[e.id]);
   const only = selectionOnly && (format !== "pdf" || chosenFrames.length > 0);
-  const empty = api.getSceneElements().length === 0;
+  const empty = (format === "file" ? fileElements(api.getSceneElementsIncludingDeleted()) : api.getSceneElements()).length === 0;
 
   useEffect(() => {
     let live = true;
@@ -89,8 +91,8 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
       } else if (format === "pdf") {
         await exportPdf(api, filename, only ? new Set(chosenFrames.map((f) => f.id)) : undefined);
       } else {
-        const json = serializeAsJSON(frame ? elements.filter((e) => e.id === frame.id || e.frameId === frame.id) : elements, api.getAppState(), files, "local");
-        download(new Blob([json], { type: "application/json" }), `${filename}.excalidraw`);
+        const every = api.getSceneElementsIncludingDeleted();
+        download(boardFile(api, only ? selectedForFile(every, selectedIds) : fileElements(every), settings()), `${filename}.excalidraw`);
       }
       onClose();
     } catch {
@@ -104,7 +106,7 @@ export function ExportDialog({ api, name, onClose }: { api: ExcalidrawImperative
   return (
     <Dialog
       title="Export"
-      description={format === "pdf" ? "Each frame becomes a page. Without frames, the whole board is one page." : "What you see in the preview is what you get."}
+      description={format === "pdf" ? "Each frame becomes a page, in presenting order, with those you skip when presenting too. Without frames, the whole board is one page. Pages are always light, on the board's background." : format === "file" ? "Opens again as it is, hidden layers included. The preview shows what isn't hidden." : "What you see in the preview is what you get."}
       size="xl"
       onClose={onClose}
       footer={
