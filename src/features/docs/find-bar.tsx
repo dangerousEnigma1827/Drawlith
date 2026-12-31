@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { IconButton } from "@/ui/button";
+import { MOD, SHIFT } from "@/features/editor/chrome/keys";
 import { findKey } from "./extensions";
 
 /** Find (and replace) in the document: an instrument under the top-right controls. */
@@ -11,6 +12,7 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
   const [query, setQuery] = useState("");
   const [replace, setReplace] = useState("");
   const [caseSensitive, setCase] = useState(false);
+  const [said, setSaid] = useState("");
   const found = useEditorState({ editor, selector: (s) => findKey.getState(s.editor.state) ?? null });
 
   useEffect(() => {
@@ -19,6 +21,12 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
   useEffect(() => () => void editor.commands.setFind(""), [editor]);
 
   const count = found?.matches.length ?? 0;
+  const swap = (all: boolean) => {
+    if (!count) return;
+    if (all) editor.commands.replaceAll(replace);
+    else editor.commands.replaceCurrent(replace);
+    setSaid(all ? `Replaced in ${count} ${count === 1 ? "place" : "places"}` : "Replaced");
+  };
   const close = () => {
     onClose();
     editor.commands.focus();
@@ -39,11 +47,14 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
           aria-label="Find"
           placeholder="Find"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setSaid("");
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              editor.commands.findStep(e.shiftKey ? -1 : 1);
+              editor.commands.findStep(e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1);
             }
           }}
           className={field}
@@ -51,24 +62,34 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
         <span aria-live="polite" className="w-16 shrink-0 text-center text-[13px] text-on-inst-muted">
           {query ? (count ? `${(found?.index ?? 0) + 1} of ${count}` : "None") : ""}
         </span>
-        <IconButton tone="inst" icon="back" label="Previous match" size={32} onPress={() => editor.commands.findStep(-1)} />
-        <IconButton tone="inst" icon="next" label="Next match" size={32} onPress={() => editor.commands.findStep(1)} />
-        <IconButton tone="inst" icon="close" label="Close find" size={32} onPress={close} />
+        <IconButton tone="inst" icon="moveUp" label="Previous match" shortcut={`${SHIFT}Enter`} size={32} onPress={() => editor.commands.findStep(-1)} />
+        <IconButton tone="inst" icon="moveDown" label="Next match" shortcut="Enter" size={32} onPress={() => editor.commands.findStep(1)} />
+        <IconButton tone="inst" icon="close" label="Close find" hint={`Find again with ${MOD}F.`} shortcut="Esc" size={32} onPress={close} />
       </div>
       {canReplace && (
         <div className="mt-1.5 flex items-center gap-1">
-          <input aria-label="Replace with" placeholder="Replace with" value={replace} onChange={(e) => setReplace(e.target.value)} className={field} />
-          <button type="button" disabled={!count} onClick={() => editor.commands.replaceCurrent(replace)} className="h-9 shrink-0 rounded-[8px] px-2.5 text-[13px] font-medium hover:bg-inst-2 disabled:opacity-40">
+          <input aria-label="Replace with" placeholder="Replace with" value={replace} onChange={(e) => setReplace(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              swap(e.ctrlKey || e.metaKey);
+            }}
+            className={field}
+          />
+          <button type="button" disabled={!count} onClick={() => swap(false)} className="h-9 shrink-0 rounded-[8px] px-2.5 text-[13px] font-medium hover:bg-inst-2 disabled:opacity-40">
             Replace
           </button>
-          <button type="button" disabled={!count} onClick={() => editor.commands.replaceAll(replace)} className="h-9 shrink-0 rounded-[8px] px-2.5 text-[13px] font-medium hover:bg-inst-2 disabled:opacity-40">
-            All
+          <button type="button" disabled={!count} onClick={() => swap(true)} className="h-9 shrink-0 rounded-[8px] px-2.5 text-[13px] font-medium hover:bg-inst-2 disabled:opacity-40">
+            Replace all
           </button>
         </div>
       )}
       <label className="mt-1.5 flex items-center gap-2 px-1 text-[13px] text-on-inst-muted">
         <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.target.checked)} />
         Match case
+        <span role="status" className="ml-auto">
+          {said}
+        </span>
       </label>
     </div>
   );

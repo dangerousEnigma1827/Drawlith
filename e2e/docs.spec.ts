@@ -77,7 +77,7 @@ test("documents: blocks, shortcuts, find and replace, persistence and live co-ed
   await page.getByRole("searchbox", { name: "Find" }).or(page.getByLabel("Find", { exact: true })).fill("venue");
   await expect(page.getByText("1 of 1")).toBeVisible();
   await page.getByLabel("Replace with").fill("hall");
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Replace all" }).click();
   await expect(doc(page).locator('ul[data-type="taskList"] li > div')).toHaveText("call the hall");
   await page.getByRole("button", { name: "Close find" }).click();
 

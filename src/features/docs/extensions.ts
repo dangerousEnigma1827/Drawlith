@@ -89,11 +89,11 @@ export const Callout = Node.create({
 type FindState = { query: string; caseSensitive: boolean; index: number; matches: { from: number; to: number }[] };
 export const findKey = new PluginKey<FindState>("drawlithFind");
 
-function findAll(state: EditorState, query: string, caseSensitive: boolean) {
+function findAll(doc: EditorState["doc"], query: string, caseSensitive: boolean) {
   const out: { from: number; to: number }[] = [];
   if (!query) return out;
   const q = caseSensitive ? query : query.toLowerCase();
-  state.doc.descendants((node, pos) => {
+  doc.descendants((node, pos) => {
     if (!node.isText) return;
     const text = caseSensitive ? node.text! : node.text!.toLowerCase();
     for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) out.push({ from: pos + i, to: pos + i + q.length });
@@ -113,7 +113,7 @@ export const FindReplace = Extension.create({
             const meta = tr.getMeta(findKey) as Partial<FindState> | undefined;
             if (!meta && !tr.docChanged) return prev;
             const next = { ...prev, ...meta };
-            const matches = findAll(state, next.query, next.caseSensitive);
+            const matches = findAll(state.doc, next.query, next.caseSensitive);
             return { ...next, matches, index: matches.length ? Math.min(next.index, matches.length - 1) : 0 };
           },
         },
@@ -155,7 +155,12 @@ export const FindReplace = Extension.create({
           const s = findKey.getState(editor.state);
           const m = s?.matches[s.index];
           if (!m) return false;
-          dispatch?.(text ? tr.insertText(text, m.from, m.to) : tr.delete(m.from, m.to));
+          if (text) tr.insertText(text, m.from, m.to);
+          else tr.delete(m.from, m.to);
+          // On to the next one, past what was just written even if it has the same words in it.
+          const next = findAll(tr.doc, s.query, s.caseSensitive).findIndex((n) => n.from >= m.from + text.length);
+          dispatch?.(tr.setMeta(findKey, { index: Math.max(next, 0) }));
+          reveal(editor);
           return true;
         },
       replaceAll:

@@ -4,7 +4,7 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/ui/icons";
-import { flattenRichBlocks } from "./rich-flatten";
+import { drawingSvg } from "./drawing-svg";
 import { loadDrawing, mergeDelta, watchDrawing, type DrawingState } from "./drawing-source";
 
 export interface DrawingOptions {
@@ -104,22 +104,13 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
     if (state.kind !== "ready") return;
     let cancelled = false;
     const t = setTimeout(async () => {
-      const [{ exportToSvg }, { installEffects }] = await Promise.all([import("@excalidraw/excalidraw"), import("@/features/editor/draw-effects")]);
-      installEffects();
+      const svg = await drawingSvg(state, frameId);
       if (cancelled || !holder.current) return;
-      if (!state.elements.length || gone) {
+      if (!svg) {
         holder.current.replaceChildren();
         setSize(null);
         return;
       }
-      const svg = await exportToSvg({
-        elements: flattenRichBlocks(state.elements as never),
-        files: Object.fromEntries(state.files.map((f) => [f.id, f])),
-        appState: { viewBackgroundColor: (state.appState.viewBackgroundColor as string) ?? "#ffffff", exportBackground: false, exportWithDarkMode: false },
-        // A frame is shown as its own page, without its outline or name.
-        ...(frame ? { exportingFrame: frame as never, exportPadding: 0 } : { exportPadding: 24 }),
-      });
-      if (cancelled || !holder.current) return;
       const w = Number(svg.getAttribute("width")) || 1;
       const h = Number(svg.getAttribute("height")) || 1;
       svg.setAttribute("aria-hidden", "true");
@@ -130,7 +121,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
       cancelled = true;
       clearTimeout(t);
     };
-  }, [state, frame, gone]);
+  }, [state, frameId]);
 
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {

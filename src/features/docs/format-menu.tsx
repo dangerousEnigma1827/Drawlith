@@ -5,6 +5,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useState, type ReactNode } from "react";
 import { MOD, SHIFT } from "@/features/editor/chrome/keys";
+import { huesOf, useBoardPalette } from "@/features/editor/palette";
 import { Icon } from "@/ui/icons";
 import { CALLOUT_TONES, type CalloutTone } from "./extensions";
 
@@ -27,6 +28,17 @@ const PAPERS = [
   { name: "Violet", value: "#d0bfff" },
 ] as const;
 const TONE: Record<CalloutTone, string> = { yellow: "#fcc419", blue: "#4dabf7", green: "#51cf66", pink: "#f06595", violet: "#9775fa" };
+
+/** The same colours by name from the board's own palette, if it has one. */
+function useInks() {
+  const palette = useBoardPalette();
+  if (!palette) return { inks: INKS, papers: PAPERS };
+  const shade = (name: string, i: number) => huesOf(palette).find((h) => h.name === name)!.shades[i];
+  return {
+    inks: INKS.map((c) => ({ ...c, value: c.value && c.name !== "Grey" ? shade(c.name, 2) : c.value })),
+    papers: PAPERS.map((c) => ({ ...c, value: shade(c.name, 0) })),
+  };
+}
 
 function Tool({ label, active, onPress, children, wide }: { label: string; active?: boolean; onPress(): void; children: ReactNode; wide?: boolean }) {
   return (
@@ -51,7 +63,9 @@ const Sep = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 b
 export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the menu mounts, when the editor sits in a clipped box. */ appendTo?: () => HTMLElement }) {
   const [panel, setPanel] = useState<null | "link" | "colour">(null);
   // The highlighter button repeats the last highlight colour picked.
-  const [paper, setPaper] = useState<string>(PAPERS[0].value);
+  const { inks, papers } = useInks();
+  const [picked, setPaper] = useState<string | null>(null);
+  const paper = picked ?? papers[0].value;
   const [href, setHref] = useState("");
   const s = useEditorState({
     editor,
@@ -109,7 +123,7 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
           </form>
         ) : panel === "colour" ? (
           <div className="flex items-center gap-0.5" role="group" aria-label="Colour">
-            {INKS.map((c) => (
+            {inks.map((c) => (
               <Tool key={c.name} label={`${c.name} text`} active={s.color === c.value} onPress={() => (c.value ? chain().setColor(c.value).run() : chain().unsetColor().run())}>
                 <span className="text-[15px] font-semibold" style={{ color: c.value ?? undefined }}>
                   A
@@ -117,7 +131,7 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
               </Tool>
             ))}
             <Sep />
-            {PAPERS.map((c) => (
+            {papers.map((c) => (
               <Tool
                 key={c.name}
                 label={`${c.name} highlight`}

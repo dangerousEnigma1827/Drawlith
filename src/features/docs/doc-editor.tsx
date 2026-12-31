@@ -13,7 +13,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SceneRole } from "@/features/editor/board-editor";
 import { BoardActions, BoardChip } from "@/features/editor/chrome/corners";
-import { MOD } from "@/features/editor/chrome/keys";
+import { ACTIONS } from "@/features/editor/chrome/actions";
+import { DOC_KEYS } from "@/features/editor/chrome/shortcuts";
+import { ShortcutsDialog } from "@/features/editor/chrome/shortcuts-dialog";
 import { SaveNotice, useSaveNotice } from "@/features/editor/save-notice";
 import { HistoryPanel } from "@/features/editor/history-panel";
 import { ShareDialog } from "@/features/editor/share-dialog";
@@ -22,7 +24,9 @@ import { usePages } from "@/features/pages/pages-context";
 import type { Workspace } from "@/features/scenes/api";
 import { colorFor, type Peer } from "@/features/sync/realtime";
 import type { SyncStatus } from "@/features/sync/scene-sync";
-import { kv } from "@/lib/local/db";
+import { boardPalette, readPalette } from "@/features/editor/palette";
+import { kv, sceneStore } from "@/lib/local/db";
+import { supabase } from "@/lib/supabase/client";
 import { download } from "@/lib/download";
 import { useMedia } from "@/lib/use-media";
 import { useTheme } from "@/lib/theme";
@@ -31,6 +35,7 @@ import type { MenuEntry } from "@/ui/menu";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { DocSync } from "./doc-sync";
 import { CanvasOverlay, DrawingPicker } from "./drawing-dialogs";
+import { exportDocument } from "./doc-export";
 import { uploadDocImage } from "./doc-image";
 import { blockItems, FindReplace, type BlockItem } from "./extensions";
 import { contentExtensions } from "./schema";
@@ -46,7 +51,7 @@ export interface DocEditorProps {
   me: { userId: string; name: string; isGuest: boolean };
 }
 
-type Dialog = null | "share" | "history" | "find" | "drawing";
+type Dialog = null | "share" | "history" | "find" | "drawing" | "shortcuts";
 type MathEdit = { kind: "block" | "inline"; initial: string; apply(latex: string): void } | null;
 
 export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps) {
@@ -127,6 +132,21 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     [pickImage, editMath, canEdit],
   );
 
+  // The board's palette is this document's too. A drawing opened over it has its own meanwhile.
+  useEffect(() => {
+    if (editing) return;
+    let alive = true;
+    const take = (settings: unknown) => alive && boardPalette.set(readPalette((settings as { palette?: unknown } | null)?.palette));
+    void (async () => {
+      take((await sceneStore.load(boardId))?.appState);
+      const { data } = await supabase().from("scenes").select("app_state").eq("id", boardId).maybeSingle();
+      if (data) take(data.app_state);
+    })().catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [boardId, editing]);
+
   const editor = useEditor(
     {
       immediatelyRender: false,
@@ -198,6 +218,15 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     };
   }, [editor, canEdit, insertImages]);
 
+  const title = pages?.current?.title ?? "";
+  const save = useCallback(async () => {
+    if (!editor) return;
+    setError(null);
+    const { blob, missing } = await exportDocument(editor.getHTML(), title || "Untitled");
+    download(blob, `${title || "document"}.html`);
+    if (missing) setError(`Your file is saved, but ${missing === 1 ? "one picture or drawing" : `${missing} pictures or drawings`} couldn't be included. Try again when you are online.`);
+  }, [editor, title]);
+
   // Ctrl+F finds (and replaces) within the document.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -206,6 +235,15 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
       if (mod && !e.altKey && (e.key.toLowerCase() === "f" || (e.key.toLowerCase() === "h" && canEdit))) {
         e.preventDefault();
         setDialog("find");
+      } else if (mod && !e.altKey && !e.shiftKey && e.key === "/") {
+        e.preventDefault();
+        setDialog("shortcuts");
+      } else if (e.key === "?" && !(e.target as HTMLElement | null)?.closest("input, textarea, select, dialog, [contenteditable=true]")) {
+        e.preventDefault();
+        setDialog("shortcuts");
+      } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        void save();
       } else if (e.key === "F2" && canEdit && !mod && !e.altKey) {
         // F2 renames the page, as everywhere else: straight into its title, name selected.
         const t = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Page title"]');
@@ -217,19 +255,24 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canEdit, editing]);
+  }, [canEdit, editing, save]);
 
-  const title = pages?.current?.title ?? "";
   const menu: MenuEntry[] = [
-    { id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` },
-    { id: "find", label: canEdit ? "Find and replace" : "Find", icon: "search", shortcut: `${MOD}F` },
+    { ...ACTIONS.pages, id: "pages" },
+    { ...ACTIONS.find, id: "find", label: canEdit ? ACTIONS.replace.label : "Find" },
+    { ...ACTIONS.export, id: "export", label: "Export as HTML" },
     "separator",
     { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
+    { ...ACTIONS.shortcuts, id: "shortcuts" },
+    { ...ACTIONS.settings, id: "settings" },
     ...(me.isGuest ? [] : (["separator", { id: "boards", label: "All boards", icon: "boards" }] as MenuEntry[])),
   ];
   const onMenu = (id: string) => {
     if (id === "find") setDialog("find");
     else if (id === "pages") pages?.setNavigatorOpen(true);
+    else if (id === "export") void save();
+    else if (id === "shortcuts") setDialog("shortcuts");
+    else if (id === "settings") router.push("/settings");
     else if (id === "theme") setTheme(theme === "dark" ? "light" : "dark");
     else if (id === "boards") router.push(folderId ? `/?folder=${folderId}` : "/");
   };
@@ -282,7 +325,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
         <SaveNotice
           status={status}
           onRetry={() => sync.retry()}
-          onDownload={() => editor && download(new Blob([`<!doctype html><meta charset="utf-8">${editor.getHTML()}`], { type: "text/html" }), `${title || "document"}.html`)}
+          onDownload={() => void save()}
           onClose={saveNotice.close}
         />
       )}
@@ -393,6 +436,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
         />
       )}
       {editing && <CanvasOverlay pageId={editing} boardId={boardId} docTitle={title} me={me} onClose={() => setEditing(null)} />}
+      {dialog === "shortcuts" && <ShortcutsDialog keys={DOC_KEYS} onClose={() => setDialog(null)} />}
       {dialog === "share" && <ShareDialog boardId={boardId} page={{ id: pageId, title }} onClose={() => setDialog(null)} />}
       {dialog === "history" && (
         <HistoryPanel sceneId={pageId} doc={docHistory} flush={flush} onRestored={async () => {}} onClose={() => setDialog(null)} />
