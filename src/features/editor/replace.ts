@@ -2,6 +2,7 @@ import { drawlithEngine, mutateElement } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { Engine } from "./engine";
 import { isFrame } from "./frames";
+import { isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { fxOf } from "./effects";
 import { commit } from "./geometry";
 import { shiftRuns } from "./runs";
@@ -10,8 +11,8 @@ import { withRuns } from "./text-format";
 /** The words looked for, taken literally. */
 export const pattern = (query: string, matchCase: boolean) => new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), matchCase ? "gu" : "giu");
 
-/** What an element says, as typed (not as wrapped): its text, or a frame's name. */
-export const wordsOf = (e: ExcalidrawElement) => (e.type === "text" ? e.originalText : isFrame(e) ? (e.name ?? "") : "");
+/** What an element says, as typed (not as wrapped): its text, a frame's name, or what is in a rich text or code block. The database's `_element_words` is the same. */
+export const wordsOf = (e: ExcalidrawElement) => (e.type === "text" ? e.originalText : isFrame(e) ? (e.name ?? "") : isRichBlock(e) ? richOf(e)!.text : "");
 
 /** Replaces words in these texts and frame names, fits what they are in, and says how many it changed. One undo step. */
 export function replaceWords(engine: Engine, ids: ReadonlySet<string>, find: RegExp, next: string) {
@@ -57,5 +58,5 @@ export function replaceWords(engine: Engine, ids: ReadonlySet<string>, find: Reg
   return changed;
 }
 
-/** Locked things, and the text inside them, are left alone. */
-export const canReplace = (e: ExcalidrawElement, map: ReadonlyMap<string, ExcalidrawElement>) => !e.locked && !(e.type === "text" && e.containerId && map.get(e.containerId)?.locked);
+/** Locked things, and the text inside them, are left alone. So are rich text and code blocks: their words are changed where they are written. */
+export const canReplace = (e: ExcalidrawElement, map: ReadonlyMap<string, ExcalidrawElement>) => !isRichBlock(e) && !e.locked && !(e.type === "text" && e.containerId && map.get(e.containerId)?.locked);

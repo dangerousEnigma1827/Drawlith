@@ -3,13 +3,14 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useMemo, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
+import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
 import { IconButton } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import { Tabs } from "@/ui/tabs";
 import type { Engine } from "../engine";
 import { slidesOf } from "../frames";
 import { isHiddenLayer } from "../hidden";
-import { ALT } from "./keys";
+import { ACTIONS } from "./actions";
 import { LayersList } from "./layers-panel";
 import { isNoteDecoration, isNoteSheet } from "../sticky-note";
 
@@ -24,12 +25,18 @@ const KIND: Record<string, [string, IconName]> = {
 };
 
 /** Everything written on the board, in reading order and by frame: a way to read, find and jump to it without the canvas. */
-export function outlineOf(elements: readonly ExcalidrawElement[]) {
+function outlineOf(elements: readonly ExcalidrawElement[]) {
   const live = elements.filter((e) => !e.isDeleted && !isHiddenLayer(e));
   const byId = new Map(live.map((e) => [e.id, e]));
   const frames = slidesOf(live);
   const items: Item[] = [];
   for (const e of live) {
+    if (isRichBlock(e)) {
+      const { doc, text } = richOf(e)!;
+      const code = isCodeOnly(doc);
+      if (text.trim()) items.push({ id: e.id, kind: code ? "Code block" : "Rich text", icon: code ? "code" : "docPage", text: text.trim(), x: e.x, y: e.y, frame: e.frameId });
+      continue;
+    }
     if (e.type !== "text" || isNoteDecoration(e)) continue;
     const container = e.containerId ? byId.get(e.containerId) : undefined;
     const owner = container ?? e;
@@ -82,11 +89,11 @@ export function OutlinePanel({
     .filter((g) => g.items.length || (!query && g.id));
   const total = groups.reduce((n, g) => n + g.items.length, 0);
   return (
-    <aside aria-label="Outline" className="rise pointer-events-auto flex max-h-full w-[300px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
+    <aside aria-label="Outline and layers" className="rise pointer-events-auto flex max-h-full w-[300px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
         <Tabs label="Left panel" value={tab} onChange={onTab} tabs={[["outline", "Outline"], ["layers", "Layers"]]} />
         <IconButton icon="close" label="Close panel"
-          shortcut={`${ALT}1`} size={36} onPress={onClose} />
+          shortcut={ACTIONS.leftPanel.shortcut} size={36} onPress={onClose} />
       </header>
       <div className="shrink-0 p-3 pb-1">
         <label className="relative block">

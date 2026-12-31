@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(39);
 
 -- Users: owner, editor guest, viewer guest, stranger, anonymous guest
 insert into auth.users (id, email, is_anonymous) values
@@ -32,6 +32,21 @@ select is(
   1, 'first push gets seq 1');
 select is((select count(*)::int from public.scene_elements), 2, 'owner sees pushed elements');
 select is((select search_text from public.scenes where id = '10000000-0000-0000-0000-000000000001'), 'hello world', 'text is indexed for search');
+
+-- Every kind of words is searched. On a board of its own, so the counts here stay simple.
+insert into public.scenes (id, name) values ('10000000-0000-0000-0000-000000000002', 'Words');
+select public.push_elements('10000000-0000-0000-0000-000000000002', jsonb_build_array(pg_temp.el('w1', 1, 5, '{"type":"text","text":"hello world"}')));
+select public.push_elements('10000000-0000-0000-0000-000000000002', jsonb_build_array(
+  pg_temp.el('r1', 1, 5, '{"type":"embeddable","customData":{"drawlithRich":{"text":"const answer"}}}'), pg_temp.el('f1', 1, 5, '{"type":"frame","name":"Roadmap"}')));
+select ok((select search_text like '%hello world%' and search_text like '%const answer%' and search_text like '%Roadmap%'
+  from public.scenes where id = '10000000-0000-0000-0000-000000000002'), 'rich blocks and frame names are indexed too');
+select public.push_elements('10000000-0000-0000-0000-000000000002', jsonb_build_array(pg_temp.el('r1', 2, 5,
+  jsonb_build_object('type', 'embeddable', 'customData', jsonb_build_object('drawlithRich', jsonb_build_object('text', repeat('long code ', 2500)))))));
+select ok((select search_text like 'hello world%Roadmap%' and char_length(search_text) = 20000 from public.scenes where id = '10000000-0000-0000-0000-000000000002'),
+  'a very long block does not push out text and names');
+select throws_ok($$ select public._scene_words('10000000-0000-0000-0000-000000000002') $$, '42501', null, 'the index helper cannot be called from outside');
+select public.push_elements('10000000-0000-0000-0000-000000000002', jsonb_build_array(pg_temp.el('r1', 3, 5, '{"isDeleted":true}'), pg_temp.el('f1', 2, 5, '{"isDeleted":true}')));
+select is((select search_text from public.scenes where id = '10000000-0000-0000-0000-000000000002'), 'hello world', 'and leave the index with their element');
 
 -- LWW: older version is rejected and the server copy comes back
 select is(
@@ -107,8 +122,10 @@ select is((select role from public.redeem_share_link((select token from tokens w
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 select isnt(public.create_named_version('10000000-0000-0000-0000-000000000001', 'v1'), null, 'named version saved');
 select public.push_elements('10000000-0000-0000-0000-000000000001',
-  jsonb_build_array(pg_temp.el('e1', 10, 1, '{"isDeleted":true}'), pg_temp.el('e4', 1, 1)));
+  jsonb_build_array(pg_temp.el('e1', 10, 1, '{"isDeleted":true}'), pg_temp.el('e4', 1, 1), pg_temp.el('e2', 5, 1, '{"type":"text","text":"other words"}')));
+select is((select search_text from public.scenes where id = '10000000-0000-0000-0000-000000000001'), 'other words', 'edited text replaces the old words');
 select public.restore_snapshot((select id from public.scene_snapshots where label = 'v1'));
+select is((select search_text from public.scenes where id = '10000000-0000-0000-0000-000000000001'), 'hello world', 'restore brings the search text back too');
 select is((select is_deleted from public.scene_elements where element_id = 'e1'), false, 'restore brings back deleted element');
 select is((select is_deleted from public.scene_elements where element_id = 'e4'), true, 'restore removes element added after version');
 select ok((select version from public.scene_elements where element_id = 'e1') > 10, 'restored element outranks every client copy');

@@ -3,15 +3,16 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { isRichBlock } from "@/features/docs/rich-flatten";
 import { IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { Engine } from "../engine";
 import { pattern, replaceWords, wordsOf } from "../replace";
-import { MOD } from "./keys";
+import { MOD, SHIFT } from "./keys";
 
-type Match = { id: string; x: number; y: number; w: number; h: number; text: string };
+type Match = { id: string; x: number; y: number; w: number; h: number; /** Words in a block: found, but not replaced here. */ block: boolean };
 
-/** Words on the board, frames' names included, in reading order (top to bottom, left to right). */
+/** Words on the board, frames' names and rich text and code blocks included, in reading order (top to bottom, left to right). */
 function findMatches(api: ExcalidrawImperativeAPI, query: string, matchCase: boolean): Match[] {
   if (!query.trim()) return [];
   const out: Match[] = [];
@@ -19,7 +20,7 @@ function findMatches(api: ExcalidrawImperativeAPI, query: string, matchCase: boo
     const text = wordsOf(e);
     // A new pattern each time: one with the g flag remembers where it stopped.
     if (!pattern(query, matchCase).test(text)) continue;
-    out.push({ id: e.id, x: e.x, y: e.y, w: e.width, h: e.height, text });
+    out.push({ id: e.id, x: e.x, y: e.y, w: e.width, h: e.height, block: isRichBlock(e) });
   }
   return out.sort((a, b) => (Math.abs(a.y - b.y) > 8 ? a.y - b.y : a.x - b.x));
 }
@@ -80,9 +81,10 @@ export function FindBar({ api, engine, initial = "", replace: startReplacing = f
     if (!engine || !which.length) return;
     const n = replaceWords(engine, new Set(which.map((m) => m.id)), pattern(query, matchCase), next);
     setEdits((e) => e + 1);
-    const locked = which.length - n;
-    setSaid(which.length === 1 ? (n ? "Replaced" : "Locked: unlock it to change it") : `Replaced in ${n} ${n === 1 ? "place" : "places"}${locked ? `, ${locked} locked` : ""}`);
-    // The next one takes its place; after a locked one, step past it.
+    const blocks = which.filter((m) => m.block).length;
+    const locked = which.length - n - blocks;
+    setSaid(which.length === 1 ? (n ? "Replaced" : blocks ? "In a block: change it there" : "Locked: unlock it to change it") : `Replaced in ${n} ${n === 1 ? "place" : "places"}${locked ? `, ${locked} locked` : ""}${blocks ? `, ${blocks} in blocks left` : ""}`);
+    // The next one takes its place; after one left as it is, step past it.
     if (which.length === 1 && !n) go(current + 1);
   };
 
@@ -162,7 +164,7 @@ export function FindBar({ api, engine, initial = "", replace: startReplacing = f
           <IconButton tone="inst" icon="matchCase" label="Match capital letters" size={34} on={matchCase} onPress={() => setMatchCase((v) => !v)} />
           {engine && <IconButton tone="inst" icon="replace" label="Replace" size={34} on={replacing} onPress={() => setReplacing((v) => !v)} />}
           <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-inst-rule" />
-          <IconButton tone="inst" icon="moveUp" label="Previous match" shortcut="⇧Enter" size={34} isDisabled={matches.length < 2} onPress={() => go(current - 1)} />
+          <IconButton tone="inst" icon="moveUp" label="Previous match" shortcut={`${SHIFT}Enter`} size={34} isDisabled={matches.length < 2} onPress={() => go(current - 1)} />
           <IconButton tone="inst" icon="moveDown" label="Next match" shortcut="Enter" size={34} isDisabled={matches.length < 2} onPress={() => go(current + 1)} />
           <IconButton tone="inst" icon="close" label="Close" hint={`Find again with ${MOD}F.`} shortcut="Esc" size={34} onPress={close} />
           </div>
