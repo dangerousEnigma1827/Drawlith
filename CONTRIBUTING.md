@@ -5,7 +5,7 @@ Thanks for taking the time. Bug reports, fixes and focused improvements are all 
 ## Before you start
 
 - **Bugs:** open an issue with the steps to reproduce, what you expected and what happened. A
-  board exported as `.excalidraw` (*Menu → Export → JSON*) helps a lot for canvas bugs.
+  board exported as `.excalidraw` (*Menu → Export → Board file*) helps a lot for canvas bugs.
 - **Features:** open an issue first so we can agree on the shape of it before you write code.
   Drawlith deliberately stays small: one Next.js app, one Supabase project, free tiers.
 - **Security issues:** please don't open a public issue. Use GitHub's
@@ -13,7 +13,7 @@ Thanks for taking the time. Bug reports, fixes and focused improvements are all 
 
 ## Development setup
 
-Follow [Local development](README.md#local-development) in the README. You need Node 20.9+ and
+Follow [Local development](README.md#local-development) in the README. You need Node 22.12+ and
 Docker (for the local Supabase stack).
 
 ## Making a change
@@ -42,6 +42,9 @@ Docker (for the local Supabase stack).
 - TypeScript everywhere; Prettier formatting (`npx prettier --write <file>`).
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
   (`feat(docs): …`, `fix(sync): …`).
+- Tools are defined once in `src/features/editor/chrome/tools.ts` and actions (name, icon, keys) in
+  `actions.ts` beside it. Menus, tooltips, the command palette and the shortcut list read them: add
+  yours there, not in each place.
 - The editor talks to Excalidraw through `src/features/editor/engine.ts`. If you upgrade
   `@excalidraw/excalidraw`, start there.
 

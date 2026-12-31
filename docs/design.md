@@ -131,9 +131,9 @@ goes by what it looks like: *White* on a dark board, *Black* on a light one. Wha
 | `table` the home page's surface, under sheets | `#f3f4f6` | `#131418` |
 | `rule-strong` hovered borders | `#c4c8d0` | `#474b55` |
 | `focus-edge` / `focus-halo` text field focus | cobalt mixed into the rule / cobalt at 16% | same mix |
-| `note` sticky note paper (yellow) | `#ffec99` | same, inverted by the engine |
+| `note` sticky note paper (yellow) | `#ffec99` | same |
 
-The board itself defaults to pure white; in dark mode the engine inverts it to near-black.
+The board itself defaults to pure white; in dark mode that default is shown near-black (`dark-canvas.ts`).
 
 ## Type
 

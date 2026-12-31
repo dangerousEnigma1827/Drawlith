@@ -34,11 +34,27 @@ email code signs you in when you want your boards on every device.
 ### A canvas that keeps up with you
 
 Shapes, arrows that stay attached, freehand with pen pressure, text, images, frames and a shape
-library, with Excalidraw's hand-drawn look or clean lines. Drawlith adds sticky notes (`N`), text
-boxes (`B`), shapes that grow with the text you type in them, list shortcuts, code blocks with
-syntax highlighting, an outline of everything on the board, find on board (`Ctrl+F`), a command
-palette (`Ctrl+/`) and a present mode that shows each frame full screen. Boards open where their content
-begins, or at a starting view you choose for each page.
+library, with Excalidraw's hand-drawn look or clean lines. Drawlith adds:
+
+- **Writing:** sticky notes (`N`), text boxes (`B`), rich text (`M`) and code blocks with syntax
+  highlighting. Text is its own element wherever you type it; put it into a shape and the shape can grow
+  with it. Bold, italic, colour and highlight work on single words, list shortcuts as you type.
+- **Style:** fourteen typefaces, gradients, shadows, corner sizes, curved text, a style roller that copies one
+  look to other shapes, and one switch between *sketch* and *polished*.
+- **Order:** an outline of everything on the board, layers you can hide, lock and rename, exact position,
+  size and spacing, a grid, and snapping to it or to other objects.
+- **Finding:** find and replace (`Ctrl+F`, `Ctrl+H`) and a command palette with every action (`Ctrl+/`).
+- **Presenting:** frames shown full screen in the order you choose, with a laser pointer.
+
+Boards open where their content begins, or at a starting view you choose for each page.
+
+### Yours to arrange
+
+Order, pin and hide the tools, or take a ready-made toolbar for notes, diagrams, mathematics or computer
+science. Star the shapes you use, give new shapes a style of your own, and choose a palette for a board.
+Your library keeps components, templates, styles, palettes and pictures for every board, beside
+thousands of icons and ready-made templates. *Settings* decides how new boards start and how
+Drawlith looks. With an account all of it follows you to every device.
 
 <img src="docs/screenshots/properties.webp" alt="A selected sticky note with the style bar and the properties panel" width="100%">
 
@@ -62,15 +78,16 @@ Deleting a link removes everyone who joined through it.
 ### Organised, searchable, recoverable
 
 - **Dashboard:** folders that nest, recent boards, thumbnails, drag to move, bulk actions, and
-  search across board names and the words inside them.
+  search across board names and the words inside them, those in code, rich text and frame names included.
 - **Version history:** automatic versions every 15 minutes while you edit, plus named versions,
   with preview and restore.
 - **Trash:** restore or delete for good; items are purged automatically after 30 days.
 - **Offline:** every change is written to IndexedDB first. The save indicator always tells you
   the truth: *Saved*, *Saved on this device*, *Offline*, *Reconnecting* or *Not saved*. Press it when
   something is wrong to try again or download a copy.
-- **Import and export:** open `.excalidraw` files; export PNG, SVG, JSON or a PDF with one page
-  per frame.
+- **Import and export:** open `.excalidraw` files; export a board as PNG, SVG, a PDF with one page
+  per frame, or a board file that keeps hidden layers and the board's palette and grid; export a
+  document as one HTML page.
 - **Dark by default, with a light theme** one click away; keyboard shortcuts throughout, and screen-reader announcements for
   the current tool and selection.
 
@@ -127,7 +144,7 @@ Browser                                            Supabase
 
 ## Local development
 
-You need **Node.js 20.9+** and **Docker** (for the local Supabase stack).
+You need **Node.js 22.12+** (22, 24 or 26 and later) and **Docker** (for the local Supabase stack).
 
 ```bash
 git clone https://github.com/dangerousEnigma1827/Drawlith.git
@@ -174,13 +191,14 @@ npm run e2e                   # Playwright: sync, collaboration, offline, access
 
 ```
 src/
-  app/                 routes: / (dashboard), /board, /trash, /login, /join, /api/cron/purge
+  app/                 routes: / (dashboard), /board, /trash, /settings, /login, /join, /api/cron/purge
   features/editor/     canvas editor: Excalidraw bridge, tools, sharing, history, export
   features/docs/       document editor: blocks, code, math, embedded drawings, Yjs sync
   features/pages/      pages within a board
   features/sync/       local-first sync engine, Supabase transport, realtime
   features/scenes/     dashboard, folders, trash, search
-  lib/                 Supabase client, IndexedDB, session, theme
+  features/landing/    the public home page
+  lib/                 Supabase client, preferences, IndexedDB, session, theme
   ui/                  design-system components
 supabase/migrations/   schema, RLS policies, RPCs, storage
 supabase/tests/        pgTAP tests
@@ -217,5 +235,5 @@ conventions and checks, and report security issues privately through GitHub's se
 Drawlith is released under the [MIT License](LICENSE).
 
 It builds on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT). The editor fonts are
-copied from the `@excalidraw/excalidraw` package at build time and remain under their own open
+copied from the `@excalidraw/excalidraw` package at build time, or kept in `public/fonts/more`, and remain under their own open
 licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

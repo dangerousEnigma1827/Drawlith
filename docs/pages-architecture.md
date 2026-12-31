@@ -1,9 +1,9 @@
 # Pages, documents and embedded drawings: architecture
 
-Drawlith grows from "a board is one canvas" to "a board is a workspace of pages". This note is the
-plan the implementation follows, written after auditing the existing code.
+Drawlith grows from "a board is one canvas" to "a board is a workspace of pages". This note is how
+that is built and why. It began as the plan; what differs now is said in place.
 
-## What exists (and is reused)
+## What it builds on
 
 - **`scenes`** rows are the unit of everything: element sync (`scene_elements`, `push_elements`,
   `pull_elements`, per-scene `seq`), realtime (`scene:<id>`, `scene-edit:<id>` private channels),
@@ -73,7 +73,7 @@ channel. Only one full editor exists at a time.
 
 ## Rich text on the canvas
 
-A **Note block** tool places an Excalidraw `embeddable` element whose content (ProseMirror JSON and
+The **Rich text** (`M`) and **Code block** tools place an Excalidraw `embeddable` element whose content (ProseMirror JSON and
 its plain text) lives in the element's `customData`, rendered by a small Tiptap editor through the
 engine's `renderEmbeddable`. Living on the element means undo/redo, persistence, duplication,
 copy/paste and collaboration all come from the existing element pipeline. Concurrent typing in the
@@ -86,7 +86,7 @@ render the block's content.
 No permanent sidebar. The board's top-left instrument becomes a path, *All boards / Board / Page*;
 the page name opens the **page navigator**, a floating panel with the page tree (drag to reorder or
 nest, new canvas or document, rename, duplicate, delete, recently deleted). Keyboard: `Ctrl+P`
-opens a page switcher (recent pages first), `Ctrl+Alt+↑/↓` moves to the previous or next page.
+opens it too, `Ctrl+Alt+↑/↓` moves to the previous or next page.
 
 ## Search and links
 

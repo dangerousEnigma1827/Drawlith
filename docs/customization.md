@@ -39,8 +39,8 @@ needs a realtime policy for a person's own channel, which is a migration.
 
 ## What is built on this
 
-**Workspace presets** (`workspaces.ts`). *Set up for* at the top of *Customize toolbar*: Notes, Diagrams,
-Mathematics, Computer science. Each sets the order, hidden and pinned tools, favourite shapes and first
+**Workspace presets** (`workspaces.ts`). *Set up for* at the top of *Customize toolbar*, and in Settings: Standard,
+Notes, Diagrams, Mathematics, Computer science. Each sets the order, hidden and pinned tools, favourite shapes and first
 shape, never the board. Your own arrangement is kept as `ownWorkspace` and offered as *Your own*, so trying
 one costs nothing. *Reset* also takes back favourites that a preset put there, but not yours.
 
@@ -65,8 +65,8 @@ and exact corner sizes are not carried over: *Save style* keeps those. Notes and
 | Toolbar position | Bottom; hide, labels, order | Left or right side | Low to medium | Large | Wait |
 
 **Keyboard shortcuts.** Keys are taken in three places: the engine, the board's own handler and the text
-editors. The labels in tooltips, menus, the palette and the shortcuts dialog are written by hand. The first
-step is one table of commands and keys that all of them read, useful even without custom keys. Then store only
+editors. What each is called and its keys are in one table (`chrome/tools.ts`, `chrome/actions.ts`) that tooltips,
+menus, the palette and the shortcuts dialog read; the handlers don't yet. Next: read the keys there too, store only
 the differences, refuse browser and engine conflicts, and offer a reset.
 
 **Toolbar position.** A side toolbar competes with the outline (left) and properties (right), and every

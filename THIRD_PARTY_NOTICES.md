@@ -35,13 +35,33 @@ repository). The fonts keep the licences their authors publish them under: Virgi
 Nunito, Lilita One, Cascadia Code, Liberation Sans, Xiaolai and Assistant are open-source fonts
 (mostly SIL Open Font License 1.1), and Comic Shanns is MIT-licensed.
 
-### Interface font
+`public/fonts/more/` is stored here: Abril Fatface, Bangers, Barlow Condensed, Caveat, Fraunces,
+Josefin Sans, Lora and Pacifico, all under the SIL Open Font License 1.1 and taken unchanged from the
+`@fontsource` packages. See `public/fonts/more/LICENSE.txt`.
 
-The interface is set in Instrument Sans (SIL Open Font License 1.1), served through
-`next/font/google`.
+### Interface fonts
+
+The interface is set in Mona Sans and code in JetBrains Mono (both SIL Open Font License 1.1), served
+through `next/font/google`.
+
+## Tabler Icons
+
+The icons in the library (`public/icons/tabler.json`) are from Tabler Icons (https://tabler.io/icons),
+Copyright (c) 2020-2026 Paweł Kuna, under the MIT License. The terms are those printed above for
+Excalidraw.
 
 ## Other dependencies
 
-All other runtime dependencies (Next.js, React, supabase-js, idb, jsPDF, react-aria-components)
-are installed from npm under their own licences (MIT or Apache-2.0); see each package in
-`node_modules` for its licence text.
+These are installed from npm and part of what the browser loads:
+
+| Package | Licence |
+| --- | --- |
+| Next.js, React, supabase-js, jsPDF, points-on-path | MIT |
+| Tiptap (`@tiptap/*`) and ProseMirror | MIT |
+| Yjs, y-indexeddb, y-protocols | MIT |
+| KaTeX | MIT; its fonts SIL Open Font License 1.1 |
+| lowlight | MIT; highlight.js, which it uses, BSD-3-Clause |
+| react-aria-components | Apache-2.0 |
+| idb | ISC |
+
+See each package in `node_modules` for its copyright notice and licence text.
