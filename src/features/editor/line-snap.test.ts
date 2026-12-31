@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ExcalidrawLinearElement } from "@excalidraw/excalidraw/element/types";
-import { lean, snapLine } from "./line-snap";
+import { lean, snapLine, snapTurn } from "./line-snap";
 
 const line = (points: number[][], more = {}) => ({ type: "line", angle: 0, points, ...more }) as unknown as ExcalidrawLinearElement;
 const keys = { shiftKey: false, ctrlKey: false, metaKey: false };
@@ -26,4 +26,14 @@ test("ends snap; bends, elbows, closing paths, the grid and Ctrl do not", () => 
   const path = line([[0, 0], [100, 0], [100, 100], [50, 50]]);
   expect(snapLine(path, 1, [100, 3], keys, app)).toBeUndefined();
   expect(snapLine(path, 3, [2, 1], keys, app)).toBeUndefined();
+});
+
+test("a turned line stops where it points level, upright or diagonal", () => {
+  const slope = (10 * Math.PI) / 180;
+  const slanted = line([[0, 0], [100 * Math.cos(slope), 100 * Math.sin(slope)]]);
+  expect(snapTurn(slanted, -slope + 0.02)).toBeCloseTo(-slope);
+  expect(snapTurn(slanted, 0)).toBeUndefined();
+  // A path or a shape has no one direction: it stops at its own angles.
+  expect(snapTurn(line([[0, 0], [50, 10], [90, 0]]), 0.02)).toBeCloseTo(0);
+  expect(snapTurn({ ...slanted, type: "rectangle" } as never, 0.01)).toBeUndefined();
 });

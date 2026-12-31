@@ -51,9 +51,11 @@ export function snapLine(e: ExcalidrawLinearElement, index: number, at: Point, k
   return [from[0] + x, from[1] + y];
 }
 
-/** The same for a line or arrow turned by its handle. */
+/** The same for a line or arrow turned by its handle: it is the way a straight one points that is level, not its box. */
 export function snapTurn(e: ExcalidrawElement, angle: number): number | undefined {
   if (e.type !== "line" && e.type !== "arrow") return undefined;
-  const near = Math.round(angle / STEP) * STEP;
+  const [from, to] = e.points;
+  const own = e.points.length === 2 ? Math.atan2(to[1] - from[1], to[0] - from[0]) : 0;
+  const near = Math.round((angle + own) / STEP) * STEP - own;
   return Math.abs(angle - near) <= Math.PI / 60 ? near : undefined;
 }
