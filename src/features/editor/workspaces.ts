@@ -4,8 +4,11 @@ import { DEFAULT_PREFERENCES, type Preferences, type Workspace } from "@/lib/pre
  * Ready-made arrangements of the toolbar and favourite shapes. They change only your own interface, never
  * the board. Your own arrangement is kept when you take one, so trying them costs nothing.
  */
-export type PresetId = "notes" | "diagrams" | "maths" | "code";
+export type PresetId = "standard" | "notes" | "diagrams" | "maths" | "code";
+export const workspaceIn = ({ toolOrder, toolHidden, toolPinned, favouriteShapes, firstShape }: Workspace): Workspace => ({ toolOrder, toolHidden, toolPinned, favouriteShapes, firstShape });
+const STANDARD = workspaceIn(DEFAULT_PREFERENCES);
 export const PRESETS: { id: PresetId; name: string; hint: string; set: Workspace }[] = [
+  { id: "standard", name: "Standard", hint: "The toolbar as Drawlith comes.", set: STANDARD },
   {
     id: "notes",
     name: "Notes",
@@ -56,14 +59,12 @@ export const PRESETS: { id: PresetId; name: string; hint: string; set: Workspace
   },
 ];
 
-export const workspaceIn = ({ toolOrder, toolHidden, toolPinned, favouriteShapes, firstShape }: Workspace): Workspace => ({ toolOrder, toolHidden, toolPinned, favouriteShapes, firstShape });
-const STANDARD = workspaceIn(DEFAULT_PREFERENCES);
 // Hidden and pinned are sets: the order they were chosen in says nothing.
 const same = (a: Workspace, b: Workspace) =>
   [a.toolOrder, [...a.toolHidden].sort(), [...a.toolPinned].sort(), a.favouriteShapes, a.firstShape].join("|") === [b.toolOrder, [...b.toolHidden].sort(), [...b.toolPinned].sort(), b.favouriteShapes, b.firstShape].join("|");
 
-/** The arrangement in use: a preset, how Drawlith comes, or your own. */
-export const presetOf = (p: Workspace): PresetId | "standard" | "own" => (same(p, STANDARD) ? "standard" : (PRESETS.find(({ set }) => same(set, p))?.id ?? "own"));
+/** The arrangement in use: a preset, or your own. */
+export const presetOf = (p: Workspace): PresetId | "own" => PRESETS.find(({ set }) => same(set, p))?.id ?? "own";
 
 /** What taking a preset, or your own arrangement again, changes in your preferences. */
 export function takeWorkspace(p: Preferences, to: PresetId | "own"): Partial<Preferences> {

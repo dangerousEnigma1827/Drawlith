@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { FACES, MORE_FACES } from "@/lib/faces";
 import { supabase } from "@/lib/supabase/client";
 
 /**
@@ -79,7 +80,8 @@ export type Preferences = {
   background: string;
   style: "sketch" | "clean";
   strokeWidth: 1 | 2 | 4;
-  fontFamily: 5 | 6 | 8;
+  /** A typeface of the board (faces.ts). */
+  fontFamily: number;
   fontSize: 16 | 20 | 28 | 36;
   theme: "light" | "dark" | "system";
   reducedMotion: boolean;
@@ -179,7 +181,7 @@ export function clean(raw: unknown): Preferences {
     background: typeof r.background === "string" && /^#[0-9a-f]{6}$/i.test(r.background) ? r.background.toLowerCase() : d.background,
     style: one(r.style, ["sketch", "clean"] as const, d.style),
     strokeWidth: one(r.strokeWidth, [1, 2, 4] as const, d.strokeWidth),
-    fontFamily: one(r.fontFamily, [5, 6, 8] as const, d.fontFamily),
+    fontFamily: one(r.fontFamily, [...FACES, ...MORE_FACES].map((f) => f.id), d.fontFamily),
     fontSize: one(r.fontSize, [16, 20, 28, 36] as const, d.fontSize),
     theme: one(r.theme, ["light", "dark", "system"] as const, d.theme),
     reducedMotion: typeof r.reducedMotion === "boolean" ? r.reducedMotion : d.reducedMotion,

@@ -17,11 +17,11 @@ const SLOTS: Record<ToolSlot, [string, IconName]> = {
   lines: ["Lines and arrows", "arrow"],
   draw: ["Draw and highlight", "draw"],
   text: ["Text", "text"],
-  note: ["Note", "note"],
+  note: ["Sticky note", "note"],
   frame: ["Frame", "frame"],
   image: ["Image", "image"],
   eraser: ["Eraser", "eraser"],
-  laser: ["Laser", "laser"],
+  laser: ["Laser pointer", "laser"],
   library: ["Library", "library"],
 };
 
@@ -54,16 +54,15 @@ export function CustomizeToolbar({ anchor, open, onOpenChange }: { anchor: RefOb
           <p className="text-[13px] leading-[18px] text-muted">Drag to reorder. Hidden tools stay under More, and their keys still work.</p>
         </header>
         <div className="px-4 pb-2">
-          <Options<PresetId | "own" | "standard">
+          <Options<PresetId | "own">
             title="Set up for"
             value={preset}
-            named="Standard"
             cols={2}
             options={[
               ...PRESETS.map(({ id, name, hint }): [PresetId, string, ReactNode, string] => [id, name, <Name key={id}>{name}</Name>, hint]),
               ...(preset === "own" || prefs.ownWorkspace ? [["own", "Your own", <Name key="own">Your own</Name>, "The arrangement you made yourself."] as ["own", string, ReactNode, string]] : []),
             ]}
-            onPick={(to) => to !== "standard" && changePreferences(takeWorkspace(readPreferences(), to))}
+            onPick={(to) => changePreferences(takeWorkspace(readPreferences(), to))}
           />
         </div>
         <GridList
