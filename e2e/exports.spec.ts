@@ -37,7 +37,7 @@ test("a selected frame exports as itself, with its contents and nothing else", a
   expect(pages(await download(page, /^PDF/, /Download PDF/))).toBe(2);
 });
 
-test("a picture can't go in the library, and Drawlith says why", async ({ browser }) => {
+test("a picture goes in the library, and Drawlith says so", async ({ browser }) => {
   const { page } = await newSignedInPage(browser, "library-image");
   await createBoard(page);
   const dataURL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -47,6 +47,5 @@ test("a picture can't go in the library, and Drawlith says why", async ({ browse
   await page.waitForTimeout(400);
   await page.keyboard.press("Control+a");
   await page.getByRole("button", { name: "Add to library" }).click();
-  await expect(page.getByText("Images and rich text can't go in the library yet.")).toBeVisible();
-  await expect(page.getByText(/coming soon/)).toHaveCount(0);
+  await expect(page.getByText("“Picture” is in your library.")).toBeVisible();
 });

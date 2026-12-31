@@ -3,6 +3,7 @@
 import { exportToSvg, MIME_TYPES, serializeLibraryAsJSON } from "@excalidraw/excalidraw";
 import type { LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { TOAST_MS } from "@/lib/toast";
 import { Button, IconButton } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { Tabs } from "@/ui/tabs";
@@ -13,7 +14,7 @@ import { AssetTile } from "./asset-tile";
 import { IconsTab } from "./icons-tab";
 import { offerUndo } from "./undo-notice";
 
-export const LIBRARY_TABS = [
+const LIBRARY_TABS = [
   ["yours", "Yours"],
   ["icons", "Icons"],
   ["templates", "Templates"],
@@ -108,6 +109,8 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
     a.download = "drawlith-library.excalidrawlib";
     a.click();
     URL.revokeObjectURL(a.href);
+    const left = components.length - withoutPictures.length;
+    if (left) engine.api.setToast({ message: `Exported, without ${left === 1 ? "one component that has a picture" : `${left} components that have pictures`}: a library file has no room for pictures.`, duration: TOAST_MS.error, closable: true });
   };
   return (
     <div role="tabpanel" aria-label="Yours" className="flex min-h-0 flex-1 flex-col pt-3">
