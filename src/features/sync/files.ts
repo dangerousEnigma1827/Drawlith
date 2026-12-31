@@ -5,8 +5,8 @@ import { localDb, type LocalFile } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
 
 /** Longest side we keep. Excalidraw itself would cut images down to 1440px. */
-export const MAX_IMAGE_SIDE = 4096;
-export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_IMAGE_SIDE = 4096;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const BUCKET = "scenes";
 
 export async function hashBlob(blob: Blob): Promise<string> {
@@ -23,7 +23,7 @@ export function blobToDataURL(blob: Blob): Promise<string> {
   });
 }
 
-export async function dataURLToBlob(dataURL: string): Promise<Blob> {
+async function dataURLToBlob(dataURL: string): Promise<Blob> {
   return (await fetch(dataURL)).blob();
 }
 

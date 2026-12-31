@@ -10,7 +10,7 @@ import { Icon, type IconName } from "@/ui/icons";
  * is already here and circles the last step once, the way a live collaborator would.
  */
 
-export type DemoTool = "pen" | "marker";
+type DemoTool = "pen" | "marker";
 export type DemoStroke = { tool: DemoTool; points: [number, number][] };
 
 const W = 1200;

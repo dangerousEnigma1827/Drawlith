@@ -62,13 +62,6 @@ function check<T extends { error: { message: string; code?: string } | null }>(r
   return r;
 }
 
-/** The board a page belongs to (a board is its own first page). Null if not visible. */
-export async function boardOf(pageId: string): Promise<string | null> {
-  const { data, error } = await supabase().from("scenes").select("id, board_id").eq("id", pageId).maybeSingle();
-  if (error) throw error;
-  return data ? (data.board_id ?? data.id) : null;
-}
-
 /** Every page of a board you can see, including the trashed ones. Cached for offline use. */
 export async function loadPages(boardId: string): Promise<BoardPages> {
   const key = `pages:${boardId}`;
@@ -178,7 +171,7 @@ export function between(before: number | undefined, after: number | undefined) {
 }
 
 /** Pages opened recently on this device, most recent first. */
-export async function recentPages(boardId: string) {
+async function recentPages(boardId: string) {
   return (await kv.get<string[]>(`recent-pages:${boardId}`)) ?? [];
 }
 

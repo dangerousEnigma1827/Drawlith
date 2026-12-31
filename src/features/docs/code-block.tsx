@@ -10,7 +10,7 @@ import { enterInsert, indentUnit, outdentAt, touchedLines } from "./code-indent"
 const lowlight = createLowlight(common);
 
 /** The languages offered first; anything else lowlight knows still highlights if pasted in. */
-export const LANGUAGES: [string, string][] = [
+const LANGUAGES: [string, string][] = [
   ["", "Auto-detect"],
   ["plaintext", "Plain text"],
   ["bash", "Bash"],

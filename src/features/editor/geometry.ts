@@ -228,7 +228,7 @@ export function rotateTo(engine: Engine, degrees: number, done = true) {
 // ---------------------------------------------------------------------------
 
 /** Something that is spaced as one piece: a group, a note, a labelled shape, or a single item. */
-export type Unit = Box & { ids: string[] };
+type Unit = Box & { ids: string[] };
 
 /** The pieces a selection is made of. Attached arrows are not pieces: they follow their shapes. */
 export function unitsOf(selected: Els, editingGroup: string | null): Unit[] {

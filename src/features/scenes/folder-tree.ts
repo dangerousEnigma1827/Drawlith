@@ -1,6 +1,6 @@
 import type { FolderItem } from "./api";
 
-export interface FolderNode extends FolderItem {
+interface FolderNode extends FolderItem {
   depth: number;
   children: FolderNode[];
 }

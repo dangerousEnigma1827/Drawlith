@@ -19,7 +19,7 @@ export const NOTE_COLORS = [
   { name: "Orange", paper: "#ffd8a8", fold: "#ff922b" },
   { name: "Violet", paper: "#d0bfff", fold: "#9775fa" },
 ] as const;
-export type NoteColor = (typeof NOTE_COLORS)[number];
+type NoteColor = (typeof NOTE_COLORS)[number];
 
 type Part = "note" | "fold" | "shadow";
 const partOf = (e: ExcalidrawElement) => (e.customData as { drawlithNote?: Part } | undefined)?.drawlithNote;
@@ -121,7 +121,7 @@ export function freeSpot(api: ExcalidrawImperativeAPI, w: number, h: number) {
 }
 
 /** A text box hugs what you write: one line tall and 240 wide to start, wrapping at 560. */
-export const TEXT_BOX_FIT: Fit = { minW: 240, minH: 0, maxW: 560 };
+const TEXT_BOX_FIT: Fit = { minW: 240, minH: 0, maxW: 560 };
 
 /** A text box: a quiet bordered box to write in, which grows and shrinks with its texts (see containers.ts). */
 export function insertTextBox(api: ExcalidrawImperativeAPI) {

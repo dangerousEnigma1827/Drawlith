@@ -19,7 +19,7 @@ export interface EngineAction {
   predicate?: (...args: unknown[]) => boolean;
 }
 
-export interface EngineApp {
+interface EngineApp {
   actionManager: {
     actions: Record<string, EngineAction>;
     executeAction(action: EngineAction, source?: "ui" | "keyboard" | "contextMenu" | "api" | "commandPalette", value?: unknown): void;

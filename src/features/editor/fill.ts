@@ -11,7 +11,7 @@ export type Fill = { backgroundColor: string; fillStyle: string };
 export type FillChange = { mode?: FillMode; color?: string; pattern?: string };
 
 /** About 35% of the colour: clearly tinted, with what is underneath still readable. */
-export const SEMI_ALPHA = "59";
+const SEMI_ALPHA = "59";
 const HEX6 = /^#[0-9a-f]{6}$/i;
 const HEX8 = /^#[0-9a-f]{8}$/i;
 

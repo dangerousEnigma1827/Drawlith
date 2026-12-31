@@ -25,7 +25,7 @@ export type FitMode = "auto" | "keep" | "fixed";
 /** The engine's text padding inside shapes; scripts/patch-excalidraw.mjs sets the same value. */
 export const PAD = 12;
 /** How wide a shape grows before its text starts wrapping. */
-export const WRAP_AT = 480;
+const WRAP_AT = 480;
 /** How far a sticky note's shadow sits below it. */
 export const SHADOW_DROP = 3;
 
@@ -54,7 +54,7 @@ export function newLabel(e: ExcalidrawElement) {
   return true;
 }
 /** Fit a shape exactly around its text, from its current width up to the wrap width. */
-export const hugging = (e: ExcalidrawElement): Fit => ({ minW: 0, minH: 0, maxW: Math.max(e.width, WRAP_AT) });
+const hugging = (e: ExcalidrawElement): Fit => ({ minW: 0, minH: 0, maxW: Math.max(e.width, WRAP_AT) });
 
 // ---------------------------------------------------------------------------
 // Measuring with the real font, the way the engine does (canvas advance widths).

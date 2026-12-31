@@ -2,7 +2,7 @@
  * Text along an arc. `bend` runs from -100 (a full circle, hanging) through 0 (straight) to 100 (a
  * full circle, standing). Everything is in the text's own box, which is sized to hold the arc.
  */
-export interface Arc {
+interface Arc {
   w: number;
   h: number;
   /** Where the middle of a letter's baseline goes, and how far it leans, for a place along a line. */

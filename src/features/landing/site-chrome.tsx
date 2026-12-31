@@ -2,7 +2,7 @@ import Link from "next/link";
 import { buttonClass } from "@/ui/button";
 import { Mark, Name, Wordmark } from "@/ui/wordmark";
 
-export const REPO_URL = "https://github.com/dangerousEnigma1827/Drawlith";
+const REPO_URL = "https://github.com/dangerousEnigma1827/Drawlith";
 
 const quietLink =
   "rounded-[6px] text-muted underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:text-ink";

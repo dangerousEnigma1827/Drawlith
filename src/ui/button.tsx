@@ -37,7 +37,7 @@ export function Button({
   );
 }
 
-export type TipPlacement = "top" | "bottom" | "left" | "right";
+type TipPlacement = "top" | "bottom" | "left" | "right";
 
 /**
  * A square icon control. Its tooltip names it, says what it does when that isn't obvious, and shows
@@ -118,7 +118,7 @@ export function Tip({
 }
 
 /** "Ctrl+Shift+E" or "⌘⇧E" as separate keycaps. */
-export function splitCombo(combo: string): string[] {
+function splitCombo(combo: string): string[] {
   if (combo.includes("+") && combo.length > 1) return combo.split(/\+(?=.)/);
   const mods = combo.match(/^[⌘⇧⌥⌃]+/)?.[0] ?? "";
   return [...mods, ...(combo.slice(mods.length) ? [combo.slice(mods.length)] : [])];
