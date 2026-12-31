@@ -30,17 +30,47 @@ export type Layout = {
 
 const KEY = "drawlith:layout";
 
-/** Settings changed the default layout: boards opened from now on start with it. */
-export function resetLayout() {
-  localStorage.removeItem(KEY);
+/** "off" here once meant the small style bar instead of the panel. */
+const OLD_PANEL = "drawlith:panel";
+
+/** The part of the layout each preference is the default of. */
+const PART = { toolbar: ["tray", "lastTray"], properties: ["panel", "lastPanel"], outline: ["outline"] } as const;
+
+function stored(): Partial<Layout> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    // The dashboard once kept "grid" or "list" under this key.
+    return saved && typeof saved === "object" ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Settings changed the default of one part, or of all: boards opened from now on start with it, and keep the rest. */
+export function resetLayout(preference?: keyof typeof PART) {
+  if (!preference || preference === "properties") localStorage.removeItem(OLD_PANEL);
+  if (!preference) return localStorage.removeItem(KEY);
+  const kept: Record<string, unknown> = { ...stored() };
+  for (const part of PART[preference]) delete kept[part];
+  localStorage.setItem(KEY, JSON.stringify(kept));
+}
+
+/** Takes the old choice into the layout once, so that it is an ordinary one from then on. */
+function adoptOldPanel() {
+  const old = localStorage.getItem(OLD_PANEL);
+  if (old === null) return;
+  localStorage.removeItem(OLD_PANEL);
+  const saved = stored();
+  if (old === "off" && !saved.panel) localStorage.setItem(KEY, JSON.stringify({ ...saved, panel: "compact" }));
 }
 
 export function read(): Layout {
   // Until you change the layout on a device, it is the one in your preferences.
   const p = readPreferences();
+  adoptOldPanel();
   const base: Layout = {
     outline: p.outline,
-    panel: localStorage.getItem("drawlith:panel") === "off" ? "compact" : p.properties,
+    panel: p.properties,
     tray: p.toolbar,
     board: true,
     top: true,
@@ -49,29 +79,21 @@ export function read(): Layout {
     lastPanel: p.properties === "compact" ? "compact" : "full",
     lastTray: p.toolbar === "compact" ? "compact" : "full",
   };
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem(KEY) ?? "{}",
-    ) as Partial<Layout>;
-    // The dashboard once kept "grid" or "list" under this key.
-    if (!saved || typeof saved !== "object") return base;
-    const size = (v: unknown, d: Size): Size =>
-      v === "full" || v === "compact" || v === "hidden" ? v : d;
-    return {
-      ...base,
-      outline: typeof saved.outline === "boolean" ? saved.outline : base.outline,
-      panel: size(saved.panel, base.panel),
-      tray: size(saved.tray, base.tray),
-      board: saved.board !== false,
-      top: saved.top !== false,
-      // Once kept as "zoom", which was saved as open for everyone, chosen or not.
-      view: saved.view === true,
-      lastPanel: saved.lastPanel === "compact" ? "compact" : saved.lastPanel === "full" ? "full" : base.lastPanel,
-      lastTray: saved.lastTray === "compact" ? "compact" : saved.lastTray === "full" ? "full" : base.lastTray,
-    };
-  } catch {
-    return base;
-  }
+  const saved = stored();
+  const size = (v: unknown, d: Size): Size =>
+    v === "full" || v === "compact" || v === "hidden" ? v : d;
+  return {
+    ...base,
+    outline: typeof saved.outline === "boolean" ? saved.outline : base.outline,
+    panel: size(saved.panel, base.panel),
+    tray: size(saved.tray, base.tray),
+    board: saved.board !== false,
+    top: saved.top !== false,
+    // Once kept as "zoom", which was saved as open for everyone, chosen or not.
+    view: saved.view === true,
+    lastPanel: saved.lastPanel === "compact" ? "compact" : saved.lastPanel === "full" ? "full" : base.lastPanel,
+    lastTray: saved.lastTray === "compact" ? "compact" : saved.lastTray === "full" ? "full" : base.lastTray,
+  };
 }
 
 export function useLayout() {

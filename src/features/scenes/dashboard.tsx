@@ -126,7 +126,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   useEffect(() => {
     const id = requestIdleCallback(() => {
       void import("@/features/editor/board-editor");
-      navigator.serviceWorker?.controller?.postMessage({ type: "warm", urls: ["/board", "/trash", "/login", "/join"] });
+      navigator.serviceWorker?.controller?.postMessage({ type: "warm" });
     });
     return () => cancelIdleCallback(id);
   }, []);

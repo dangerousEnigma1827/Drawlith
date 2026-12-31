@@ -3,7 +3,8 @@
 const VERSION = "drawlith-v1";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
-const SHELL = ["/", "/board", "/trash", "/login", "/join"];
+/** Every page that opens offline. The dashboard asks for them again while it is idle. */
+const SHELL = ["/", "/board", "/settings", "/trash", "/login", "/join"];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -20,9 +21,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "warm" && Array.isArray(event.data.urls)) {
-    event.waitUntil(warm(event.data.urls.filter((u) => typeof u === "string" && u.startsWith("/"))));
-  }
+  if (event.data && event.data.type === "warm") event.waitUntil(warm(SHELL));
 });
 
 /** Cache pages and every static asset their HTML references. */

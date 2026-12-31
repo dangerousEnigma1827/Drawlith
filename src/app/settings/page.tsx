@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AppBand } from "@/features/scenes/app-band";
+import { ACTIONS } from "@/features/editor/chrome/actions";
+import type { Pen } from "@/features/editor/editor-ui";
 import { resetLayout } from "@/features/editor/layout";
+import { penFor, withNewStyle } from "@/features/editor/new-styles";
+import { SHAPES, shapeById } from "@/features/editor/shape-defs";
+import { PRESETS, presetOf, takeWorkspace, type PresetId } from "@/features/editor/workspaces";
+import { FACES, faceFile, MORE_FACES } from "@/lib/faces";
 import { BACKGROUNDS, DEFAULT_PREFERENCES, NEW_KINDS, savePreferences, usePreferences, type Preferences } from "@/lib/preferences";
 import { isGuest, useSession } from "@/lib/session";
 import { Button } from "@/ui/button";
@@ -15,6 +21,7 @@ const SECTIONS = [
   ["canvas", "Canvas"],
   ["appearance", "Appearance"],
   ["drawing", "Drawing"],
+  ["toolbar", "Toolbar and shapes"],
   ["boards", "Boards"],
 ] as const;
 
@@ -30,12 +37,23 @@ export default function SettingsPage() {
   if (session.status === "loading") return <Splash busy title="Loading settings…" />;
   const account = session.status === "signed-in" && !isGuest(session.session);
 
-  const set = async <K extends keyof Preferences>(key: K, value: Preferences[K], message?: string) => {
-    if (key === "toolbar" || key === "outline" || key === "properties") resetLayout();
-    const where = await savePreferences({ ...prefs, [key]: value });
+  const change = async (to: Partial<Preferences>, message?: string) => {
+    const where = await savePreferences({ ...prefs, ...to });
     setBefore(null);
     setNote(message ?? (where === "account" ? "Saved to your account." : "Saved in this browser."));
   };
+  const set = <K extends keyof Preferences>(key: K, value: Preferences[K], message?: string) => {
+    if (key === "toolbar" || key === "outline" || key === "properties") resetLayout(key);
+    return change({ [key]: value }, message);
+  };
+  /** As change, with an Undo beside the message. */
+  const clear = async (to: Partial<Preferences>, message: string) => {
+    const was = prefs;
+    await change(to, message);
+    setBefore(was);
+  };
+  const preset = presetOf(prefs);
+  const styled = NEW_KINDS.filter((k) => prefs.newStyles[k]);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -54,6 +72,7 @@ export default function SettingsPage() {
               {account
                 ? "How new boards start and how Drawlith behaves, on every device you sign in on. A board you change keeps its own background and grid."
                 : "How new boards start and how Drawlith behaves in this browser. Sign in to use them on every device."}
+              {" Reset to defaults also clears your toolbar arrangement, favourite shapes and the styles you gave new shapes."}
             </p>
           </div>
           <Button
@@ -63,7 +82,7 @@ export default function SettingsPage() {
               const was = prefs;
               await savePreferences(DEFAULT_PREFERENCES);
               setBefore(was);
-              setNote("Back to Drawlith's defaults.");
+              setNote("Everything here is back to Drawlith's defaults.");
             }}
           >
             Reset to defaults
@@ -145,16 +164,16 @@ export default function SettingsPage() {
             </Section>
 
             <Section id="appearance" title="Appearance">
-              <Row label="Theme" hint="System follows your computer's light or dark setting.">
+              <Row label="Theme" hint="System follows your computer's light or dark setting. The Dark theme switch in a menu chooses Light or Dark instead of System.">
                 <Choice label="Theme" value={prefs.theme} options={[["light", "Light"], ["dark", "Dark"], ["system", "System"]]} onChange={(v) => void set("theme", v)} />
               </Row>
-              <Row label="Toolbar" hint="The tools at the bottom of a board. Alt+3 hides and shows it there.">
+              <Row label="Toolbar" hint={`The tools at the bottom of a board. ${ACTIONS.toolbar.shortcut} hides and shows it there.`}>
                 <Choice label="Toolbar" value={prefs.toolbar} options={[["full", "Icons and labels"], ["compact", "Icons only"], ["hidden", "Hidden"]]} onChange={(v) => void set("toolbar", v)} />
               </Row>
               <Row label="Properties" hint="The style of what you select: a panel on the right, or a small bar beside the selection.">
                 <Choice label="Properties" value={prefs.properties} options={[["full", "Panel"], ["compact", "Bar only"], ["hidden", "Hidden"]]} onChange={(v) => void set("properties", v)} />
               </Row>
-              <Row label="Outline panel" hint="Everything written on a board, and its layers, on the left. Alt+1 hides and shows it there.">
+              <Row label={ACTIONS.leftPanel.label} hint={`Everything written on a board, and its layers, on the left. ${ACTIONS.leftPanel.shortcut} hides and shows it there.`}>
                 <Toggle label="Outline panel" on={prefs.outline} onChange={(v) => void set("outline", v)} />
               </Row>
               <Row label="Reduce motion" hint="Menus and panels appear without animating.">
@@ -163,20 +182,6 @@ export default function SettingsPage() {
             </Section>
 
             <Section id="drawing" title="Drawing" lead="What new shapes and text start as. Restyling a shape never changes these.">
-              {Object.keys(prefs.newStyles).length > 0 && (
-                <Row label="Styles you chose on a board" hint={`New ${NEW_KINDS.filter((k) => prefs.newStyles[k]).map((k) => KIND_NAMES[k]).join(", ")} start with a style you gave them with “Use for new…”. The settings below don't change it: reset it here, or on a board.`}>
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      const was = prefs;
-                      await set("newStyles", {}, "New shapes and text start as set below.");
-                      setBefore(was);
-                    }}
-                  >
-                    Reset
-                  </Button>
-                </Row>
-              )}
               <Row label="Style" hint="Hand-drawn lines, or clean ones.">
                 <Choice label="Style" value={prefs.style} options={[["sketch", "Sketch"], ["clean", "Clean"]]} onChange={(v) => void set("style", v)} />
               </Row>
@@ -184,16 +189,53 @@ export default function SettingsPage() {
                 <Choice label="Line weight" value={prefs.strokeWidth} options={[[1, "Fine"], [2, "Medium"], [4, "Heavy"]]} onChange={(v) => void set("strokeWidth", v)} />
               </Row>
               <Row label="Typeface">
-                <Choice label="Typeface" value={prefs.fontFamily} options={[[5, "Hand"], [6, "Sans"], [8, "Mono"]]} onChange={(v) => void set("fontFamily", v)} />
+                <Select label="Typeface" value={prefs.fontFamily} options={[...FACES, ...MORE_FACES].map((f) => [f.id, f.name])} onChange={(v) => void set("fontFamily", Number(v))} />
               </Row>
               <Row label="Text size">
                 <Choice label="Text size" value={prefs.fontSize} options={[[16, "Caption"], [20, "Body"], [28, "Heading"], [36, "Title"]]} onChange={(v) => void set("fontSize", v)} />
               </Row>
-              <Row label="Keep the tool after drawing" hint="Draw one shape after another without picking the tool again. Each shape still ends when you let go.">
-                <Toggle label="Keep the tool after drawing" on={prefs.keepTool} onChange={(v) => void set("keepTool", v)} />
+              <Row label={ACTIONS.keepTool.label} hint="Draw one shape after another without picking the tool again. Each shape still ends when you let go.">
+                <Toggle label={ACTIONS.keepTool.label} on={prefs.keepTool} onChange={(v) => void set("keepTool", v)} />
               </Row>
               <Row label="Hints" hint="Short tips on an empty board and while drawing an arrow point by point.">
                 <Toggle label="Hints" on={prefs.hints} onChange={(v) => void set("hints", v)} />
+              </Row>
+            </Section>
+
+            <Section id="toolbar" title="Toolbar and shapes" lead="Your tools and shapes, the same on every board. You can also change these on a board: right-click the toolbar, or open the shape picker.">
+              <Row label="Set up the toolbar for" hint={`${PRESETS.find((p) => p.id === preset)?.hint ?? "The arrangement you made yourself."} An arrangement of your own is kept when you pick another.`}>
+                <Select
+                  label="Set up the toolbar for"
+                  value={preset}
+                  options={[...PRESETS.map((p): [string, string] => [p.id, p.name]), ...(preset === "own" || prefs.ownWorkspace ? [["own", "Your own"] as [string, string]] : [])]}
+                  onChange={(v) => void change(takeWorkspace(prefs, v as PresetId | "own"))}
+                />
+              </Row>
+              <Row label="First shape" hint="What the toolbar's shapes button draws when a board opens.">
+                <Select label="First shape" value={prefs.firstShape} options={SHAPES.map((d) => [d.id, d.label])} onChange={(v) => void set("firstShape", v)} />
+              </Row>
+              <Row label="Favourite shapes" hint={prefs.favouriteShapes.flatMap((id) => shapeById(id)?.label ?? []).join(", ") || "None yet. The star beside a shape in the shape picker adds it."}>
+                {prefs.favouriteShapes.length > 0 && (
+                  <Button size="sm" onClick={() => void clear({ favouriteShapes: [] }, "Your favourite shapes are cleared.")}>
+                    Clear
+                  </Button>
+                )}
+              </Row>
+              <Row
+                label="Styles you gave new shapes"
+                hint={
+                  styled.length
+                    ? `New ${styled.map((k) => KIND_NAMES[k]).join(", ")} start with a style you gave them on a board, whatever Drawing says above.`
+                    : "None yet. Select something on a board and use “Use for new…” in its panel."
+                }
+              >
+                <div className="flex flex-wrap gap-1.5">
+                  {styled.map((k) => (
+                    <Button key={k} size="sm" onClick={() => void clear({ newStyles: withNewStyle(prefs.newStyles, k, {}) }, `New ${KIND_NAMES[k]} start as set under Drawing.`)}>
+                      Reset {KIND_NAMES[k]}
+                    </Button>
+                  ))}
+                </div>
               </Row>
             </Section>
 
@@ -278,10 +320,38 @@ function Choice<T extends string | number>({ label, value, options, onChange }: 
   );
 }
 
-/** A new board as your settings make it: its background, its grid, a line in your style. */
+function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange(v: string): void }) {
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="field h-9 cursor-pointer rounded-[8px] px-2.5 text-[14px]">
+      {options.map(([v, name]) => (
+        <option key={v} value={v}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Loads a typeface for the preview, under a name of its own. */
+function usePreviewFace(id: number) {
+  const family = `Preview ${id}`;
+  useEffect(() => {
+    const face = new FontFace(family, `url("${faceFile(id)}")`);
+    document.fonts.add(face);
+    face.load().catch(() => {}); // The page's own face stands in.
+  }, [id, family]);
+  return family;
+}
+
+const DASH: Record<string, string> = { dashed: "8 7", dotted: "1.5 6" };
+/** The line of a new thing, as an SVG draws it. */
+const lineOf = (p: Pen) => ({ stroke: p.strokeColor, strokeWidth: p.strokeWidth, strokeDasharray: DASH[p.strokeStyle], opacity: p.opacity / 100 });
+
+/** A new board as your settings make it: its background, its grid, and a shape, an arrow and a text as new ones start. */
 function BoardPreview({ prefs }: { prefs: Preferences }) {
   const step = prefs.gridSize * 0.9;
-  const wobble = prefs.style === "sketch";
+  const [shape, line, text] = [penFor(prefs, "shape"), penFor(prefs, "line"), penFor(prefs, "text")];
+  const family = usePreviewFace(text.fontFamily);
   return (
     <div className="py-4">
       <svg viewBox="0 0 560 120" role="img" aria-label="A new board with these settings" className="h-[120px] w-full rounded-[10px] border border-rule" style={{ background: prefs.background }}>
@@ -295,11 +365,11 @@ function BoardPreview({ prefs }: { prefs: Preferences }) {
             ))}
           </g>
         )}
-        <g fill="none" stroke="#1b1d23" strokeWidth={prefs.strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-          <path d={wobble ? "M60 34c40-2 80 1 120-1M58 34c1 18-1 36 1 54M60 88c40 1 80-1 121 1M180 33c-1 19 1 36 0 55" : "M60 34h120v54H60z"} />
-          <path d={wobble ? "M200 61c30 1 60-2 92 0M282 52l11 9-11 9" : "M200 61h92M282 52l10 9-10 9"} />
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path {...lineOf(shape)} fill={shape.backgroundColor === "transparent" ? "none" : shape.backgroundColor} d={shape.roughness ? "M60 34c40-2 80 1 120-1M58 34c1 18-1 36 1 54M60 88c40 1 80-1 121 1M180 33c-1 19 1 36 0 55" : "M60 34h120v54H60z"} />
+          <path {...lineOf(line)} d={line.roughness ? "M200 61c30 1 60-2 92 0M282 52l11 9-11 9" : "M200 61h92M282 52l10 9-10 9"} />
         </g>
-        <text x="320" y="68" fill="#1b1d23" fontSize={prefs.fontSize} fontFamily={prefs.fontFamily === 5 ? "Excalifont" : prefs.fontFamily === 8 ? "Comic Shanns, monospace" : "Nunito"}>
+        <text x="320" y="68" fill={text.strokeColor} opacity={text.opacity / 100} fontSize={text.fontSize} fontFamily={`"${family}", sans-serif`}>
           New idea
         </text>
       </svg>
