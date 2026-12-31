@@ -22,11 +22,12 @@ import { Icon } from "@/ui/icons";
 import { menuItemClass } from "@/ui/menu";
 import { previewPath, SHAPES, shapeById, type ShapeCategory, type ShapeDef } from "../shapes";
 import { reorder, toggled } from "../toolbar";
+import { TOOLS } from "./tools";
 import { offerUndo } from "./undo-notice";
 
 /** The engine's own tools for its native shapes; everything else is drawn as "shape:<id>". */
 const ENGINE = new Set(["rectangle", "diamond", "ellipse"]);
-const KEYS: Record<string, string> = { rectangle: "R", diamond: "D", ellipse: "O" };
+const KEYS: Record<string, string> = Object.fromEntries([TOOLS.rectangle, TOOLS.diamond, TOOLS.ellipse].map((t) => [t.type, t.key]));
 export const toolOf = (def: ShapeDef) => (ENGINE.has(def.id) ? def.id : `shape:${def.id}`);
 const defOfTool = (tool: string) => (tool.startsWith("shape:") ? shapeById(tool.slice(6)) : ENGINE.has(tool) ? shapeById(tool) : undefined);
 
@@ -42,7 +43,7 @@ const readRecent = (): string[] => {
 };
 
 /** A shape drawn small, from the same outline the board draws. */
-export function ShapeGlyph({ def, size = 20, stroke = 1.6 }: { def: ShapeDef; size?: number; stroke?: number }) {
+function ShapeGlyph({ def, size = 20, stroke = 1.6 }: { def: ShapeDef; size?: number; stroke?: number }) {
   const room = size - 4;
   const k = room / Math.max(...def.size);
   const [w, h] = [def.size[0] * k, def.size[1] * k];

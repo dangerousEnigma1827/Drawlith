@@ -4,8 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Keys } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 
-export type CommandGroup = "Tools" | "Edit" | "View" | "Layout" | "Board";
-const ORDER: CommandGroup[] = ["Tools", "Edit", "View", "Layout", "Board"];
+export type CommandGroup = "Tools" | "Edit" | "View" | "Layout" | "Board" | "Shapes";
+const ORDER: CommandGroup[] = ["Tools", "Edit", "View", "Layout", "Board", "Shapes"];
 
 export interface Command {
   id: string;

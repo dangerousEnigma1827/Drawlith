@@ -2,7 +2,7 @@
 
 import { Fragment, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button as AriaButton, Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, SubmenuTrigger, TooltipTrigger, type PressEvent } from "react-aria-components";
-import { Keys, Tip } from "@/ui/button";
+import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import { menuItemClass, MenuRow } from "@/ui/menu";
 import type { ToolSlot } from "@/lib/preferences";
@@ -10,29 +10,8 @@ import { CustomizeToolbar } from "./customize-toolbar";
 import { isShapeTool, ShapeFamily, ShapesMenu } from "./shape-picker";
 import type { Dock } from "../toolbar";
 import type { TrayLayout } from "../layout";
-
-export type Tool = { type: string; icon: IconName; label: string; key: string; hint: string };
-
-export const TOOLS = {
-  selection: { type: "selection", icon: "select", label: "Select", key: "V", hint: "Click to select, drag to move. Drag on empty space to select an area." },
-  hand: { type: "hand", icon: "hand", label: "Hand", key: "H", hint: "Drag to move around the board. Holding Space does the same." },
-  rectangle: { type: "rectangle", icon: "rectangle", label: "Rectangle", key: "R", hint: "Drag to draw. Hold Shift for a square." },
-  diamond: { type: "diamond", icon: "diamond", label: "Diamond", key: "D", hint: "Drag to draw a decision or a milestone." },
-  ellipse: { type: "ellipse", icon: "ellipse", label: "Ellipse", key: "O", hint: "Drag to draw. Hold Shift for a circle." },
-  arrow: { type: "arrow", icon: "arrow", label: "Arrow", key: "A", hint: "Drag between shapes to connect them; it follows when they move. Hold Shift for exact angles." },
-  line: { type: "line", icon: "line", label: "Line", key: "L", hint: "Drag to draw a line. Click point by point for a path. Hold Shift for exact angles." },
-  freedraw: { type: "freedraw", icon: "draw", label: "Draw", key: "P", hint: "Draw freehand. A pen's pressure is kept." },
-  highlighter: { type: "highlighter", icon: "highlighter", label: "Highlighter", key: "G", hint: "A translucent marker for picking out text and parts of a diagram. Freehand or straight." },
-  text: { type: "text", icon: "text", label: "Text", key: "T", hint: "Click anywhere to type. Double-click a shape to label it." },
-  textbox: { type: "textbox", icon: "textbox", label: "Text box", key: "B", hint: "A box to write in. It grows as you type; drag its sides for width." },
-  richtext: { type: "richtext", icon: "docPage", label: "Rich text", key: "M", hint: "A block of formatted writing: headings, lists, checklists, code. Width is yours; it grows as you write." },
-  code: { type: "code", icon: "code", label: "Code block", key: "", hint: "A code block: syntax highlighting, indentation kept, a language of your choice." },
-  sticky: { type: "sticky", icon: "note", label: "Note", key: "N", hint: "A sticky note in the middle of your view, ready to type on. Double-click a note to edit it." },
-  frame: { type: "frame", icon: "frame", label: "Frame", key: "F", hint: "Draw a named area or pick a ready size. Frames are the slides when you present and the pages of a PDF." },
-  image: { type: "image", icon: "image", label: "Image", key: "9", hint: "Insert a picture from your device. You can also paste or drop one." },
-  eraser: { type: "eraser", icon: "eraser", label: "Eraser", key: "E", hint: "Drag across anything to erase it." },
-  laser: { type: "laser", icon: "laser", label: "Laser", key: "K", hint: "Point at things while others watch. The trail fades." },
-} satisfies Record<string, Tool>;
+import { ACTIONS } from "./actions";
+import { nameOf, TOOLS, type Tool } from "./tools";
 
 const LINES = [TOOLS.arrow, TOOLS.line];
 const TEXTS = [TOOLS.text, TOOLS.textbox, TOOLS.richtext, TOOLS.code];
@@ -190,14 +169,14 @@ export function ToolTray({
                 </SubmenuTrigger>
               ) : (
                 MEMBERS[s].map((t) => (
-                  <MenuItem key={t.type} id={t.type} textValue={t.label} className={menuItemClass()}>
-                    <MenuRow label={t.label} icon={t.icon} shortcut={t.key} checked={t.type === tool ? true : undefined} />
+                  <MenuItem key={t.type} id={t.type} textValue={nameOf(t)} className={menuItemClass()}>
+                    <MenuRow label={nameOf(t)} icon={t.icon} shortcut={t.key} checked={t.type === tool ? true : undefined} />
                   </MenuItem>
                 ))
               ),
             )}
-            <MenuItem id="lock" textValue="Keep tool after drawing" className={menuItemClass()}>
-              <MenuRow label="Keep tool after drawing" icon={locked ? "lock" : "unlock"} checked={locked} />
+            <MenuItem id="lock" textValue={ACTIONS.keepTool.label} className={menuItemClass()}>
+              <MenuRow label={`${ACTIONS.keepTool.label} (this visit)`} shortcut={ACTIONS.keepTool.shortcut} icon={locked ? "lock" : "unlock"} checked={locked} />
             </MenuItem>
             {penDetected && (
               <MenuItem id="pen" textValue="Draw only with the pen" className={menuItemClass()}>
@@ -226,7 +205,7 @@ export function ToolTray({
                   </>
                 ) : null}
                 <MenuItem id="layout:hidden" textValue="Hide toolbar" className={menuItemClass()}>
-                  <MenuRow label="Hide toolbar" icon="eye" shortcut="Alt+3" />
+                  <MenuRow label="Hide toolbar" icon="eye" shortcut={ACTIONS.toolbar.shortcut} />
                 </MenuItem>
               </MenuSection>
             )}
@@ -249,7 +228,7 @@ export function ToolTray({
                 >
                   <Icon name={next === "full" ? "next" : "back"} size={16} />
                 </AriaButton>
-                <Tip placement="top" title={label} hint="More layouts are under More. Alt+3 hides or shows the toolbar." />
+                <Tip placement="top" title={label} hint={`More layouts are under More. ${ACTIONS.toolbar.shortcut} hides or shows the toolbar.`} />
               </TooltipTrigger>
             );
           })()}
@@ -285,12 +264,12 @@ const face = (on: boolean, labels: boolean) =>
 function TrayButton({ tool, on, locked, labels, onPress }: { tool: Tool; on: boolean; locked: boolean; labels: boolean; onPress(e: PressEvent): void }) {
   return (
     <TooltipTrigger delay={350} closeDelay={0}>
-      <AriaButton aria-label={tool.label} aria-pressed={on} aria-keyshortcuts={tool.key} onPress={onPress} className={face(on, labels)}>
+      <AriaButton aria-label={tool.label} aria-pressed={on} aria-keyshortcuts={tool.key || undefined} onPress={onPress} className={face(on, labels)}>
         <Icon name={tool.icon} />
         {labels && <span className="text-[13px] leading-4 font-medium">{tool.label}</span>}
         {locked && <Icon name="lock" size={12} strokeWidth={2.2} className="absolute bottom-1 left-1" />}
       </AriaButton>
-      <Tip placement="top" title={tool.label} hint={tool.hint} shortcut={tool.key} />
+      <Tip placement="top" title={nameOf(tool)} hint={tool.hint} shortcut={tool.key} />
     </TooltipTrigger>
   );
 }
@@ -352,9 +331,4 @@ function Family({
       </MenuTrigger>
     </div>
   );
-}
-
-/** Used by the empty-board hint so the keys it mentions match the tray. */
-export function ToolKey({ type }: { type: keyof typeof TOOLS }) {
-  return <Keys combo={TOOLS[type].key} />;
 }

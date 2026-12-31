@@ -11,7 +11,7 @@ import { canFit, modeOf, spills, type FitMode } from "../autosize";
 import { isNoteDecoration, NOTE_COLORS, selectedNote } from "../sticky-note";
 import { canRound } from "../finish";
 import { isTextBox, selectedContainer } from "../containers";
-import { ALT, MOD, SHIFT } from "./keys";
+import { ACTIONS, type Action, type ActionName } from "./actions";
 import { lookOf, textLookOf } from "../look";
 import { SavedStyles, TextStyles } from "./style-roller";
 import { changePreferences, readPreferences, usePreferences, type NewKind } from "@/lib/preferences";
@@ -27,7 +27,7 @@ import { CornerControl, OpacityControl } from "./finish-controls";
 import { LineSpacingControl, MoreTypefaces, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
 import { SpacingControls } from "./spacing-controls";
-import { isCodeOnly, isRichBlock, richOf } from "@/features/docs/rich-flatten";
+import { nameOfElement, oneShape, TYPE_NAMES } from "../element-name";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
 import { huesOf, useBoardPalette, type Hue } from "../palette";
 import { ComponentControls } from "./component-controls";
@@ -63,21 +63,6 @@ const WITH_LINE = new Set(["rectangle", "diamond", "ellipse", "freedraw", "arrow
 const WITH_LINE_STYLE = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "embeddable", "iframe"]);
 const WITH_CORNERS = new Set(["rectangle", "diamond", "line", "image", "embeddable", "iframe"]);
 export const DRAWING_TOOLS = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text"]);
-const TYPE_NAMES: Record<string, string> = {
-  rectangle: "Rectangle",
-  diamond: "Diamond",
-  ellipse: "Ellipse",
-  arrow: "Arrow",
-  line: "Line",
-  freedraw: "Drawing",
-  text: "Text",
-  image: "Image",
-  frame: "Frame",
-  magicframe: "Frame",
-  embeddable: "Embed",
-  iframe: "Embed",
-};
-
 /** Value shared by every element, `null` when they differ, the pen's value when nothing is selected. */
 function common<T>(els: readonly ExcalidrawElement[], get: (e: ExcalidrawElement) => T | undefined, fallback: T): T | null {
   if (!els.length) return fallback;
@@ -341,7 +326,7 @@ export function StyleBar({
           {sel.length === 1 && sel[0].type === "image" && <Act icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />}
           {sel.length === 1 && sel[0].type === "image" && <Act icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />}
           {m.look && <Act icon="roller" label="Copy this style to others" onPress={() => run("drawlith:roller")} />}
-          <Act icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
+          <Act icon="duplicate" label="Duplicate" shortcut={ACTIONS.duplicateSelection.shortcut} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
             <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} newStyle={newStyle} />
@@ -422,11 +407,7 @@ export function PropertiesPanel({
     : oneShape(sel)
     ? shapeLabel(oneShape(sel)!)!
     : sel.length === 1
-      ? (sel[0].customData as { drawlithTextBox?: boolean } | undefined)?.drawlithTextBox
-        ? "Text box"
-        : isRichBlock(sel[0])
-          ? isCodeOnly(richOf(sel[0])!.doc) ? "Code block" : "Rich text"
-          : kinds[0]
+      ? nameOfElement(sel[0])
       : kinds.length === 1
         ? `${sel.length} ${kinds[0].toLowerCase()}s`
         : `${sel.length} items`;
@@ -445,16 +426,18 @@ export function PropertiesPanel({
       }}
       className="properties-content rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-rule pr-1.5 pl-4">
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
+      <header className="flex h-12 shrink-0 items-center border-b border-rule pr-1.5 pl-4 [&_button]:size-8">
+        <h2 title={title} className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-[18px] font-semibold">
+          {title}
+        </h2>
         {sel.length > 0 && !writing && (
           <>
-            {m.look && <PanelAct icon="roller" label="Copy this style to others" shortcut={`${MOD}${ALT}C`} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
-            <PanelAct icon="duplicate" label="Duplicate" shortcut={`${MOD}D`} onPress={() => run("duplicateSelection")} />
+            {m.look && <PanelAct icon="roller" label="Copy this style to others" shortcut={ACTIONS.copyStyles.shortcut} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
+            <PanelAct icon="duplicate" label="Duplicate" shortcut={ACTIONS.duplicateSelection.shortcut} onPress={() => run("duplicateSelection")} />
             <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           </>
         )}
-        <PanelAct icon="minus" label="Minimize properties" shortcut={`${ALT}2`} hint="Also puts the style bar away. A tab at the edge brings them back." onPress={onMinimize} />
+        <PanelAct icon="minus" label="Minimize properties" shortcut={ACTIONS.properties.shortcut} hint="Also puts the style bar away. A tab at the edge brings them back." onPress={onMinimize} />
         <PanelAct icon="close" label="Hide properties" hint="The style bar beside the selection stays. Bring the panel back from its last button." onPress={onHide} />
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
@@ -611,14 +594,6 @@ function HighlightControls({ m, run }: { m: Model; run: Run }) {
 }
 
 const CROP_HINT = "Drag the edges to choose the part that shows. Or double-click the picture.";
-
-/** The library shape a selection is, when it is exactly one (its outline and decoration). */
-function oneShape(sel: readonly ExcalidrawElement[]) {
-  const lead = sel.find((e) => shapeLabel(e));
-  if (!lead) return undefined;
-  const group = lead.groupIds[0];
-  return sel.length === 1 || (group && sel.every((e) => e.groupIds[0] === group)) ? lead : undefined;
-}
 
 export function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: string; hint: string; shortcut?: string; onPress(): void }) {
   return (
@@ -1012,6 +987,8 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
   const [draft, setDraft] = useState<string | null>(null);
   const v = value?.toLowerCase() ?? null;
   const hue = v ? hues.find((h) => h.shades.includes(v)) : undefined;
+  // Shown as chosen in one place only, though a shade can also be one of the named colours.
+  const chosen = colors.find(([c]) => c === v);
   const hex = v && /^#[0-9a-f]{6}$/.test(v) ? v : null;
   const custom = (c: string) => {
     const next = c.toLowerCase();
@@ -1034,7 +1011,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
       {hue && (
         <div className="space-y-1.5">
           <p className="text-[13px] text-muted">{hue.name} shades</p>
-          <SwatchRow label={`${hue.name} shades`} colors={hue.shades.map((c, i): Swatch => colors.find(([own]) => own === c) ?? [c, shadeName(hue.name, i)])} value={v} onPick={onPick} cols={4} />
+          <SwatchRow label={`${hue.name} shades`} colors={hue.shades.map((c, i): Swatch => colors.find(([own]) => own === c) ?? [c, shadeName(hue.name, i)])} value={chosen ? null : v} onPick={onPick} cols={4} />
         </div>
       )}
       {recent.length > 0 && (
@@ -1083,6 +1060,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
           </TooltipTrigger>
         )}
       </div>
+      {hex && chosen?.[2] && chosen[2].toLowerCase() !== hex && <p className="text-[13px] leading-[18px] text-muted">Kept as {hex.toUpperCase()}. The dark theme shows it lighter.</p>}
     </Section>
   );
 }
@@ -1135,9 +1113,12 @@ const HEADS: [string | null, string][] = [
   ["diamond_outline", "Open diamond"],
 ];
 
+/** Heads that the engine can draw and a file or an entity diagram may have, though they are not offered here. */
+const OTHER_HEADS: Record<string, string> = { dot: "Dot", crowfoot_one: "One", crowfoot_many: "Many", crowfoot_one_or_many: "One or many" };
+
 function Heads({ title, value, onPick, flip = false }: { title: string; value: string | null; onPick(v: string | null): void; flip?: boolean }) {
   return (
-    <Section title={title} value={HEADS.find(([v]) => v === value)?.[1] ?? "Mixed"}>
+    <Section title={title} value={HEADS.find(([v]) => v === value)?.[1] ?? OTHER_HEADS[value ?? ""] ?? "Mixed"}>
       <div role="group" aria-label={`${title} of arrow`} className="grid grid-cols-5 gap-1">
         {HEADS.map(([v, name]) => {
           const on = value === v;
@@ -1197,18 +1178,21 @@ function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selecte
   const many = selected.length > 1;
   const grouped = selected.some((e) => e.groupIds.length > 0);
   const locked = selected.every((e) => e.locked);
-  const row = (icon: IconName, label: string, action: () => void, shortcut?: string) => (
+  const row = (name: ActionName) => {
+    const { icon, label, shortcut } = ACTIONS[name];
+    return (
     <TooltipTrigger key={label} delay={500} closeDelay={0}>
       <AriaButton
         aria-label={label}
-        onPress={action}
+        onPress={() => run(name)}
         className="grid h-9 place-items-center rounded-[7px] bg-paper-2 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
       >
-        <Icon name={icon} size={18} />
+        <Icon name={icon!} size={18} />
       </AriaButton>
       <Tip placement="top" title={label} shortcut={shortcut} />
     </TooltipTrigger>
-  );
+    );
+  };
   const item = (icon: IconName, label: string, action: () => void, shortcut?: string) => (
     <AriaButton
       key={label}
@@ -1220,38 +1204,39 @@ function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selecte
       {shortcut && <span className="text-[13px] text-muted">{shortcut}</span>}
     </AriaButton>
   );
+  const known = (name: ActionName, { icon, label, shortcut }: Action = ACTIONS[name]) => item(icon!, label, () => run(name), shortcut);
   return (
     <>
       <Section title="Layer">
         <div className="grid grid-cols-4 gap-1">
-          {row("backmost", "Send to back", () => run("sendToBack"), `${MOD}${SHIFT}[`)}
-          {row("backward", "Send backward", () => run("sendBackward"), `${MOD}[`)}
-          {row("forward", "Bring forward", () => run("bringForward"), `${MOD}]`)}
-          {row("front", "Bring to front", () => run("bringToFront"), `${MOD}${SHIFT}]`)}
+          {row("sendToBack")}
+          {row("sendBackward")}
+          {row("bringForward")}
+          {row("bringToFront")}
         </div>
       </Section>
       {many && (
         <Section title="Align">
           <div className="grid grid-cols-4 gap-1">
-            {row("alignLeft", "Align left edges", () => run("alignLeft"))}
-            {row("alignCenterH", "Align centres", () => run("alignHorizontallyCentered"))}
-            {row("alignRight", "Align right edges", () => run("alignRight"))}
-            {selected.length > 2 ? row("distributeH", "Space evenly across", () => run("distributeHorizontally"), `${ALT}H`) : <span />}
-            {row("alignTop", "Align top edges", () => run("alignTop"))}
-            {row("alignCenterV", "Align middles", () => run("alignVerticallyCentered"))}
-            {row("alignBottom", "Align bottom edges", () => run("alignBottom"))}
-            {selected.length > 2 ? row("distributeV", "Space evenly down", () => run("distributeVertically"), `${ALT}V`) : <span />}
+            {row("alignLeft")}
+            {row("alignHorizontallyCentered")}
+            {row("alignRight")}
+            {selected.length > 2 ? row("distributeHorizontally") : <span />}
+            {row("alignTop")}
+            {row("alignVerticallyCentered")}
+            {row("alignBottom")}
+            {selected.length > 2 ? row("distributeVertically") : <span />}
           </div>
         </Section>
       )}
       <SpacingControls selected={selected} editingGroup={editingGroup} run={run} />
       <div className="-mx-2 border-t border-rule pt-2">
-        {many && !grouped && item("group", "Group", () => run("group"), `${MOD}G`)}
-        {grouped && item("ungroup", "Ungroup", () => run("ungroup"), `${MOD}${SHIFT}G`)}
-        {item("flipH", "Flip horizontally", () => run("flipHorizontal"), `${SHIFT}H`)}
-        {item("flipV", "Flip vertically", () => run("flipVertical"), `${SHIFT}V`)}
-        {!many && item("link", "Add link…", () => run("hyperlink"), `${MOD}K`)}
-        {item(locked ? "unlock" : "lock", locked ? "Unlock" : "Lock in place", () => run("toggleElementLock"), `${MOD}${SHIFT}L`)}
+        {many && !grouped && known("group")}
+        {grouped && known("ungroup")}
+        {known("flipHorizontal")}
+        {known("flipVertical")}
+        {!many && known("hyperlink")}
+        {known("toggleElementLock", locked ? { ...ACTIONS.toggleElementLock, icon: "unlock", label: "Unlock" } : undefined)}
         {item("palette", "Save style…", () => run("drawlith:saveStyle"))}
         {newStyle && item(newStyle.icon, newStyle.label, newStyle.act)}
         {item("library", "Add to library", () => {

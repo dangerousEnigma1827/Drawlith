@@ -21,7 +21,7 @@ import { InlineRename } from "@/ui/inline-rename";
 import { Mark } from "@/ui/wordmark";
 import { troubleOf } from "../save-notice";
 import { Presence, SyncState } from "../sync-pill";
-import { ALT, MOD, SHIFT } from "./keys";
+import { ACTIONS } from "./actions";
 
 /** A floating instrument: dark, compact, sitting on the canvas. */
 export function Instrument({
@@ -114,7 +114,8 @@ export function BoardChip({
               size={16}
               className="text-on-inst-muted group-hover:text-on-inst"
             />
-            <Mark size={24} />
+            {/* A phone gives the room to the name. */}
+            {!narrow && <Mark size={24} />}
           </Link>
           <Tip
             placement="bottom"
@@ -147,7 +148,7 @@ export function BoardChip({
           {page}
         </>
       )}
-      {onFold && <Fold open={!collapsed} what="top left bar" hint="Keeps the way back to your boards." tooltip="bottom" toward="left" onPress={onFold} />}
+      {onFold && <Fold open={!collapsed} what="top left bar" hint="Keeps the way back to your boards." shortcut={ACTIONS.boardBar.shortcut} tooltip="bottom" toward="left" onPress={onFold} />}
     </Instrument>
   );
 }
@@ -281,12 +282,14 @@ export function BoardActions({
       {onShare && (narrow || open) && (
         <AriaButton
           onPress={onShare}
-          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-cobalt px-3.5 text-[14px] font-semibold text-on-cobalt outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-cobalt-hover"
+          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-cobalt px-3.5 text-[14px] font-semibold text-on-cobalt max-[430px]:w-9 max-[430px]:justify-center max-[430px]:px-0 outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-cobalt-hover"
+          aria-label="Share"
         >
-          Share
+          <Icon name="user" size={18} className="min-[431px]:hidden" />
+          <span className="max-[430px]:hidden">Share</span>
         </AriaButton>
       )}
-      {!narrow && onFold && <Fold open={open} what="top right bar" hint="Keeps the save state and the menu, which then holds the rest." shortcut={`${ALT}4`} tooltip="bottom" toward="right" onPress={onFold} />}
+      {!narrow && onFold && <Fold open={open} what="top right bar" hint="Keeps the save state and the menu, which then holds the rest." shortcut={ACTIONS.topBar.shortcut} tooltip="bottom" toward="right" onPress={onFold} />}
     </Instrument>
   );
 }
@@ -323,8 +326,8 @@ export function ViewControls({
 }) {
   const history = canEdit && (
     <>
-      <IconButton tone="inst" icon="undo" label="Undo" shortcut={`${MOD}Z`} tooltip="top" size={36} onPress={() => run("undo")} />
-      <IconButton tone="inst" icon="redo" label="Redo" shortcut={`${MOD}${SHIFT}Z`} tooltip="top" size={36} onPress={() => run("redo")} />
+      <IconButton tone="inst" icon="undo" label="Undo" shortcut={ACTIONS.undo.shortcut} tooltip="top" size={36} onPress={() => run("undo")} />
+      <IconButton tone="inst" icon="redo" label="Redo" shortcut={ACTIONS.redo.shortcut} tooltip="top" size={36} onPress={() => run("redo")} />
     </>
   );
   return (
@@ -342,7 +345,7 @@ export function ViewControls({
             tone="inst"
             icon="minus"
             label="Zoom out"
-            shortcut={`${MOD}−`}
+            shortcut={ACTIONS.zoomOut.shortcut}
             tooltip="top"
             size={36}
             onPress={() => run("zoomOut")}
@@ -374,12 +377,12 @@ export function ViewControls({
             >
               {!open && (
                 <MenuItem id="zoomIn" textValue="Zoom in" className={menuItemClass()}>
-                  <MenuRow label="Zoom in" icon="plus" shortcut={`${MOD}+`} />
+                  <MenuRow label="Zoom in" icon="plus" shortcut={ACTIONS.zoomIn.shortcut} />
                 </MenuItem>
               )}
               {!open && (
                 <MenuItem id="zoomOut" textValue="Zoom out" className={menuItemClass()}>
-                  <MenuRow label="Zoom out" icon="minus" shortcut={`${MOD}−`} />
+                  <MenuRow label="Zoom out" icon="minus" shortcut={ACTIONS.zoomOut.shortcut} />
                 </MenuItem>
               )}
               <MenuItem
@@ -390,7 +393,7 @@ export function ViewControls({
                 <MenuRow
                   label="Fit everything"
                   icon="fit"
-                  shortcut={`${SHIFT}1`}
+                  shortcut={ACTIONS.zoomToFit.shortcut}
                 />
               </MenuItem>
               <MenuItem
@@ -401,7 +404,7 @@ export function ViewControls({
                 <MenuRow
                   label="Fit selection"
                   icon="select"
-                  shortcut={`${SHIFT}2`}
+                  shortcut={ACTIONS.zoomToFitSelection.shortcut}
                 />
               </MenuItem>
               <MenuItem
@@ -412,7 +415,7 @@ export function ViewControls({
                 <MenuRow
                   label="Zoom to 100%"
                   icon="search"
-                  shortcut={`${SHIFT}0`}
+                  shortcut={ACTIONS.resetZoom.shortcut}
                 />
               </MenuItem>
               <Separator className="mx-2.5 my-1 border-t border-rule" />
@@ -442,7 +445,7 @@ export function ViewControls({
               {!open && <Separator className="mx-2.5 my-1 border-t border-rule" />}
               {!open && (
                 <MenuItem id="outline" textValue="Outline and layers" className={menuItemClass()}>
-                  <MenuRow label="Outline and layers" icon="outline" shortcut={`${ALT}1`} checked={outlineOpen} />
+                  <MenuRow label="Outline and layers" icon="outline" shortcut={ACTIONS.leftPanel.shortcut} checked={outlineOpen} />
                 </MenuItem>
               )}
               {!open && (
@@ -458,13 +461,13 @@ export function ViewControls({
             tone="inst"
             icon="plus"
             label="Zoom in"
-            shortcut={`${MOD}+`}
+            shortcut={ACTIONS.zoomIn.shortcut}
             tooltip="top"
             size={36}
             onPress={() => run("zoomIn")}
           />
         )}
-        <Fold open={open} what="zoom controls" hint="Keeps undo, redo and the zoom, whose menu holds the rest." shortcut={`${ALT}5`} tooltip="top" toward="left" onPress={onFold} />
+        <Fold open={open} what="zoom controls" hint="Keeps undo, redo and the zoom, whose menu holds the rest." shortcut={ACTIONS.zoomBar.shortcut} tooltip="top" toward="left" onPress={onFold} />
       </Instrument>
       {open && <Instrument label="Outline and help">
         <IconButton
@@ -472,7 +475,7 @@ export function ViewControls({
           icon="outline"
           label="Outline"
           hint="Everything written on the board, in order, and its layers."
-          shortcut={`${ALT}1`}
+          shortcut={ACTIONS.leftPanel.shortcut}
           on={outlineOpen}
           tooltip="top"
           size={36}

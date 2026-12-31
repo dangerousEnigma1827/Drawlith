@@ -31,7 +31,9 @@ import { useTheme } from "@/lib/theme";
 import { readPreferences, usePreferences } from "@/lib/preferences";
 import { installDarkCanvas, isLightFill, paperUnder } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
-import { isShapeLabel, keepBoxesHidden, shapeById, takesFill, withSides } from "./shapes";
+import { toolOf } from "./chrome/shape-picker";
+import { nameOfSelection } from "./element-name";
+import { isShapeLabel, keepBoxesHidden, shapeById, SHAPES, takesFill, withSides } from "./shapes";
 import { changeFill, type FillChange } from "./fill";
 import { DEFAULT_HIGHLIGHTER, highlighterAppState, resizeHighlights, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { download } from "@/lib/download";
@@ -74,7 +76,7 @@ import { setFinish, type Finish } from "./finish-switch";
 import { setFx, type FxChange } from "./fx-actions";
 import { replaceImage } from "./replace-image";
 import { Presenter } from "./chrome/present";
-import { TOOLS } from "./chrome/tool-tray";
+import { nameOf, TOOLS, type Tool } from "./chrome/tools";
 import { uploadThumbnail, type SceneSnapshot } from "./thumbnail";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
@@ -109,7 +111,7 @@ import { SaveNotice, useSaveNotice } from "./save-notice";
 import { PageSwitch } from "@/features/pages/page-navigator";
 import { usePages } from "@/features/pages/pages-context";
 import { ShortcutsDialog } from "./chrome/shortcuts-dialog";
-import { ALT, MOD, SHIFT } from "./chrome/keys";
+import { ACTIONS, type ActionName } from "./chrome/actions";
 
 export type SceneRole = "owner" | "editor" | "viewer";
 
@@ -185,6 +187,9 @@ export default function BoardEditor(props: BoardEditorProps) {
   const canEdit = role !== "viewer";
   // A guest's own new board lives on this device until they sign in (see adoptGuestDrafts).
   const guestDraft = me.isGuest && isNew;
+  // Both are the server's, which a draft hasn't reached.
+  const canShare = role === "owner" && !guestDraft;
+  const hasVersions = canEdit && !guestDraft;
   const router = useRouter();
   const [theme, setTheme] = useTheme();
   const narrow = useMedia("(max-width: 899px)");
@@ -888,7 +893,8 @@ export default function BoardEditor(props: BoardEditorProps) {
     [props, boardSync, onBoardPage],
   );
 
-  const run = useCallback((action: string, value?: unknown) => void engine?.run(action, value), [engine]);
+  /** An action of the engine's own. Drawlith's (`drawlith:…`) are runStyle's, and don't compile here. */
+  const run = useCallback(<A extends string>(action: A extends `drawlith:${string}` ? never : A, value?: unknown) => void engine?.run(action, value), [engine]);
   /**
    * Styling a selection changes only that selection. Excalidraw would also make it the style of
    * every shape drawn next; we put the next-shape style back. With nothing selected, a choice is
@@ -1359,13 +1365,14 @@ export default function BoardEditor(props: BoardEditorProps) {
         setFindQuery("");
         setDialog("find");
       }
-      // Layout: Ctrl+\ (or Alt+Z) for Zen, Alt+1 to 5 for the left panel, the properties, the tools, the top right bar and the zoom controls.
+      // Layout: Ctrl+\ (or Alt+Z) for Zen, Alt+1 to 6 for the left panel, the properties, the tools, the top right bar, the zoom controls and the top left bar.
       else if ((mod && e.code === "Backslash") || (e.altKey && !mod && e.code === "KeyZ")) toggleZen();
       else if (e.altKey && !mod && e.code === "Digit1") setOutlineOpen((o) => !o);
       else if (e.altKey && !mod && e.code === "Digit2") togglePanel();
       else if (e.altKey && !mod && e.code === "Digit3") toggleTray();
       else if (e.altKey && !mod && !narrow && e.code === "Digit4") toggleTop();
       else if (e.altKey && !mod && !narrow && e.code === "Digit5") toggleView();
+      else if (e.altKey && !mod && !narrow && e.code === "Digit6") toggleBoard();
       else if (e.key === "F2" && !mod && !e.altKey) {
         if (role === "owner" && onBoardPage) setRenameRequest((n) => n + 1);
         else if (pages?.canEdit) pages.renamePage(sceneId);
@@ -1395,7 +1402,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, toggleTop, toggleView, narrow, setZen, role, onBoardPage, pages, sceneId, h, editContainer, roller]);
+  }, [canEdit, setTool, disarm, toggleZen, setOutlineOpen, togglePanel, toggleTray, toggleTop, toggleView, toggleBoard, narrow, setZen, role, onBoardPage, pages, sceneId, h, editContainer, roller]);
 
   /* eslint-disable react-hooks/refs -- these callbacks only run from the palette's event handlers, never during render */
   const commands = useMemo<Command[]>(() => {
@@ -1403,65 +1410,70 @@ export default function BoardEditor(props: BoardEditorProps) {
     let group: CommandGroup = "Tools";
     const add = (id: string, label: string, fn: () => void, icon?: Command["icon"], shortcut?: string, keywords?: string) =>
       list.push({ id, label, run: fn, icon, shortcut, keywords, group });
+    /** An action of the shared list, by its name there. Those that work on a selection say so when there is too little of it. */
+    const act = (name: ActionName, { fn, needs = 0, keywords }: { fn?: () => void; needs?: number; keywords?: string } = {}) => {
+      const a = ACTIONS[name];
+      add(name, a.label.replace(/…$/, ""), () => {
+        if (needs && Object.keys(h.api?.getAppState().selectedElementIds ?? {}).length < needs) {
+          return h.api?.setToast({ message: needs === 1 ? "Select something first." : `Select ${needs === 2 ? "two" : "three"} or more things first.`, duration: TOAST_MS.info, closable: true });
+        }
+        if (fn) fn();
+        else run(name);
+      }, a.icon, a.shortcut, keywords);
+    };
+    for (const t of Object.values(TOOLS) as Tool[]) if (canEdit || t.type === "hand" || t.type === "laser") add(`tool-${t.type}`, nameOf(t), () => setTool(t.type), t.icon, t.key, t.also);
     if (canEdit) {
-      const tools: [string, string, Command["icon"], string][] = [
-        ["selection", "Select", "select", "V"],
-        ["rectangle", "Rectangle", "rectangle", "R"],
-        ["diamond", "Diamond", "diamond", "D"],
-        ["ellipse", "Ellipse", "ellipse", "O"],
-        ["arrow", "Arrow", "arrow", "A"],
-        ["line", "Line", "line", "L"],
-        ["freedraw", "Draw", "draw", "P"],
-        ["highlighter", "Highlighter", "highlighter", "G"],
-        ["text", "Text", "text", "T"],
-        ["sticky", "Sticky note", "note", "N"],
-        ["textbox", "Text box", "textbox", "B"],
-        ["richtext", "Rich text", "docPage", "M"],
-        ["code", "Code block", "code", ""],
-        ["frame", "Frame", "frame", "F"],
-        ["image", "Insert image", "image", "9"],
-        ["eraser", "Eraser", "eraser", "E"],
-      ];
-      for (const [type, label, icon, key] of tools) add(`tool-${type}`, label, () => setTool(type), icon, key);
+      act("keepTool", { fn: () => engine?.app.toggleLock("ui"), keywords: "lock tool drawing several" });
       group = "Edit";
-      add("undo", "Undo", () => run("undo"), "undo", `${MOD}Z`);
-      add("redo", "Redo", () => run("redo"), "redo", `${MOD}${SHIFT}Z`);
-      add("select-all", "Select all", () => run("selectAll"), "select", `${MOD}A`);
-      add("duplicate", "Duplicate selection", () => run("duplicateSelection"), "duplicate", `${MOD}D`);
-      add("group", "Group selection", () => run("group"), "group", `${MOD}G`);
-      add("ungroup", "Ungroup", () => run("ungroup"), "ungroup", `${MOD}${SHIFT}G`);
-      add("add-library", "Add selection to library", () => run("addToLibrary"), "library");
-      add("delete", "Delete selection", () => run("deleteSelectedElements"), "trash", "Del");
-      add("open", "Open a file", () => fileInput.current?.click(), "open", `${MOD}O`);
+      act("undo");
+      act("redo");
+      act("selectAll");
+      act("duplicateSelection", { needs: 1, keywords: "selection copy" });
+      act("copyStyles", { needs: 1, keywords: "format painter look" });
+      act("pasteStyles", { needs: 1, keywords: "format painter look" });
+      act("toggleElementLock", { needs: 1, keywords: "unlock selection" });
+      act("hyperlink", { needs: 1, keywords: "url" });
+      act("addToLibrary", { needs: 1, keywords: "selection component save" });
+      act("deleteSelectedElements", { needs: 1, keywords: "selection remove" });
+      act("group", { needs: 2, keywords: "selection" });
+      act("ungroup", { needs: 1, keywords: "selection" });
+      for (const name of ["bringToFront", "bringForward", "sendBackward", "sendToBack"] as const) act(name, { needs: 1, keywords: "order layer above below" });
+      for (const name of ["alignLeft", "alignHorizontallyCentered", "alignRight", "alignTop", "alignVerticallyCentered", "alignBottom"] as const) act(name, { needs: 2, keywords: "arrange line up" });
+      for (const name of ["distributeHorizontally", "distributeVertically"] as const) act(name, { needs: 3, keywords: "distribute arrange spacing" });
+      for (const name of ["flipHorizontal", "flipVertical"] as const) act(name, { needs: 1, keywords: "mirror" });
+      act("open", { fn: () => fileInput.current?.click(), keywords: "import" });
+      group = "Shapes";
+      for (const d of SHAPES) {
+        const type = toolOf(d);
+        if (type.startsWith("shape:")) add(`tool-${type}`, d.label, () => setTool(type), "shapes", undefined, `shape ${d.category}`);
+      }
     }
-    group = "Tools";
-    add("pan", "Pan", () => setTool("hand"), "hand", "H", "move hand");
-    add("laser", "Laser pointer", () => setTool("laser"), "laser", "K");
     group = "View";
-    add("find", "Find on board", () => setDialog("find"), "search", `${MOD}F`, "search text");
-    if (canEdit) add("replace", "Find and replace", () => setDialog("replace"), "replace", `${MOD}H`, "change words rename");
-    add("zoom-in", "Zoom in", () => run("zoomIn"), "plus", `${MOD}+`);
-    add("zoom-out", "Zoom out", () => run("zoomOut"), "minus", `${MOD}−`);
-    add("zoom-reset", "Zoom to 100%", () => run("resetZoom"), "search", `${SHIFT}0`);
-    add("zoom-fit", "Fit everything", () => run("zoomToFit"), "fit", `${SHIFT}1`);
+    act("find", { fn: () => setDialog("find"), keywords: "search text" });
+    if (canEdit) act("replace", { fn: () => setDialog("replace"), keywords: "change words rename" });
+    act("zoomIn");
+    act("zoomOut");
+    act("resetZoom");
+    act("zoomToFit");
+    act("zoomToFitSelection", { needs: 1, keywords: "zoom" });
     add("home", "Go to start", () => void goHome(), "home", undefined, "home starting beginning view position");
     add("set-home", "Set starting view", () => void setHome(), "home", undefined, "home current opens position");
     if (hasHome) add("reset-home", "Reset starting view", () => void setHome(true), undefined, undefined, "home remove clear automatic position");
-    add("grid", "Show or hide grid", () => run("gridMode"), "grid", `${MOD}'`);
-    add("snap-grid", "Snap to grid on or off", toggleSnapToGrid, "magnet");
-    add("snap", "Snap to objects on or off", () => run("objectsSnapMode"), "magnet");
+    act("gridMode", { keywords: "hide lines" });
+    act("snapToGrid", { fn: toggleSnapToGrid, keywords: "on off magnet" });
+    act("objectsSnapMode", { keywords: "on off magnet guides" });
     add("theme", theme === "dark" ? "Switch to light theme" : "Switch to dark theme", () => setTheme(theme === "dark" ? "light" : "dark"), theme === "dark" ? "sun" : "moon", "dark mode appearance");
-    add("present", "Present frames", () => setPresenting(true), "present", undefined, "slides");
+    act("present", { fn: () => setPresenting(true), keywords: "slides" });
     group = "Layout";
-    add("zen", zen ? "Leave Zen mode" : "Zen mode: hide everything but the board", toggleZen, "eye", `${MOD}\\`, "focus distraction free hide ui fullscreen");
-    add("outline", outlineOpen ? "Hide the outline and layers" : "Show the outline and layers", () => setOutlineOpen((o) => !o), "outline", `${ALT}1`, "left panel sidebar contents");
+    add("zen", zen ? "Leave Zen mode" : "Zen mode: hide everything but the board", toggleZen, "eye", ACTIONS.zen.shortcut, "focus distraction free hide ui fullscreen");
+    add("outline", outlineOpen ? "Hide the outline and layers" : "Show the outline and layers", () => setOutlineOpen((o) => !o), "outline", ACTIONS.leftPanel.shortcut, "left panel sidebar contents");
     add("layers", "Show layers", () => {
       setLeftTab("layers");
       setOutlineOpen(true);
     }, "layers", undefined, "order hide lock rename z-index stack");
-    if (canEdit) add("panel", layout.panel === "hidden" ? "Show the properties panel" : "Hide the properties panel", togglePanel, "sliders", `${ALT}2`, "inspector style right sidebar");
+    if (canEdit) add("panel", layout.panel === "hidden" ? "Show the properties panel" : "Hide the properties panel", togglePanel, "sliders", ACTIONS.properties.shortcut, "inspector style right sidebar");
     if (canEdit && !narrow) add("panel-size", layout.panel === "full" ? "Properties: small bar by the selection" : "Properties: full panel on the right", () => setPanel(layout.panel === "full" ? "compact" : "full"), "sliders", undefined, "compact inspector");
-    add("tray", layout.tray === "hidden" ? "Show the toolbar" : "Hide the toolbar", toggleTray, "shapes", `${ALT}3`, "tools bottom tray");
+    add("tray", layout.tray === "hidden" ? "Show the toolbar" : "Hide the toolbar", toggleTray, "shapes", ACTIONS.toolbar.shortcut, "tools bottom tray");
     add("tray-full", "Toolbar: icons and labels", () => setTray("full"), "textLeft", undefined, "tray layout show labels expanded");
     add("tray-compact", "Toolbar: icons only", () => setTray("compact"), "shapes", undefined, "tray layout compact");
     if (canEdit)
@@ -1470,57 +1482,60 @@ export default function BoardEditor(props: BoardEditorProps) {
         setCustomizing(true);
       }, "sliders", undefined, "tools reorder pin hide restore show arrange workspace preset notes diagrams mathematics computer science");
     if (!narrow) {
-      add("top", layout.top ? "Collapse the top right bar" : "Expand the top right bar", toggleTop, "sidebar", `${ALT}4`, "minimize hide header share saved");
-      add("zoom-controls", layout.view ? "Collapse the zoom controls" : "Expand the zoom controls", toggleView, "fit", `${ALT}5`, "minimize hide undo view");
+      add("board-bar", layout.board ? "Collapse the top left bar" : "Expand the top left bar", toggleBoard, "sidebar", ACTIONS.boardBar.shortcut, "minimize hide header name pages back");
+      add("top", layout.top ? "Collapse the top right bar" : "Expand the top right bar", toggleTop, "sidebar", ACTIONS.topBar.shortcut, "minimize hide header share saved");
+      add("zoom-controls", layout.view ? "Collapse the zoom controls" : "Expand the zoom controls", toggleView, "fit", ACTIONS.zoomBar.shortcut, "minimize hide undo view");
     }
     group = "Board";
-    if (role === "owner" && onBoardPage) add("rename", "Rename board", () => setRenameRequest((n) => n + 1), "pen", "F2", "title name");
-    if (role === "owner") add("share", "Share board", () => setDialog("share"), "user", undefined, "invite link collaborate");
-    if (canEdit) add("history", "Version history", () => setDialog("history"), "history", undefined, "restore versions");
-    add("export", "Export", () => setDialog("export"), "export", `${MOD}${SHIFT}E`, "download png svg pdf");
-    add("copy-png", "Copy as PNG", () => run("copyAsPng"), "image", `${SHIFT}${ALT}C`);
+    if (pages) act("pages", { fn: () => pages.setNavigatorOpen(true), keywords: "navigator documents next previous" });
+    if (role === "owner" && onBoardPage) act("rename", { fn: () => setRenameRequest((n) => n + 1), keywords: "title name" });
+    if (canShare) add("share", "Share board", () => setDialog("share"), "user", undefined, "invite link collaborate");
+    if (hasVersions) act("history", { fn: () => setDialog("history"), keywords: "restore versions" });
+    act("export", { fn: () => setDialog("export"), keywords: "download png svg pdf" });
+    act("copyAsPng", { keywords: "picture image clipboard" });
     if (canEdit) {
       add("palette", "Change the board's colours", () => setDialog("palette"), "palette", undefined, "palette theme recolour");
+      for (const [c, n] of BACKGROUNDS) add(`bg:${c}`, `Background: ${n}`, () => run("changeViewBackgroundColor", { viewBackgroundColor: c }), "palette", undefined, "board colour paper");
       add("save-template", "Save this board as a template", () => setTemplating("board"), "library", undefined, "reuse");
       add("library", "Show or hide the library", toggleLibrary, "library");
       add("icons", "Add an icon", () => {
         setLibraryTab("icons");
         setLibraryOpen(true);
       }, "library", undefined, "symbol pictogram search");
-      add("polished", "Make it polished", () => run("drawlith:finish", "polished"), "palette", undefined, "clean neat straight finish selection board");
-      add("sketch", "Make it a sketch", () => run("drawlith:finish", "sketch"), "pen", undefined, "rough hand drawn draft finish selection board");
+      add("polished", "Make it polished", () => runStyle("drawlith:finish", "polished"), "palette", undefined, "clean neat straight finish selection board");
+      add("sketch", "Make it a sketch", () => runStyle("drawlith:finish", "sketch"), "pen", undefined, "rough hand drawn draft finish selection board");
       add("templates", "Start from a template", () => {
         setLibraryTab("templates");
         setLibraryOpen(true);
       }, "library", undefined, "flowchart mind map slides poster diagram");
     }
-    add("settings", "Settings", () => router.push("/settings"), "sliders", undefined, "preferences grid default theme");
-    add("shortcuts", "Keyboard shortcuts", () => setDialog("shortcuts"), "keyboard", "?", "keys help");
+    act("settings", { fn: () => router.push("/settings"), keywords: "preferences grid default theme" });
+    act("shortcuts", { fn: () => setDialog("shortcuts"), keywords: "keys help" });
     if (!me.isGuest) add("boards", "Go to all boards", () => router.push("/"), "boards", undefined, "dashboard home");
     return list;
-  }, [goHome, setHome, hasHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, layout.top, layout.view, togglePanel, setPanel, toggleTray, setTray, toggleTop, toggleView, narrow, onBoardPage]);
+  }, [h, engine, pages, toggleBoard, layout.board, goHome, setHome, hasHome, toggleSnapToGrid, canEdit, role, me.isGuest, theme, setTheme, setTool, run, runStyle, canShare, hasVersions, toggleLibrary, router, zen, toggleZen, outlineOpen, setOutlineOpen, setLeftTab, layout.panel, layout.tray, layout.top, layout.view, togglePanel, setPanel, toggleTray, setTray, toggleTop, toggleView, narrow, onBoardPage]);
   /* eslint-enable react-hooks/refs */
 
-  const canShare = role === "owner" && !guestDraft;
+  const entry = (name: ActionName) => ({ label: ACTIONS[name].label, icon: ACTIONS[name].icon, shortcut: ACTIONS[name].shortcut });
   const menuItems: MenuEntry[] = [
     // The folded top bar's buttons.
     ...(topFolded && canShare ? ([{ id: "share", label: "Share…", icon: "link" }] as const) : []),
-    ...(topFolded && canEdit && !guestDraft ? ([{ id: "history", label: "Version history", icon: "history" }] as const) : []),
-    ...(topFolded && !guestDraft && (canShare || canEdit) ? (["separator"] as const) : []),
+    ...(topFolded && hasVersions ? ([{ ...entry("history"), id: "history" }] as const) : []),
+    ...(topFolded && (canShare || hasVersions) ? (["separator"] as const) : []),
     ...(canEdit
       ? ([
-          { id: "open", label: "Open a file…", icon: "open", shortcut: `${MOD}O` },
-          { id: "image", label: "Insert an image…", icon: "image", shortcut: "9" },
+          { ...entry("open"), id: "open" },
+          { id: "image", label: "Insert an image…", icon: "image", shortcut: TOOLS.image.key },
         ] as const)
       : []),
-    { id: "export", label: "Export…", icon: "export", shortcut: `${MOD}${SHIFT}E` },
+    { ...entry("export"), id: "export" },
     "separator",
-    ...(pages ? ([{ id: "pages", label: "Pages", icon: "pages", shortcut: `${MOD}P` }] as const) : []),
-    { id: "outline", label: "Outline and layers", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
-    { id: "present", label: "Present frames", icon: "present" },
-    ...(role === "owner" && onBoardPage ? ([{ id: "rename", label: "Rename board", icon: "pen", shortcut: "F2" }] as const) : []),
-    { id: "find", label: "Find on board", icon: "search", shortcut: `${MOD}F` },
-    { id: "commands", label: "Search commands", icon: "command", shortcut: `${MOD}/` },
+    ...(pages ? ([{ ...entry("pages"), id: "pages" }] as const) : []),
+    { ...entry("leftPanel"), id: "outline", checked: outlineOpen },
+    { ...entry("present"), id: "present" },
+    ...(role === "owner" && onBoardPage ? ([{ ...entry("rename"), id: "rename" }] as const) : []),
+    { ...entry("find"), id: "find" },
+    { ...entry("commands"), id: "commands" },
     // The zoom menu has these where there is room for it.
     ...(narrow
       ? ([
@@ -1530,7 +1545,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         ] as const)
       : []),
     "separator",
-    ...(canEdit && narrow ? ([{ id: "history", label: "Version history", icon: "history" }] as const) : []),
+    ...(hasVersions && narrow ? ([{ ...entry("history"), id: "history" }] as const) : []),
     ...(canEdit
       ? ([
           {
@@ -1543,32 +1558,33 @@ export default function BoardEditor(props: BoardEditorProps) {
         ] as const)
       : []),
     { heading: "Grid on this board" },
-    { id: "grid", label: "Show grid", icon: "grid", shortcut: `${MOD}'`, checked: ui?.gridOn ?? false },
-    { id: "snap-grid", label: "Snap to grid", icon: "magnet", checked: snapToGrid },
+    { ...entry("gridMode"), id: "grid", checked: ui?.gridOn ?? false },
+    { ...entry("snapToGrid"), id: "snap-grid", checked: snapToGrid },
     "separator",
-    { id: "snap", label: "Snap to objects", icon: "magnet", shortcut: `${ALT}S`, checked: ui?.snapOn ?? false },
+    { ...entry("objectsSnapMode"), id: "snap", checked: ui?.snapOn ?? false },
     { id: "theme", label: "Dark theme", icon: "moon", checked: theme === "dark" },
     {
       id: "layout",
       label: "Layout",
       icon: "sidebar",
       submenu: [
-        { id: "zen", label: "Zen mode", icon: "eye", shortcut: `${MOD}\\`, checked: zen },
+        { ...entry("zen"), id: "zen", checked: zen },
         "separator",
-        { id: "outline", label: "Outline and layers", icon: "outline", shortcut: `${ALT}1`, checked: outlineOpen },
-        ...(canEdit ? ([{ id: "panel", label: "Properties panel", icon: "sliders", shortcut: `${ALT}2`, checked: layout.panel !== "hidden" }] as const) : []),
-        { id: "tray", label: "Toolbar", icon: "shapes", shortcut: `${ALT}3`, checked: layout.tray !== "hidden" },
+        { ...entry("leftPanel"), id: "outline", checked: outlineOpen },
+        ...(canEdit ? ([{ ...entry("properties"), id: "panel", checked: layout.panel !== "hidden" }] as const) : []),
+        { ...entry("toolbar"), id: "tray", checked: layout.tray !== "hidden" },
         { id: "tray-labels", label: "Toolbar labels", icon: "textLeft", checked: (layout.tray === "hidden" ? layout.lastTray : layout.tray) === "full" },
         ...(narrow
           ? []
           : ([
-              { id: "top", label: "Full top right bar", icon: "sidebar", shortcut: `${ALT}4`, checked: layout.top },
-              { id: "zoom-controls", label: "Full zoom controls", icon: "fit", shortcut: `${ALT}5`, checked: layout.view },
+              { ...entry("boardBar"), id: "board-bar", checked: layout.board },
+              { ...entry("topBar"), id: "top", checked: layout.top },
+              { ...entry("zoomBar"), id: "zoom-controls", checked: layout.view },
             ] as const)),
       ],
     },
     "separator",
-    { id: "settings", label: "Settings", icon: "sliders" },
+    { ...entry("settings"), id: "settings" },
     ...(me.isGuest ? [] : ([{ id: "boards", label: "All boards", icon: "boards" }] as const)),
   ];
   const onMenu = (id: string) => {
@@ -1583,6 +1599,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     else if (id === "zen") toggleZen();
     else if (id === "panel") togglePanel();
     else if (id === "tray") toggleTray();
+    else if (id === "board-bar") toggleBoard();
     else if (id === "top") toggleTop();
     else if (id === "zoom-controls") toggleView();
     // Labels on or off, and the toolbar shown so the change can be seen.
@@ -1681,7 +1698,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         )}
       </div>
 
-      {ui?.count === 0 && canEdit && !presenting && prefs.hints && <EmptyBoardHint narrow={narrow} />}
+      {ui?.count === 0 && canEdit && !presenting && prefs.hints && <EmptyBoardHint narrow={narrow} tray={zen ? "away" : layout.tray === "hidden" ? "hidden" : "shown"} />}
       {ui?.drawingPath && ui.tool !== "highlighter" && prefs.hints && (
         <p role="status" className="rise pointer-events-none fixed inset-x-0 top-16 z-30 mx-auto w-fit rounded-full bg-inst px-3.5 py-1.5 text-[13px] text-on-inst-muted shadow-inst">
           Click to add a bend. <span className="text-on-inst">Click a shape, double-click or press Enter</span> to finish.
@@ -1753,7 +1770,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             refocus(e);
           }}
           onShare={canShare ? () => setDialog("share") : undefined}
-          onHistory={canEdit && !guestDraft ? () => setDialog("history") : undefined}
+          onHistory={hasVersions ? () => setDialog("history") : undefined}
           onPresent={() => setPresenting(true)}
           menu={menuItems}
           onMenu={onMenu}
@@ -1805,7 +1822,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         </div>
         <div className="min-w-0">
         {layout.tray === "hidden" ? (
-          <RestoreTab label="Show the toolbar" shortcut={`${ALT}3`} onPress={toggleTray} />
+          <RestoreTab label="Show the toolbar" shortcut={ACTIONS.toolbar.shortcut!} onPress={toggleTray} />
         ) : (
         <ToolTray
           tool={ui?.tool ?? "selection"}
@@ -1838,7 +1855,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       {/* The properties were put away: a tab at the edge brings them back. */}
       {ready && canEdit && !zen && !libraryOpen && layout.panel === "hidden" && hasProperties && (
         <div className="pointer-events-none fixed top-1/2 right-0 z-30 -translate-y-1/2">
-          <RestoreTab side="right" label="Show the properties" shortcut={`${ALT}2`} onPress={(e) => { setPanelAside(false); togglePanel(); focusNext(e, "Minimize properties"); }} />
+          <RestoreTab side="right" label="Show the properties" shortcut={ACTIONS.properties.shortcut!} onPress={(e) => { setPanelAside(false); togglePanel(); focusNext(e, "Minimize properties"); }} />
         </div>
       )}
 
@@ -1852,7 +1869,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           >
             Zen mode
             <span className="flex items-center gap-1 text-on-inst">
-              Leave <Keys combo={`${MOD}\\`} tone="inst" />
+              Leave <Keys combo={ACTIONS.zen.shortcut!} tone="inst" />
             </span>
           </button>
         </div>
@@ -1981,37 +1998,38 @@ export default function BoardEditor(props: BoardEditorProps) {
 
 /** One short sentence for screen readers about the tool and the selection. */
 function announce(ui: EditorUi) {
-  const tool = (TOOLS as Record<string, { label: string }>)[ui.tool === "selection" ? "" : ui.tool]?.label;
-  if (tool) return `${tool} tool`;
-  const n = ui.selected.length;
-  if (!n) return "";
-  return n === 1 ? `${ui.selected[0].type === "freedraw" ? "drawing" : ui.selected[0].type} selected` : `${n} items selected`;
+  const tool = (TOOLS as Record<string, Tool>)[ui.tool === "selection" ? "" : ui.tool];
+  if (tool) return `${nameOf(tool)} tool`;
+  const name = nameOfSelection(ui.selected);
+  return name && `${name} selected`;
 }
 
 const UI_OPTIONS = { canvasActions: { toggleTheme: false, saveToActiveFile: false } } as const;
 
 /** A first-board nudge in the middle of the work; it disappears with the first shape. */
-function EmptyBoardHint({ narrow }: { narrow: boolean }) {
+function EmptyBoardHint({ narrow, tray }: { narrow: boolean; /** Away in Zen mode, where nothing else shows either. */ tray: "shown" | "hidden" | "away" }) {
+  const start =
+    tray === "away" ? "" : tray === "hidden" ? "The toolbar is hidden: the tab at the bottom brings it back." : narrow ? "Pick a tool below to start." : "Pick a tool from the toolbar below.";
   return (
     <div className="pointer-events-none fixed inset-0 z-10 grid place-items-center px-6">
       <div className="fade max-w-sm text-center">
         <p className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]">An empty board</p>
         <p className="mt-2 text-[15px] leading-[22px] text-muted">
-          {narrow ? "Pick a tool below to start." : "Pick a tool from the tray below, or press a key:"}
+          {narrow ? start : start ? `${start} Or press a key:` : "Press a key:"}
         </p>
         {!narrow && (
           <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[14px] text-muted">
             <span className="flex items-center gap-1.5">
-              <Keys combo="R" /> rectangle
+              <Keys combo={TOOLS.rectangle.key} /> rectangle
             </span>
             <span className="flex items-center gap-1.5">
-              <Keys combo="T" /> text
+              <Keys combo={TOOLS.text.key} /> text
             </span>
             <span className="flex items-center gap-1.5">
-              <Keys combo="N" /> note
+              <Keys combo={TOOLS.sticky.key} /> note
             </span>
             <span className="flex items-center gap-1.5">
-              <Keys combo="P" /> draw
+              <Keys combo={TOOLS.freedraw.key} /> draw
             </span>
           </p>
         )}

@@ -7,44 +7,45 @@ import { Icon } from "@/ui/icons";
 import { MenuRow, menuItemClass } from "@/ui/menu";
 import type { IconName } from "@/ui/icons";
 import type { Engine, EngineAction } from "../engine";
-import { ALT, MOD, SHIFT } from "./keys";
+import { ACTIONS, type Action, type ActionName } from "./actions";
 
-/** Drawlith's words for the engine's context actions. Actions not listed here are not offered. */
-const LABELS: Record<string, { label: string; icon?: IconName; shortcut?: string; danger?: boolean }> = {
-  cut: { label: "Cut", shortcut: `${MOD}X` },
-  copy: { label: "Copy", shortcut: `${MOD}C` },
-  paste: { label: "Paste", shortcut: `${MOD}V` },
-  copyAsPng: { label: "Copy as PNG", shortcut: `${SHIFT}${ALT}C` },
-  selectAll: { label: "Select all", shortcut: `${MOD}A` },
-  unlockAllElements: { label: "Unlock everything", icon: "unlock" },
-  gridMode: { label: "Show grid", icon: "grid", shortcut: `${MOD}'` },
-  objectsSnapMode: { label: "Snap to objects", icon: "magnet", shortcut: `${ALT}S` },
-  selectAllElementsInFrame: { label: "Select everything in frame" },
-  removeAllElementsFromFrame: { label: "Take everything out of frame" },
-  wrapSelectionInFrame: { label: "Put in a frame", icon: "frame" },
-  cropEditor: { label: "Crop image" },
-  copyStyles: { label: "Copy style", shortcut: `${MOD}${ALT}C` },
-  pasteStyles: { label: "Paste style", shortcut: `${MOD}${ALT}V` },
-  group: { label: "Group", icon: "group", shortcut: `${MOD}G` },
-  ungroup: { label: "Ungroup", icon: "ungroup", shortcut: `${MOD}${SHIFT}G` },
-  autoResize: { label: "Fit box to text" },
-  unbindText: { label: "Separate text from shape" },
-  bindText: { label: "Put text in shape" },
-  wrapTextInContainer: { label: "Put text in a box" },
-  addToLibrary: { label: "Add to library", icon: "library" },
-  sendBackward: { label: "Send backward", icon: "backward", shortcut: `${MOD}[` },
-  bringForward: { label: "Bring forward", icon: "forward", shortcut: `${MOD}]` },
-  sendToBack: { label: "Send to back", icon: "backmost", shortcut: `${MOD}${SHIFT}[` },
-  bringToFront: { label: "Bring to front", icon: "front", shortcut: `${MOD}${SHIFT}]` },
-  flipHorizontal: { label: "Flip horizontally", icon: "flipH", shortcut: `${SHIFT}H` },
-  flipVertical: { label: "Flip vertically", icon: "flipV", shortcut: `${SHIFT}V` },
-  toggleLinearEditor: { label: "Edit points" },
-  hyperlink: { label: "Add link…", icon: "link", shortcut: `${MOD}K` },
-  linkToElement: { label: "Link to another shape…" },
-  duplicateSelection: { label: "Duplicate", icon: "duplicate", shortcut: `${MOD}D` },
-  toggleElementLock: { label: "Lock in place", icon: "lock", shortcut: `${MOD}${SHIFT}L` },
-  deleteSelectedElements: { label: "Delete", icon: "trash", shortcut: "Del", danger: true },
-};
+/** The engine's context actions that are offered; the rest are not. */
+const OFFERED = new Set<string>([
+  "cut",
+  "copy",
+  "paste",
+  "copyAsPng",
+  "selectAll",
+  "unlockAllElements",
+  "gridMode",
+  "objectsSnapMode",
+  "selectAllElementsInFrame",
+  "removeAllElementsFromFrame",
+  "wrapSelectionInFrame",
+  "cropEditor",
+  "copyStyles",
+  "pasteStyles",
+  "group",
+  "ungroup",
+  "autoResize",
+  "unbindText",
+  "bindText",
+  "wrapTextInContainer",
+  "addToLibrary",
+  "sendBackward",
+  "bringForward",
+  "sendToBack",
+  "bringToFront",
+  "flipHorizontal",
+  "flipVertical",
+  "toggleLinearEditor",
+  "hyperlink",
+  "linkToElement",
+  "duplicateSelection",
+  "toggleElementLock",
+  "deleteSelectedElements",
+] satisfies ActionName[]);
+const wordsFor = (name: string): Action => ACTIONS[name as ActionName];
 
 /** Less-used actions sit one level down, so the menu stays short enough for a laptop screen. */
 const GROUPS: { name: string; icon?: IconName; members: string[] }[] = [
@@ -75,7 +76,7 @@ export function takeContextMenu(engine: Engine, menu: NonNullable<AppState["cont
       continue;
     }
     const action = item as unknown as EngineAction;
-    if (!LABELS[action.name]) continue;
+    if (!OFFERED.has(action.name)) continue;
     if (action.predicate && !action.predicate(elements, appState, engine.app.props, engine.app)) continue;
     const g = groupOf(action.name);
     if (!g) actions.push(action);
@@ -192,7 +193,7 @@ export function ContextMenu({
 
   const allLocked = selected.length > 0 && selected.every((el) => el.locked);
   const row = (a: EngineAction, top = true) => {
-    const meta = LABELS[a.name];
+    const meta = wordsFor(a.name);
     const checked = a.name === "gridMode" ? ui.gridOn : a.name === "objectsSnapMode" ? ui.snapOn : undefined;
     const label = a.name === "toggleElementLock" && allLocked ? "Unlock" : meta.label;
     return (
