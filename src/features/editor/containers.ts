@@ -1,6 +1,6 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import { isLightFill } from "./dark-canvas";
+import { isHatched, isLightFill } from "./dark-canvas";
 
 /**
  * Notes and text boxes are content containers: a sheet (a rectangle) with its own text (the
@@ -61,16 +61,16 @@ const DARK_INK = "#1e1e1e";
 const LIGHT_INK = "#f8f9fa";
 const AUTO_INKS = new Set([BOARD_INK, DARK_INK, LIGHT_INK]);
 
-/** A readable ink for text on this paper: dark on light, light on dark, the board's own on none. */
-export function inkFor(paper: string) {
+/** A readable ink for text on this paper: dark on light, light on dark, the board's own on none or on a hatched one. */
+export function inkFor(paper: string, fillStyle?: string) {
   const bg = paper.toLowerCase();
-  if (bg === "transparent" || /^#[0-9a-f]{8}$/.test(bg)) return BOARD_INK;
+  if (isHatched({ fillStyle }) || bg === "transparent" || /^#[0-9a-f]{8}$/.test(bg)) return BOARD_INK;
   return isLightFill(bg) ? DARK_INK : LIGHT_INK;
 }
 
 /** Texts in a container that still have an automatic ink, given the ink for its (new) paper. */
 export function reink(c: ExcalidrawElement, elements: readonly ExcalidrawElement[], paper = c.backgroundColor) {
-  const ink = inkFor(paper);
+  const ink = inkFor(paper, c.fillStyle);
   const byId = new Map(elements.map((e) => [e.id, e]));
   const texts = [labelOf(c, byId), ...membersOf(c, elements)].filter((t): t is ExcalidrawTextElement => !!t);
   return texts.filter((t) => AUTO_INKS.has(t.strokeColor.toLowerCase()) && t.strokeColor.toLowerCase() !== ink).map((t) => newElementWith(t, { strokeColor: ink }));

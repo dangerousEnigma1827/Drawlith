@@ -3,6 +3,7 @@
 import { exportToSvg, restoreElements } from "@excalidraw/excalidraw";
 import { useCallback, useEffect, useState } from "react";
 import { SceneFiles } from "@/features/sync/files";
+import { byIndex, type SyncElement } from "@/features/sync/merge";
 import { supabase } from "@/lib/supabase/client";
 import { Button, Field } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -90,7 +91,7 @@ export function HistoryPanel({
       const { data } = await supabase().from("scene_snapshots").select("elements, app_state").eq("id", selected).single();
       if (cancelled) return;
       if (!data) return failed();
-      const elements = restoreElements(data.elements as never, null).filter((e) => !e.isDeleted && !isHiddenLayer(e));
+      const elements = restoreElements((data.elements as unknown as SyncElement[]).sort(byIndex) as never, null).filter((e) => !e.isDeleted && !isHiddenLayer(e));
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId ? [e.fileId] : []));
       const files = await new SceneFiles(sceneId, false).load(imageIds);
       const svg = await exportToSvg({

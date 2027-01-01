@@ -32,6 +32,7 @@ describe("containers", () => {
     expect(inkFor("#e0313159")).toBe(BOARD_INK);
     expect(inkFor("#fff3bf")).toBe("#1e1e1e");
     expect(inkFor("#1e1e1e")).toBe("#f8f9fa");
+    expect(inkFor("#1e1e1e", "hachure")).toBe(BOARD_INK);
     const changed = reink(box, all, "#1971c2");
     expect(changed.map((e) => e.id).sort()).toEqual(["label", "m"]);
     expect(changed.every((e) => e.strokeColor === "#f8f9fa")).toBe(true);

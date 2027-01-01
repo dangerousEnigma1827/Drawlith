@@ -24,6 +24,13 @@ describe("default ink", () => {
     const box = el({ id: "box" });
     const label = { ...text, containerId: "box" };
     expect(inkStaysDark(label, on(box, label), true)).toBe(true);
+    const hatched = (fill: string) => el({ id: "box", backgroundColor: fill, fillStyle: "hachure" });
+    for (const fill of ["#a5d8ff", "#1b1d23"])
+      for (const light of [true, false]) {
+        expect(inkStaysDark(label, on(hatched(fill), label), light)).toBe(light);
+        expect(at(light, hatched(fill))).toBe(light);
+      }
+    expect(inkStaysDark(label, on(el({ id: "box", backgroundColor: "#a5d8ff", fillStyle: "solid" }), label), false)).toBe(true);
     const framed = (fill?: string) => inkStaysDark(el({ frameId: "f" }), on(el({ id: "f", type: "frame", customData: { drawlithFrameFill: fill } })), true);
     expect([framed(), framed("#121212")]).toEqual([true, false]);
   });
@@ -78,6 +85,12 @@ describe("as the board is drawn", () => {
     expect(frame("light", "#121212", INK).ink).toBe("#d5d4d0");
   });
   it("draws things again when the background changes what ink they need", () => expect(frame("dark", "#ffffff", INK).key).not.toBe(frame("dark", "#eff7f1", INK).key));
+  it("draws a label again when its box is hatched instead of filled", () => {
+    frame("dark", "#ffffff", INK);
+    const label = el({ id: "t", type: "text", containerId: "box" });
+    const key = (fillStyle: string) => inkKey(label, on(el({ id: "box", backgroundColor: "#a5d8ff", fillStyle }), label));
+    expect(key("hachure")).not.toBe(key("solid"));
+  });
   it("keeps chosen colours, also ones the grid uses", () => {
     for (const c of ["#e03131", "#dddddd"]) expect(frame("dark", "#ffffff", c).ink).toBe(c);
   });

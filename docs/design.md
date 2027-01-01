@@ -228,7 +228,8 @@ to itself, so a letter that finds an option never picks a tool on the board.
 
 ## Ink on the board
 
-Default ink always reads on what it lies on: its box, note, the shape beneath it, its frame or the board. In
+Default ink always reads on what it lies on: its box, note, the shape beneath it, its frame or the board. A
+hatched fill counts as what shows between its lines. In
 the dark theme a white board turns near-black and its ink light; the other backgrounds stay light and keep
 dark ink. Only the drawing changes (`dark-canvas.ts`), never the stored colour, and a chosen colour is
 drawn as chosen.

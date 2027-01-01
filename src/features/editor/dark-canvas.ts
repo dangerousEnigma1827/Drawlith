@@ -27,6 +27,7 @@ type Seen = {
   frameId?: string | null;
   groupIds?: readonly string[];
   backgroundColor?: string;
+  fillStyle?: string;
   strokeColor?: string;
   isDeleted?: boolean;
   customData?: Record<string, unknown>;
@@ -74,6 +75,9 @@ export function isLightFill(color: string | undefined) {
 const middleOf = (e: Seen) => [e.x + e.width / 2, e.y + e.height / 2] as const;
 const turned = (x: number, y: number, a: number) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as const;
 
+/** Between the lines of a hatched fill what is under it shows, and that is most of it. */
+export const isHatched = (e: { fillStyle?: string }) => !!e.fillStyle && e.fillStyle !== "solid";
+
 /** Tells whether a point is on a shape's fill, as it is drawn: turned, and round, pointed or any outline. */
 function fillOf(e: Seen) {
   const [w, h] = [e.width / 2, e.height / 2];
@@ -116,7 +120,7 @@ export function paperUnder(t: Seen, elements: Iterable<Seen>) {
     const paper = e.backgroundColor;
     if (e.isDeleted || !FILLED.has(e.type) || !paper || isOpen(e.points) || e.customData?.drawlithHide) continue;
     // What is under a see-through fill still shows.
-    if (paper === "transparent" || /^#[0-9a-f]{8}$/i.test(paper) || (e.opacity ?? 100) < 50) continue;
+    if (isHatched(e) || paper === "transparent" || /^#[0-9a-f]{8}$/i.test(paper) || (e.opacity ?? 100) < 50) continue;
     // Too far away at any angle. A line's origin can be anywhere on its outline.
     const reach = Math.hypot(e.width, e.height) * (e.points ? 1.5 : 0.5) + Math.hypot(t.width, t.height) / 2;
     const [ex, ey] = middleOf(e);
@@ -140,22 +144,22 @@ export function inkStaysDark(el: Seen, map: ReadonlyMap<string, Seen> | undefine
   const below = isOpaque(frame as string | undefined) ? isLightFill(frame as string) : onLightBoard;
   if (el.type !== "text" || !map) return below;
   if (el.containerId) {
-    const box = map.get(el.containerId)?.backgroundColor;
-    return isOpaque(box) ? isLightFill(box) : below;
+    const box = map.get(el.containerId);
+    return box && !isHatched(box) && isOpaque(box.backgroundColor) ? isLightFill(box.backgroundColor) : below;
   }
   // A text written into a note or text box sits on that container's paper.
   const g = el.groupIds?.[0];
   if (g)
     for (const c of map.values())
-      if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox) && isOpaque(c.backgroundColor)) return isLightFill(c.backgroundColor);
+      if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox) && !isHatched(c) && isOpaque(c.backgroundColor)) return isLightFill(c.backgroundColor);
   const paper = paperUnder(el, map.values());
   return paper ? isLightFill(paper) : below;
 }
 
-/** Changes when something needs its other ink, so that it is drawn again: on a new background, or a free text on a new fill. */
+/** Changes when something needs its other ink, so that it is drawn again: on a new background, or a text on a new fill. */
 export function inkKey(e: Seen, map: ReadonlyMap<string, Seen>) {
   if (!dark && light) return "";
-  if (e.type !== "text" || e.containerId || !INKS[e.strokeColor?.toLowerCase() ?? ""]) return `${light}`;
+  if (e.type !== "text" || !INKS[e.strokeColor?.toLowerCase() ?? ""]) return `${light}`;
   return `${light}${inkStaysDark(e, map, light)}`;
 }
 

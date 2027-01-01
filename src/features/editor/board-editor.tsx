@@ -40,7 +40,7 @@ import { download } from "@/lib/download";
 import { useMedia, useViewportWidth } from "@/lib/use-media";
 import { kv, sceneStore } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
-import { byIndex, type SyncElement } from "@/features/sync/merge";
+import { byIndex, restoreInPlace, type SyncElement } from "@/features/sync/merge";
 import { colorFor, joinScene, type Peer, type PointerMessage, type SceneRoom } from "@/features/sync/realtime";
 import { SceneSync, type SyncStatus } from "@/features/sync/scene-sync";
 import { onRecovery, supabaseTransport } from "@/features/sync/supabase-transport";
@@ -306,7 +306,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     const applyRemote = (remote: SyncElement[]) => {
       const api = h.api;
       if (!api) return;
-      const restored = restoreElements(remote as never, null) as unknown as RemoteExcalidrawElement[];
+      const restored = restoreInPlace(remote, (els) => restoreElements(els as never, null) as never) as unknown as RemoteExcalidrawElement[];
       // Deterministic order for equal fractional indices: every client repairs ties identically,
       // so concurrent inserts converge instead of re-indexing each other back and forth.
       const merged = [...reconcileElements(api.getSceneElementsIncludingDeleted(), restored, api.getAppState())].sort(
@@ -703,7 +703,8 @@ export default function BoardEditor(props: BoardEditorProps) {
         const c = t && containerOf(t, api.getSceneElements());
         if (t && t.type === "text" && c) {
           const change: Record<string, unknown> = {};
-          if (t.strokeColor.toLowerCase() === BOARD_INK && inkFor(c.backgroundColor) !== BOARD_INK) change.strokeColor = inkFor(c.backgroundColor);
+          const ink = inkFor(c.backgroundColor, c.fillStyle);
+          if (t.strokeColor.toLowerCase() === BOARD_INK && ink !== BOARD_INK) change.strokeColor = ink;
           if (isNote(c) && t.autoResize) Object.assign(change, { autoResize: false, width: Math.max(40, c.x + c.width - PAD - t.x) });
           if (Object.keys(change).length)
             api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id === t!.id ? newElementWith(e, change as never) : e)), captureUpdate: CaptureUpdateAction.EVENTUALLY });

@@ -29,3 +29,18 @@ export function byIndex(a: SyncElement, b: SyncElement): number {
   if (ai === bi) return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   return ai < bi ? -1 : 1;
 }
+
+/**
+ * Elements from elsewhere, cleaned up by the engine's `restore` with their place in the stack untouched. The
+ * engine takes the list's order for the stacking order and renumbers what disagrees, as an edit that then wins
+ * for everyone. The server sends rows as they were saved, and often only some of the board, so neither the
+ * order nor a tie can be settled here: reconciling them with the whole board does that.
+ */
+export function restoreInPlace<T extends SyncElement>(elements: readonly SyncElement[], restore: (elements: SyncElement[]) => T[]): T[] {
+  const sent = new Map(elements.map((e) => [e.id, e]));
+  return restore([...elements].sort(byIndex)).map((e) => {
+    const was = sent.get(e.id);
+    if (!was?.index || was.index === e.index) return e;
+    return { ...e, index: was.index, version: was.version, versionNonce: was.versionNonce, updated: was.updated };
+  });
+}

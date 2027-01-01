@@ -127,16 +127,9 @@ body {
     0 1px 2px rgb(10 12 20 / 0.04);
   transition: box-shadow 160ms ease;
 }
-/* Drawings keep their exact colours in dark mode too: the board and its previews stay paper. */
+/* A preview keeps the drawing's exact colours in both themes, so it stays on paper: a filter would change them. */
 .sheet-face {
   background: #ffffff;
-}
-/* In dark theme a preview is shown the way the dark board draws it, not as a white card. */
-.dark .sheet-face {
-  background: #1d1e23;
-}
-.dark .sheet-face img {
-  filter: invert(0.93) hue-rotate(180deg);
 }
 a:hover > .sheet,
 a:focus-visible > .sheet {
@@ -159,6 +152,10 @@ a:focus-visible > .sheet {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+/* Browsers ring a focused part of a drawing (SVG) after a click too. */
+:focus:not(:focus-visible) {
+  outline: none;
 }
 .bg-inst > * {
   --focus: var(--on-inst);
