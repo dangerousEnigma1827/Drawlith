@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@excalidraw/excalidraw", () => ({ convertToExcalidrawElements: (s: object[]) => s, newElementWith: (e: object, p: object) => ({ ...e, ...p }) }));
-const { regular, roomFor, roomIn, scalePart, SHAPES, shapeById, shapeElements, withSides, keepBoxesHidden, takesFill } = await import("./shapes");
+vi.mock("@excalidraw/excalidraw", () => ({ FONT_FAMILY: {}, convertToExcalidrawElements: (s: object[]) => s, newElementWith: (e: object, p: object) => ({ ...e, ...p }) }));
+const { regular, roomFor, roomIn, scalePart, SHAPES, shapeById, shapeElements, withSides, keepBoxesHidden } = await import("./shapes");
 const { geometryOf } = await import("./shape-defs");
+const { has } = await import("./capabilities");
+const takesFill = (e: never) => has(e, "fill");
 
 const style = { currentItemStrokeColor: "#1b1d23", currentItemBackgroundColor: "#ffd43b", currentItemFillStyle: "solid", currentItemStrokeWidth: 2, currentItemStrokeStyle: "solid", currentItemRoughness: 1, currentItemOpacity: 100, currentItemRoundness: "sharp" } as never;
 
@@ -100,6 +102,6 @@ describe("shape library", () => {
     expect(takesFill({ type: "rectangle" } as never)).toBe(true);
     expect(takesFill({ type: "text" } as never)).toBe(false);
     expect(takesFill({ type: "arrow" } as never)).toBe(false);
-    expect(takesFill({ type: "line", customData: { drawlithShape: { kind: "bracket" } } } as never)).toBe(false);
+    expect(takesFill({ type: "line", points: [], customData: { drawlithShape: { kind: "bracket" } } } as never)).toBe(false);
   });
 });

@@ -27,13 +27,16 @@ export type SelectOption<T extends string | number> = {
 export function Select<T extends string | number>({
   label,
   value,
+  placeholder,
   options,
   onChange,
   disabled,
   className = "field h-9 max-w-full min-w-44 justify-between gap-2 rounded-[8px] pr-2 pl-3 text-[14px]",
 }: {
   label: string;
-  value: T;
+  /** null, or a value that isn't an option, shows the placeholder. */
+  value: T | null;
+  placeholder?: string;
   options: readonly SelectOption<T>[];
   onChange(v: T): void;
   disabled?: boolean;
@@ -44,19 +47,20 @@ export function Select<T extends string | number>({
   return (
     <div data-select onKeyDown={keep} className="max-w-full min-w-0">
       {/* Keys with a letter in front, so that an empty value is an option too. */}
-      <AriaSelect aria-label={label} isDisabled={disabled} selectedKey={`v${value}`} onSelectionChange={(k) => k !== null && k !== `v${value}` && onChange(options.find((o) => `v${o.value}` === k)!.value)}>
+      <AriaSelect aria-label={label} isDisabled={disabled} selectedKey={current ? `v${value}` : null} onSelectionChange={(k) => k !== null && k !== `v${value}` && onChange(options.find((o) => `v${o.value}` === k)!.value)}>
         {/* The press lands on the button itself: inside a document, the editor takes presses on anything else. */}
         <Button className={`flex items-center ${className}`}>
           <span className="pointer-events-none flex min-w-0 items-center gap-2">
             {current?.picture}
             <span className="truncate" style={current?.style}>
-              {current?.label ?? String(value)}
+              {current?.label ?? placeholder ?? String(value)}
             </span>
           </span>
           <Icon name="down" size={16} className="pointer-events-none shrink-0 opacity-70" />
         </Button>
         <Popover offset={6} containerPadding={8} className="rise flex min-w-[max(var(--trigger-width),200px)] max-w-[calc(100vw-16px)] flex-col rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
-          <div data-select onKeyDown={keep} className="flex min-h-0 flex-col">
+          {/* data-words: used while writing on the board, it leaves the text open. */}
+          <div data-select data-words onKeyDown={keep} className="flex min-h-0 flex-col">
             <ListBox items={options} className="max-h-[360px] min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1">
               {(o) => (
                 <ListBoxItem id={`v${o.value}`} textValue={o.label} className={`${menuItemClass()} data-[selected]:bg-cobalt-soft data-[selected]:text-cobalt data-[selected]:data-[focused]:brightness-95`}>

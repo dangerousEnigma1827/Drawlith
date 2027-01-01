@@ -38,7 +38,8 @@ test("text takes any size, spacing and typeface; a chosen spacing outlives a new
   let t = await text();
   expect([t.fontSize, t.lineHeight]).toEqual([41, 1.6]);
   expect(t.height).toBeCloseTo(2 * 41 * 1.6, 0);
-  await pick(page, "Typeface", "Sans");
+  await panel(page).getByRole("button", { name: /Typeface/ }).click();
+  await page.getByRole("option", { name: "Sans", exact: true }).click();
   await expect.poll(async () => (await text()).fontFamily).toBe(6);
   t = await text();
   expect(t.lineHeight).toBe(1.7);

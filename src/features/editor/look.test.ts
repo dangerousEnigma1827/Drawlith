@@ -1,7 +1,7 @@
 import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import { expect, test, vi } from "vitest";
 import type { Engine } from "./engine";
-import { applyLook, lookFor, lookOf, lookTargets, readLook, restOf, textLookOf, wears } from "./look";
+import { applyLook, familiesOf, lookFor, lookOf, lookTargets, readLook, restOf, textLookOf, wears } from "./look";
 
 vi.mock("@excalidraw/excalidraw", () => ({
   FONT_FAMILY: {},
@@ -44,6 +44,32 @@ test("a click takes the smallest shape around it, and the shape a text is in", (
   expect(lookTargets(null, 20, 20, [small, big])[0].id).toBe("small");
   expect(lookTargets(label, 20, 20, [source, label])[0].id).toBe("a");
   expect(lookTargets(null, 900, 900, [small, big])).toEqual([]);
+});
+
+test("what a style came from decides what it gives: a line has no fill or corners to take away", () => {
+  const line = el({ type: "line", points: [[0, 0], [9, 0]], strokeColor: "#e03131", backgroundColor: "transparent", strokeStyle: "dashed", roundness: null });
+  const look = lookOf([line], [line])!;
+  expect(look.family).toBe("line");
+  const onShape = lookFor(el({}), look)!;
+  expect(onShape).toMatchObject({ strokeColor: "#e03131", strokeStyle: "dashed" });
+  for (const k of ["backgroundColor", "fillStyle", "roundness"]) expect(onShape).not.toHaveProperty(k);
+  // And a line takes none from a shape; a picture, a frame and a highlight take nothing at all.
+  const shape = lookOf([source], [source, label])!;
+  expect(lookFor(line, shape)).not.toHaveProperty("backgroundColor");
+  expect(lookFor(el({ type: "freedraw", points: [[0, 0], [9, 0]] }), shape)).not.toHaveProperty("strokeStyle");
+  for (const o of [{ type: "image" }, { type: "frame" }, { type: "line", points: [], customData: { drawlithHighlight: true } }]) expect(lookFor(el(o), shape)).toBeNull();
+});
+
+test("an older style is placed by what it holds, and offered everywhere it could be from", () => {
+  const shape = { strokeColor: "#111111", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 0, radius: 0 };
+  const text = { strokeColor: "#111111", fontSize: 20, fontFamily: 5, lineHeight: 1.25, textAlign: "left" };
+  expect(familiesOf({ shape, opacity: 100 })).toEqual(["shape", "line", "draw"]);
+  // An older line could carry a fill that was never drawn.
+  expect(familiesOf({ shape: { ...shape, backgroundColor: "#ffec99", radius: 32 }, opacity: 100 })).toContain("line");
+  expect(familiesOf({ shape, heads: { start: null, end: "arrow" }, text, opacity: 100 })).toEqual(["line"]);
+  expect(familiesOf({ shape, text, opacity: 100 })).toEqual(["shape"]);
+  expect(familiesOf({ shape: { ...shape, radius: 8 }, opacity: 100 })).toEqual(["shape"]);
+  expect(familiesOf({ text, opacity: 100 })).toEqual(["text"]);
 });
 
 test("a stored style that isn't one is ignored", () => {

@@ -44,12 +44,15 @@ Notes, Diagrams, Mathematics, Computer science. Each sets the order, hidden and 
 shape, never the board. Your own arrangement is kept as `ownWorkspace` and offered as *Your own*, so trying
 one costs nothing. *Reset* also takes back favourites that a preset put there, but not yours.
 
-**Text styles** (`look.ts`, `TextStyles` in `style-roller.tsx`). A text style is a saved style without a shape:
-the same assets, storage and action. They stand first in the text controls, for a selected text, one being
-written and the next one. Picked before writing, the pen carries size, typeface, colour and alignment, and the line spacing and
+**What a style is for** (`look.ts`, `SavedStyles` in `style-roller.tsx`). Shapes, lines, drawings and text have styles of
+their own, and the panel offers those that fit what is selected. A style saved before that was noted is placed by what
+it holds (`familiesOf`); one that could be from several is offered for each, and what is stored never changes.
+
+**Text styles.** A text style is a saved style without a shape: the same assets, storage and action. They are offered for
+a selected text, one being written and the next one. Picked before writing, the pen carries size, typeface, colour and alignment, and the line spacing and
 effects go on as the writing starts (`restOf`). Either way it is one step to undo.
 
-**Defaults for new things** (`new-styles.ts`). *Use for new shapes* below a selection's *Save style…*, or on the
+**Defaults for new things** (`new-styles.ts`). *Use for new shapes* among a selection's actions, or on the
 bar while a tool is in hand. Shapes, lines, drawings and text are apart, so a red box never makes red words.
 The whole style is kept, so a setting changed later leaves it alone; kinds without one follow Settings. The
 same place resets it, and so does Settings, which says which kinds have a style of their own. Gradients, shadows

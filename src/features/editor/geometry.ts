@@ -42,6 +42,8 @@ export interface Geometry {
   image: boolean;
 }
 
+export const LOCKED = "Locked. Unlock it to change this.";
+
 export function geometryOf(selected: Els, all: Els): Geometry | null {
   if (!selected.length) return null;
   const box = selectedContainer(selected, all);
@@ -52,11 +54,12 @@ export function geometryOf(selected: Els, all: Els): Geometry | null {
   const locked = selected.some((e) => e.locked);
   const ids = new Set(selected.map((e) => e.id));
   const attached = body.every((e) => endsOf(e).some((id) => !ids.has(id!)));
-  const lock = locked ? "Locked. Unlock it to change this." : undefined;
+  const lock = locked ? LOCKED : undefined;
   const follows = attached ? "This arrow is attached, so it follows its shapes." : undefined;
   const elbow = body.some(isElbow) ? "Elbow arrows find their own way between their ends." : undefined;
   const flat = "A straight line has no size this way.";
-  const size = lock ?? follows ?? elbow;
+  // What never applies comes first: the panel leaves such a field out, and only a lock shows it closed.
+  const size = follows ?? elbow;
   return {
     x: x1,
     y: y1,
@@ -64,10 +67,10 @@ export function geometryOf(selected: Els, all: Els): Geometry | null {
     h: one ? one.height : y2 - y1,
     angle: degrees.every((d) => d === degrees[0]) ? degrees[0] : null,
     locked,
-    move: lock ?? follows,
-    width: size ?? ((one ? one.width : x2 - x1) < 0.5 ? flat : undefined),
-    height: size ?? (one?.type === "text" ? "Follows the text. Change its size or its width." : (one ? one.height : y2 - y1) < 0.5 ? flat : undefined),
-    rotate: lock ?? follows ?? elbow ?? (body.some(isFrame) ? "Frames stay level." : degrees.some((d) => d !== degrees[0]) ? "These are turned differently. Select one to change it." : undefined),
+    move: follows ?? lock,
+    width: size ?? ((one ? one.width : x2 - x1) < 0.5 ? flat : lock),
+    height: size ?? (one?.type === "text" ? "Follows the text. Change its size or its width." : (one ? one.height : y2 - y1) < 0.5 ? flat : lock),
+    rotate: follows ?? elbow ?? (body.some(isFrame) ? "Frames stay level." : degrees.some((d) => d !== degrees[0]) ? "These are turned differently. Select one to change it." : lock),
     image: one?.type === "image",
   };
 }

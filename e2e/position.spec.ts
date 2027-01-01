@@ -68,9 +68,9 @@ test("exact place, size and angle; attached arrows, labels and undo keep up", as
   expect(of(els, "rectangle", 1).x).toBeCloseTo(x, 0);
   expect(tip(of(els, "arrow") as Arrow)[0]).toBeCloseTo(tipWas[0], 0);
 
-  // The attached arrow itself follows its shapes, and says so.
+  // The attached arrow itself follows its shapes: it has no place of its own to set.
   await page.mouse.click(480, 246);
-  await expect(field(page, "X, from the left")).toBeDisabled();
+  await expect(field(page, "X, from the left")).toHaveCount(0);
 });
 
 test("a frame brings its contents, a note its text and shadow, a locked shape stays", async ({ browser }) => {
@@ -92,7 +92,7 @@ test("a frame brings its contents, a note its text and shadow, a locked shape st
   await set(page, "Width", "500");
   els = await elements(page);
   expect([of(els, "frame").width, of(els, "rectangle").width]).toEqual([500, 100]);
-  await expect(field(page, "Angle")).toBeDisabled();
+  await expect(field(page, "Angle")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Delete");

@@ -33,7 +33,8 @@ import { boardIsLight, inkStaysDark, installDarkCanvas } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { toolOf } from "./chrome/shape-picker";
 import { nameOfSelection } from "./element-name";
-import { isShapeLabel, keepBoxesHidden, shapeById, SHAPES, takesFill, withSides } from "./shapes";
+import { isShapeLabel, keepBoxesHidden, shapeById, SHAPES, withSides } from "./shapes";
+import { capsOf, has, isDrawingTool, permits } from "./capabilities";
 import { changeFill, type FillChange } from "./fill";
 import { DEFAULT_HIGHLIGHTER, highlighterAppState, resizeHighlights, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { download } from "@/lib/download";
@@ -54,7 +55,7 @@ import { BOARD_SETTINGS, savedSettings, type BoardSettings } from "@/features/sy
 import { loadLibrary, saveLibrary } from "./library";
 import { activateRichBlock, insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
-import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNote } from "./sticky-note";
+import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNotes } from "./sticky-note";
 import { canFit, fitScene, PAD, rewrap, withMode, type FitMode } from "./autosize";
 import { installClickToEdit } from "./click-to-edit";
 import { containerOf, inkFor, isContainer, isNoteSheet as isNote, isTextBox, labelOf, membersOf, nextTextSpot, partsOf, reink, selectedContainer, BOARD_INK } from "./containers";
@@ -73,7 +74,7 @@ import { isFrame } from "./frames";
 import { installEffects } from "./draw-effects";
 import { fxOf, withFx } from "./effects";
 import { setFinish, type Finish } from "./finish-switch";
-import { setFx, type FxChange } from "./fx-actions";
+import { clearLeftovers, setFx, type FxChange } from "./fx-actions";
 import { replaceImage } from "./replace-image";
 import { Presenter } from "./chrome/present";
 import { nameOf, TOOLS, type Tool } from "./chrome/tools";
@@ -83,7 +84,7 @@ import { HistoryPanel } from "./history-panel";
 import { connectEngine, type Engine } from "./engine";
 import { commit, followFitted, moveTo, moveUnits, rotateTo, sizeTo, unitsOf } from "./geometry";
 import { setOpacity, setCorners, setRadius, setSpacing, setText, setTypeface, type Spacing } from "./finish";
-import { applyLook, copiedLook, copyLook, loadFace, lookOf, putLook, restOf, type Look } from "./look";
+import { applyLook, copiedLook, copyLook, loadFace, lookOf, putLook, restOf, styleToSave, type Look } from "./look";
 import { createPen, penFor } from "./new-styles";
 import { assetsOf, openAssets, putAsset } from "./assets";
 import { saveComponent, saveTemplate, takeLatest, TooLarge, unlink, updateComponent, linkedUse } from "./components";
@@ -96,7 +97,7 @@ import { GapMarks } from "./chrome/spacing-controls";
 import { chosenIds, createViewStore, penFrom, penToAppState, readUi, readView, type EditorUi, type Pen } from "./editor-ui";
 import { ToolTray } from "./chrome/tool-tray";
 import { dockLayout } from "./toolbar";
-import { BACKGROUNDS, DRAWING_TOOLS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
+import { BACKGROUNDS, PropertiesPanel, StyleBar } from "./chrome/style-bar";
 import { LibraryPanel, type LibraryTab } from "./chrome/library-panel";
 import { BoardActions, BoardChip, Instrument, RestoreTab, ViewControls } from "./chrome/corners";
 import { ContextMenu, takeContextMenu, type MenuState } from "./chrome/context-menu";
@@ -171,6 +172,16 @@ if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:pen")
 if (typeof localStorage !== "undefined") localStorage.removeItem("drawlith:highlighter");
 installDarkCanvas();
 installEffects();
+
+/** What each of the engine's style actions changes. Words have their own. */
+const LOOKS: Record<string, "strokeColor" | "backgroundColor" | "strokeWidth" | "strokeStyle" | "roughness" | "roundness"> = {
+  changeStrokeColor: "strokeColor",
+  changeBackgroundColor: "backgroundColor",
+  changeStrokeWidth: "strokeWidth",
+  changeStrokeStyle: "strokeStyle",
+  changeSloppiness: "roughness",
+  changeRoundness: "roundness",
+};
 
 type DialogName = null | "share" | "history" | "export" | "shortcuts" | "commands" | "find" | "replace" | "palette";
 
@@ -795,7 +806,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         if (appState.activeTool.type !== "freedraw" && appState.activeTool.type !== "line") leaveHighlighter();
       }
       const tool = marker.on ? "highlighter" : armed.current ? `shape:${armed.current}` : appState.activeTool.type;
-      if (marker.on || armed.current || DRAWING_TOOLS.has(tool)) toolPicked(tool);
+      if (marker.on || armed.current || isDrawingTool(tool)) toolPicked(tool);
       // New shapes start from the pen, and only the "Next shape" controls (runStyle with nothing
       // selected) may change it. Every other way the engine has of writing it — styling a selection,
       // its hidden eyedropper, pressing A again to cycle the arrow path, font-size keys while typing,
@@ -914,6 +925,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       // the change before the next task, so the window closes then.
       const st0 = api.getAppState();
       const forPen = !Object.keys(st0.selectedElementIds).length && !st0.editingTextElement;
+      const byId = new Map(api.getSceneElements().map((e) => [e.id, e]));
+      const caps = capsOf(sel(), byId, st0.editingGroupId);
+      // However it was asked for, a change is only made to what can take it (see capabilities.ts).
+      if (sel().length && !permits(caps, action, value)) return;
       const writePen = () => {
         penWrite.current = true;
         setTimeout(() => (penWrite.current = false));
@@ -922,19 +937,19 @@ export default function BoardEditor(props: BoardEditorProps) {
       const native = (action: string, value: unknown) => {
         const keep = forPen ? null : penToAppState(penFrom(st0));
         if (forPen) writePen();
-        // A line's colour is not its label's: that has its own control.
-        const inks = new Map<string, string>();
-        if (action === "changeStrokeColor") {
-          const byId = new Map(api.getSceneElements().map((e) => [e.id, e]));
+        // The engine styles everything selected: words in a shape or a box have controls of their own, and
+        // the parts that hold a thing together have no style.
+        const key = LOOKS[action];
+        const was = new Map<string, unknown>();
+        if (key && !forPen)
           for (const e of sel()) {
-            const t = e.type === "text" ? null : labelOf(e, byId);
-            if (t && !st0.selectedElementIds[t.id]) inks.set(t.id, t.strokeColor);
+            const t = labelOf(e, byId);
+            for (const x of t ? [e, t] : [e]) if (!caps.reach.has(x.id)) was.set(x.id, x[key]);
           }
-        }
         engine.run(action, value);
-        if (inks.size)
+        if (was.size)
           api.updateScene({
-            elements: api.getSceneElementsIncludingDeleted().map((e) => (inks.has(e.id) ? newElementWith(e, { strokeColor: inks.get(e.id) }) : e)),
+            elements: api.getSceneElementsIncludingDeleted().map((e) => (was.has(e.id) && e[key] !== was.get(e.id) ? newElementWith(e, { [key]: was.get(e.id) }) : e)),
             captureUpdate: CaptureUpdateAction.EVENTUALLY,
           });
         if (keep) engine.api.updateScene({ appState: keep as never });
@@ -953,7 +968,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       }
       if (action === "drawlith:size") {
         const { side, value: to, ratio, done } = value as { side: "w" | "h"; value: number; ratio: boolean; done: boolean };
-        return sizeTo(engine, side, to, ratio, done);
+        return sizeTo(engine, side, to, ratio && caps.can("ratio"), done);
       }
       if (action === "drawlith:addFrame") {
         const { size, after } = value as { size: FrameSize; after?: string };
@@ -972,6 +987,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         const { change, done } = value as { change: FxChange; done: boolean };
         return setFx(engine, change, done);
       }
+      if (action === "drawlith:clean") return clearLeftovers(engine, caps.els);
       if (action === "drawlith:component") {
         const use = linkedUse(sel(), api.getSceneElements());
         if (!use) return;
@@ -994,7 +1010,7 @@ export default function BoardEditor(props: BoardEditorProps) {
         pen.choose("text", next, look);
         return api.updateScene({ appState: penToAppState(next) as never, captureUpdate: CaptureUpdateAction.NEVER });
       }
-      if (action === "drawlith:saveStyle") return setNaming((value as Look | undefined) ?? lookOf(sel(), api.getSceneElements()));
+      if (action === "drawlith:saveStyle") return setNaming(styleToSave(caps, api.getSceneElements()));
       if (action === "drawlith:roller") {
         const look = lookOf(sel(), api.getSceneElements());
         if (!look) return;
@@ -1032,14 +1048,13 @@ export default function BoardEditor(props: BoardEditorProps) {
         return native(text ? "changeFontSize" : "changeOpacity", to);
       }
       if (action === "drawlith:noteColor") {
-        const { group, color } = value as { group: string; color: (typeof NOTE_COLORS)[number] };
-        recolorNote(api, group, color);
+        const { groups, color } = value as { groups: string[]; color: (typeof NOTE_COLORS)[number] };
+        recolorNotes(api, groups, color);
         // Text that still has an automatic ink follows the paper: dark on light, light on dark.
-        const c = api.getSceneElements().find((e) => e.groupIds[0] === group && isNote(e));
-        return c && apply(reink(c, api.getSceneElements()), CaptureUpdateAction.EVENTUALLY);
+        const now = api.getSceneElements();
+        return apply(now.filter((e) => groups.includes(e.groupIds[0]) && isNote(e)).flatMap((c) => reink(c, now)), CaptureUpdateAction.EVENTUALLY);
       }
       if (action === "drawlith:textColor") {
-        const byId = new Map(api.getSceneElements().map((e) => [e.id, e]));
         const texts = sel().flatMap((e) => (e.type === "text" ? [e] : isContainer(e) || e.boundElements?.length ? [labelOf(e, byId)].filter((t) => !!t) : []));
         return apply([...new Map(texts.map((t) => [t!.id, newElementWith(t!, { strokeColor: value as string })])).values()]);
       }
@@ -1091,7 +1106,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           return api.updateScene({ appState: { currentItemBackgroundColor: next.backgroundColor, currentItemFillStyle: next.fillStyle } as never, captureUpdate: CaptureUpdateAction.NEVER });
         }
         // Each shape keeps its own colour when only the mode changes.
-        const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && takesFill(e) ? newElementWith(e, { ...changeFill(e, change, fallback), ...(fxOf(e)?.gradient ? { customData: withFx(e, { gradient: undefined }) } : {}) } as never) : e));
+        const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && has(e, "fill") ? newElementWith(e, { ...changeFill(e, change, fallback), ...(fxOf(e)?.gradient ? { customData: withFx(e, { gradient: undefined }) } : {}) } as never) : e));
         api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
         // A text box's texts keep reading on its new fill.
         const now = api.getSceneElements();
@@ -1198,9 +1213,10 @@ export default function BoardEditor(props: BoardEditorProps) {
       );
     });
     replace("copyStyles", () => {
-      const look = lookOf(chosen(), api.getSceneElements());
+      const all = api.getSceneElements();
+      const look = capsOf(chosen(), new Map(all.map((e) => [e.id, e]))).may("copyStyle") ? lookOf(chosen(), all) : null;
       if (look) copyLook(look);
-      say(look ? "Style copied. Select something else and paste it." : "Select a shape or a text to copy its style.");
+      say(look ? "Style copied. Select something else and paste it." : "Select shapes, lines, drawings or texts, one kind at a time, to copy a style.");
     });
     replace("pasteStyles", () => {
       const look = copiedLook();
@@ -1421,6 +1437,11 @@ export default function BoardEditor(props: BoardEditorProps) {
         if (needs && Object.keys(h.api?.getAppState().selectedElementIds ?? {}).length < needs) {
           return h.api?.setToast({ message: needs === 1 ? "Select something first." : `Select ${needs === 2 ? "two" : "three"} or more things first.`, duration: TOAST_MS.info, closable: true });
         }
+        const api = h.api;
+        const ids = api?.getAppState().selectedElementIds ?? {};
+        const all = api?.getSceneElements() ?? [];
+        if (needs && !permits(capsOf(all.filter((e) => ids[e.id]), new Map(all.map((e) => [e.id, e])), api?.getAppState().editingGroupId ?? null), name))
+          return api?.setToast({ message: "That doesn't apply to what is selected.", duration: TOAST_MS.info, closable: true });
         if (fn) fn();
         else run(name);
       }, a.icon, a.shortcut, keywords);
@@ -1697,6 +1718,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             left={outlineCovers ? 312 : dock.stacked ? 186 : 0}
             right={!narrow && (panelOpen || libraryOpen) ? 300 : 0}
             onShowPanel={!narrow && !panelOn && hasProperties ? () => showPanel(true) : undefined}
+            panel={panelOpen}
             highlighter={highlighterSettings} fileUrl={fileUrl}
           />
         )}

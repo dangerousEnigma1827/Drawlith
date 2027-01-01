@@ -93,9 +93,10 @@ const TOOLS: Tool[] = [
       await p.keyboard.type("Hello");
       await p.keyboard.press("Escape");
     },
-    restyle: async (panel) => {
+    restyle: async (panel, p) => {
       await pick(panel, "Text colour", "Red");
-      await pick(panel, "Typeface", "Mono");
+      await panel.getByRole("button", { name: /Typeface/ }).click();
+      await p.getByRole("option", { name: "Mono", exact: true }).click();
       await pick(panel, "Size", "Heading");
       await pick(panel, "Align", "Right");
     },

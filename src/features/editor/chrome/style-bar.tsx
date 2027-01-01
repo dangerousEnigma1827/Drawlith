@@ -7,12 +7,11 @@ import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
 import { canFit, modeOf, spills, type FitMode } from "../autosize";
-import { isNoteDecoration, NOTE_COLORS, selectedNote } from "../sticky-note";
-import { canRound } from "../finish";
-import { isTextBox, selectedContainer } from "../containers";
+import { NOTE_COLORS } from "../sticky-note";
+import { canRound, capsOf, capsOfTool, isDrawingTool, leftoversOf, type Caps, type Prop } from "../capabilities";
 import { ACTIONS, type Action, type ActionName } from "./actions";
-import { lookOf, textLookOf } from "../look";
-import { SavedStyles, TextStyles } from "./style-roller";
+import { styleToSave } from "../look";
+import { SavedStyles } from "./style-roller";
 import { changePreferences, readPreferences, usePreferences, type NewKind } from "@/lib/preferences";
 import { kindOfTool, newStyleFrom, startsLike, styleOfElement, withNewStyle } from "../new-styles";
 import { offerUndo } from "./undo-notice";
@@ -23,15 +22,15 @@ import { GradientControl, MarkControls, PictureControls, ShadowControl, TextEffe
 import { FrameControls, FrameSizes } from "./frame-controls";
 import { Chosen, Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
-import { LineSpacingControl, MoreTypefaces, SizeControl, TypefaceControl } from "./text-controls";
+import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
 import { SpacingControls } from "./spacing-controls";
-import { nameOfElement, oneShape, TYPE_NAMES } from "../element-name";
-import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
+import { nameOfElement, TYPE_NAMES } from "../element-name";
+import { isHiddenBox, shapeOf } from "../shapes";
 import { huesOf, useBoardPalette, useLightPaper, type Hue } from "../palette";
 import { ComponentControls } from "./component-controls";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
-import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
+import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
 
 /** A colour, its name, and how it looks here if the theme shows it differently. */
 export type Swatch = readonly [string, string, string?];
@@ -57,11 +56,6 @@ export function useColours() {
 
 export { BACKGROUNDS } from "@/lib/preferences";
 
-const WITH_FILL = new Set(["rectangle", "diamond", "ellipse", "freedraw", "line", "embeddable", "iframe"]);
-const WITH_LINE = new Set(["rectangle", "diamond", "ellipse", "freedraw", "arrow", "line", "embeddable", "iframe"]);
-const WITH_LINE_STYLE = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "embeddable", "iframe"]);
-const WITH_CORNERS = new Set(["rectangle", "diamond", "line", "image", "embeddable", "iframe"]);
-export const DRAWING_TOOLS = new Set(["rectangle", "diamond", "ellipse", "arrow", "line", "freedraw", "text"]);
 /** Value shared by every element, `null` when they differ, the pen's value when nothing is selected. */
 function common<T>(els: readonly ExcalidrawElement[], get: (e: ExcalidrawElement) => T | undefined, fallback: T): T | null {
   if (!els.length) return fallback;
@@ -90,61 +84,51 @@ function bounds(els: readonly ExcalidrawElement[]) {
   return { x1, y1, x2, y2 };
 }
 
-/** What the selection (or the next shape) is, and the style values the controls show. */
+/** What the selection (or the next shape) is, what it can be changed by, and the values the controls show. */
 function styleModel(ui: EditorUi, all: ReadonlyMap<string, ExcalidrawElement>) {
-  // A library shape's hidden text box is not styled; the shape's outline is.
+  const caps = ui.selected.length ? capsOf(ui.selected, all, ui.editingGroup) : capsOfTool(ui.tool);
+  const { els, subjects } = caps;
+  // A library shape's text box is not a thing of its own.
   const sel = ui.selected.filter((e) => !isHiddenBox(e));
-  const armed = ui.tool.startsWith("shape:") ? shapeById(ui.tool.slice(6)) : undefined;
-  const types = new Set(sel.length ? sel.map((e) => e.type) : DRAWING_TOOLS.has(ui.tool) ? [ui.tool] : armed ? [armed.native ?? "line"] : []);
-  const texts = ui.selected.flatMap((e) => {
-    if (e.type === "text") return [e];
-    const bound = e.boundElements?.find((b) => b.type === "text");
-    const t = bound && all.get(bound.id);
-    return t ? [t] : [];
-  });
+  const texts = [
+    ...new Set(
+      ui.selected.flatMap((e) => {
+        if (e.type === "text") return [e];
+        const bound = e.boundElements?.find((b) => b.type === "text");
+        const t = bound && all.get(bound.id);
+        return t?.type === "text" && !t.isDeleted ? [t] : [];
+      }),
+    ),
+  ];
   const pen = ui.current;
-  const shapes = sel.filter((e) => e.type !== "text");
-  // A shape's decoration (a check mark, a cylinder's rim) is never filled, so it doesn't make the fill "mixed".
-  const fills = shapes.filter((e) => !(e.customData as { drawlithShapePart?: boolean } | undefined)?.drawlithShapePart);
-  const value = <K extends keyof Pen, T>(get: (e: ExcalidrawElement) => T | undefined, key: K, els: readonly ExcalidrawElement[] = sel) =>
-    common(els, get, pen[key] as unknown as T);
-  const has = (set: Set<string>) => [...types].some((t) => set.has(t));
-  const onlyMedia = types.size > 0 && [...types].every((t) => t === "image" || t === "frame" || t === "magicframe");
-  const hasText = types.has("text") || texts.length > 0;
+  const value = <K extends keyof Pen, T>(get: (e: ExcalidrawElement) => T | undefined, key: K, of: readonly ExcalidrawElement[] = els) =>
+    common(of, get, pen[key] as unknown as T);
+  const { can, may } = caps;
   return {
-    /** A selected sticky note is styled as a note: paper colour and text, not as its parts. */
-    note: selectedNote(sel),
-    /** A selected note or text box: a container whose texts, paper and border are styled apart. */
-    box: selectedContainer(sel, [...all.values()]),
-    /** Highlighter strokes are styled as a marker: its colour and thickness. */
-    highlights: sel.length > 0 && sel.every(isHighlight),
-    /** Regular polygons from the library, whose sides can be changed. */
-    polygons: sel.filter((e) => shapeOf(e)?.sides),
-    /** Library outlines are lines; rounding a line's corners would melt the shape into a blob. */
-    outlines: sel.some((e) => e.type === "line" && shapeOf(e)),
-    /** What copying this style would copy. */
-    look: sel.length ? lookOf(sel, [...all.values()]) : null,
+    caps,
+    can,
+    may,
+    canAny: (...props: Prop[]) => props.some(can),
+    /** There is something here that has properties. */
+    any: ui.selected.length ? els.length > 0 : isDrawingTool(ui.tool),
+    /** The things themselves, without their parts and words. */
+    els,
     sel,
-    types,
     texts,
-    textEls: texts.length ? texts : sel,
-    /** Shapes with text in them. A library shape's is in its hidden box, which is left out of `sel`. */
+    /** Shapes with text in them. A library shape's is in its hidden box. */
     fitting: ui.selected.filter(canFit),
-    shapes,
+    textOnly: els.length ? els.every((e) => e.type === "text") : ui.tool === "text",
+    /** Words matter most in a text, a note or a text box; in a shape or on an arrow, the shape's own style does. */
+    textFirst: els.length ? subjects.every(({ kind }) => ["text", "label", "arrowLabel", "note", "textBox"].includes(kind)) : ui.tool === "text",
     pen,
     value,
-    has,
-    onlyMedia,
-    hasText,
-    textOnly: types.size === 1 && types.has("text"),
     stroke: value((e) => e.strokeColor, "strokeColor"),
-    fill: value((e) => e.backgroundColor, "backgroundColor", fills),
-    fillMode: common<FillMode>(fills, fillModeOf, fillModeOf(pen)),
-    fillColor: common(fills, (e) => fillColorOf(e) ?? "transparent", fillColorOf(pen) ?? "transparent"),
-    fillPattern: common(fills, (e) => (e.fillStyle === "solid" ? undefined : e.fillStyle), pen.fillStyle === "solid" ? "hachure" : pen.fillStyle),
+    fillMode: common<FillMode>(els, fillModeOf, fillModeOf(pen)),
+    fill: value((e) => e.backgroundColor, "backgroundColor"),
+    fillColor: common(els, (e) => fillColorOf(e) ?? "transparent", fillColorOf(pen) ?? "transparent"),
+    fillPattern: common(els, (e) => (e.fillStyle === "solid" ? undefined : e.fillStyle), pen.fillStyle === "solid" ? "hachure" : pen.fillStyle),
     width: value((e) => e.strokeWidth, "strokeWidth"),
-    /** A note's shadow keeps its own faintness, so it doesn't make the opacity "mixed". */
-    opacity: value((e) => (isNoteDecoration(e) ? undefined : e.opacity), "opacity"),
+    opacity: value((e) => e.opacity, "opacity"),
     textInk: common(texts, (e) => e.strokeColor, null as string | null),
   };
 }
@@ -166,6 +150,7 @@ export function StyleBar({
   onDone,
   onLibrary,
   onShowPanel,
+  panel,
   highlighter,
   fileUrl,
 }: {
@@ -185,6 +170,8 @@ export function StyleBar({
   onLibrary(): void;
   /** Offered when the properties panel can be shown but is hidden. */
   onShowPanel?: () => void;
+  /** The properties panel is open and has the rest. */
+  panel: boolean;
   /** The highlighter's settings, offered while it is the tool. */
   highlighter?: Highlighter;
   /** A picture's file, to preview looks on. */
@@ -223,13 +210,13 @@ export function StyleBar({
   });
 
   const m = styleModel(ui, all);
-  const newStyle = useNewStyle(ui);
+  const newStyle = useNewStyle(ui, m.caps);
   const marker = ui.tool === "highlighter" && !sel.length ? highlighter : undefined;
   const framing = ui.tool === "frame" && !sel.length;
   const frame = oneFrame(m.sel);
-  if ((!m.types.size && !marker && !framing) || (v.busy && !docked)) return null;
-  const note = m.note;
-  const anyStyle = !m.onlyMedia || m.has(WITH_FILL) || m.has(WITH_LINE) || m.types.has("arrow") || m.hasText;
+  if ((!m.any && !marker && !framing) || (v.busy && !docked)) return null;
+  const { can } = m;
+  const line = m.canAny("weight", "lineStyle", "character");
 
   const position = docked
     ? narrow
@@ -266,73 +253,86 @@ export function StyleBar({
         </Pop>
       )}
 
-      {note && (
-        <Pop label="Note colour" face={<Dot color={note.note.backgroundColor} />} onDone={onDone}>
+      {can("paper") && (
+        <Pop label="Note colour" face={<Dot color={m.fill} />} onDone={onDone}>
           <NoteControls m={m} run={run} />
         </Pop>
       )}
-      {m.highlights && (
+      {can("marker") && (
         <Pop label="Highlight" face={<Dot color={m.stroke} />} onDone={onDone}>
           <HighlightControls m={m} run={run} />
         </Pop>
       )}
-      {m.box && (
-        <Pop label="Text colour and border" face={<span className="text-[15px] leading-none font-semibold" style={{ textDecoration: "underline", textDecorationColor: m.textInk ?? undefined, textDecorationThickness: 3 }}>A</span>} onDone={onDone}>
-          <BoxInk m={m} run={run} />
-          <BoxBorder m={m} run={run} />
+      {m.canAny("stroke", "ink", "border") && (
+        <Pop
+          label={m.textOnly ? "Text colour" : m.textFirst ? "Text colour and border" : "Stroke colour"}
+          face={
+            m.textFirst && !m.textOnly ? (
+              <span className="text-[15px] leading-none font-semibold" style={{ textDecoration: "underline", textDecorationColor: m.textInk ?? undefined, textDecorationThickness: 3 }}>
+                A
+              </span>
+            ) : (
+              <InkDot color={can("stroke") ? m.stroke : m.textInk} />
+            )
+          }
+          onDone={onDone}
+        >
+          <Inks m={m} run={run} />
         </Pop>
       )}
-      {!note && !m.box && !m.highlights && !m.onlyMedia && !framing && (
-        <Pop label={m.textOnly ? "Text colour" : "Stroke colour"} face={<InkDot color={m.stroke} />} onDone={onDone}>
-          <StrokeControls m={m} run={run} />
-          {hasLabel(m) && <BoxInk m={m} run={run} />}
-        </Pop>
-      )}
-      {!note && !m.highlights && m.has(WITH_FILL) && (
+      {can("fill") && (
         <Pop label="Fill" face={<Dot color={m.fill} />} onDone={onDone}>
           <FillControls m={m} run={run} />
           <FillGradient m={m} run={run} />
         </Pop>
       )}
-      {!note && !m.highlights && m.has(WITH_LINE) && (
-        <Pop label="Line" face={<LineGlyph w={m.width === null ? 2 : Math.min(m.width, 4) * 1.1} />} onDone={onDone}>
+      {(line || (m.canAny("corners", "curve") && !can("picture"))) && (
+        <Pop label={line ? "Line" : "Corners"} face={<LineGlyph w={m.width === null ? 2 : Math.min(m.width, 4) * 1.1} />} onDone={onDone}>
           <LineControls m={m} run={run} />
           <CornerControls m={m} run={run} />
         </Pop>
       )}
-      {!note && m.types.has("arrow") && (
+      {m.canAny("heads", "path") && (
         <Pop label="Arrow" face={<Icon name="arrow" />} onDone={onDone}>
           <ArrowControls m={m} run={run} />
         </Pop>
       )}
-      {m.hasText && (
+      {can("size") && (
         <Pop label="Text" face={<span className="text-[15px] leading-none font-semibold">Aa</span>} onDone={onDone}>
           <TextControls m={m} run={run} />
-          <TextExtras m={m} run={run} />
+          {can("letters") && <TextEffects texts={m.texts} run={run} />}
+          {/* With something selected these are under More. */}
+          {(!sel.length || ui.editingText) && <SavedStyles current={styleToSave(m.caps, [...all.values()])} families={m.caps.families} run={run} />}
+          {ui.editingText && m.may("saveStyle") && <ActionList>{[saveStyle(run)]}</ActionList>}
         </Pop>
       )}
-      {sel.length > 0 && sel.every((e) => e.type === "image") && (
+      {can("picture") && (
         <Pop label="Look and shape" face={<Icon name="palette" />} onDone={onDone} wide>
-          <PictureControls selected={sel} url={fileUrl} run={run} />
+          <PictureControls selected={m.els} url={fileUrl} run={run} />
+          <CornerControls m={m} run={run} />
         </Pop>
       )}
 
       {sel.length > 0 && !ui.editingText && (
         <>
-          {anyStyle && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule" />}
-          {m.box && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
-          {m.box && isTextBox(m.box) && <Act icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
-          {sel.length === 1 && sel[0].type === "image" && <Act icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />}
-          {sel.length === 1 && sel[0].type === "image" && <Act icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />}
-          {m.look && <Act icon="roller" label="Copy this style to others" onPress={() => run("drawlith:roller")} />}
+          <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-inst-rule first:hidden" />
+          {m.may("editText") && <Act icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />}
+          {m.may("addText") && <Act icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+          {m.may("crop") && <Act icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />}
+          {m.may("crop") && <Act icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />}
+          {m.may("copyStyle") && <Act icon="roller" label="Copy this style to others" onPress={() => run("drawlith:roller")} />}
           <Act icon="duplicate" label="Duplicate" shortcut={ACTIONS.duplicateSelection.shortcut} onPress={() => run("duplicateSelection")} />
           <Act icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
-          <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
-            <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} newStyle={newStyle} />
-            <OpacityControl value={m.opacity} onChange={setOpacity} />
-            <PositionControls selected={sel} all={[...all.values()]} run={run} />
-            <ShadowControl selected={sel} run={run} />
-          </Pop>
+          {!panel && (
+            <Pop label="More" face={<Icon name="more" />} onDone={onDone} wide>
+              <OpacityControl value={m.opacity} onChange={setOpacity} />
+              <PositionControls selected={ui.selected} all={[...all.values()]} caps={m.caps} run={run} />
+              {can("shadow") && <ShadowControl selected={m.els} run={run} />}
+              <SavedStyles current={styleToSave(m.caps, [...all.values()])} families={m.caps.families} run={run} />
+              <Arrange m={m} editingGroup={ui.editingGroup} run={run} />
+              <Actions m={m} run={run} onLibrary={onLibrary} newStyle={newStyle} />
+            </Pop>
+          )}
         </>
       )}
       {!sel.length && !marker && !framing && (
@@ -375,41 +375,21 @@ export function PropertiesPanel({
   fileUrl(id: string): string | undefined;
 }) {
   const m = styleModel(ui, all);
-  const newStyle = useNewStyle(ui);
+  const newStyle = useNewStyle(ui, m.caps);
   const marker = ui.tool === "highlighter" && !ui.selected.length;
   const setOpacity = (value: number, done: boolean) => run("drawlith:opacity", { value, done });
   const framing = ui.tool === "frame" && !ui.selected.length;
   const frame = oneFrame(m.sel);
-  if (!m.types.size && !marker && !framing) return null;
-  const sel = m.sel;
+  if (!m.any && !marker && !framing) return null;
+  const { can, may } = m;
+  const everything = [...all.values()];
   const writing = ui.editingText;
-  const picture = sel.length === 1 && sel[0].type === "image";
-  // Words matter most in a text, a note or a text box; in a shape or on an arrow, the shape's own style does.
-  const textFirst = m.textOnly || !!m.box;
-  const text = m.hasText && <TextControls m={m} run={run} />;
-  const opacity = <OpacityControl value={sel.length ? m.opacity : m.pen.opacity} onChange={setOpacity} />;
-  const position = sel.length > 0 && <PositionControls selected={ui.selected} all={[...all.values()]} run={run} />;
-  const arrange = sel.length > 0 && <Arrange selected={sel} editingGroup={ui.editingGroup} run={run} onLibrary={onLibrary} newStyle={newStyle} />;
-  const kinds = [...new Set(sel.map((e) => TYPE_NAMES[e.type] ?? "Item"))];
-  const title = marker
-    ? "Highlighter"
-    : framing
-    ? "New frame"
-    : m.highlights
-    ? sel.length === 1 ? "Highlight" : `${sel.length} highlights`
-    : m.note
-    ? "Sticky note"
-    : m.box && isTextBox(m.box)
-    ? "Text box"
-    : !sel.length
-    ? `Next ${(TYPE_NAMES[ui.tool] ?? "shape").toLowerCase()}`
-    : oneShape(sel)
-    ? shapeLabel(oneShape(sel)!)!
-    : sel.length === 1
-      ? nameOfElement(sel[0])
-      : kinds.length === 1
-        ? `${sel.length} ${kinds[0].toLowerCase()}s`
-        : `${sel.length} items`;
+  const some = m.els.length > 0;
+  const text = can("size") && <TextControls m={m} run={run} />;
+  const opacity = <OpacityControl value={some ? m.opacity : m.pen.opacity} onChange={setOpacity} />;
+  const letters = can("letters") && <TextEffects texts={m.texts} run={run} />;
+  const styles = <SavedStyles current={styleToSave(m.caps, everything)} families={m.caps.families} run={run} />;
+  const title = marker ? "Highlighter" : framing ? "New frame" : some ? titleOf(m) : `Next ${(TYPE_NAMES[ui.tool] ?? "shape").toLowerCase()}`;
   return (
     <aside
       aria-label="Properties"
@@ -421,7 +401,10 @@ export function PropertiesPanel({
         if (e.key === "Escape") requestAnimationFrame(onDone);
       }}
       onPointerUp={(e) => {
-        if (!(e.target as HTMLElement).closest("input, textarea, select")) requestAnimationFrame(onDone);
+        const at = e.target as HTMLElement;
+        // A list stays open until something in it is picked, and then gives the focus to its button first.
+        if (at.closest("[role=option]")) setTimeout(onDone, 60);
+        else if (!at.closest("input, textarea, select, [data-select]")) requestAnimationFrame(onDone);
       }}
       className="properties-content rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
     >
@@ -429,9 +412,9 @@ export function PropertiesPanel({
         <h2 className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-[18px] font-semibold">
           {title}
         </h2>
-        {sel.length > 0 && !writing && (
+        {some && !writing && (
           <>
-            {m.look && <PanelAct icon="roller" label="Copy this style to others" shortcut={ACTIONS.copyStyles.shortcut} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
+            {may("copyStyle") && <PanelAct icon="roller" label="Copy this style to others" shortcut={ACTIONS.copyStyles.shortcut} hint="Then click the shapes that should look like this. The keys copy it for pasting instead." onPress={() => run("drawlith:roller")} />}
             <PanelAct icon="duplicate" label="Duplicate" shortcut={ACTIONS.duplicateSelection.shortcut} onPress={() => run("duplicateSelection")} />
             <PanelAct icon="trash" label="Delete" shortcut="Del" onPress={() => run("deleteSelectedElements")} />
           </>
@@ -447,56 +430,51 @@ export function PropertiesPanel({
         ) : writing ? (
           // Only what can change while the text is open: it is not selected, so it can't be moved or arranged.
           <>
-            <StrokeControls m={m} run={run} />
+            <Inks m={m} run={run} />
             {text}
             {opacity}
-            <TextExtras m={m} run={run} />
-          </>
-        ) : m.highlights ? (
-          <>
-            <HighlightControls m={m} run={run} />
-            {opacity}
-            {position}
-            {arrange}
+            {letters}
+            {styles}
+            {may("saveStyle") && <ActionList>{[saveStyle(run)]}</ActionList>}
           </>
         ) : (
-          // What each kind of thing is changed by most comes first; effects come last. Nothing is folded away.
+          // How it looks, its words, its size and place, effects, saved styles, its order among the rest, and last what is done once.
           <>
-            {frame && <FrameControls frame={frame} all={[...all.values()]} run={run} />}
+            {frame && <FrameControls frame={frame} all={everything} run={run} />}
             {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
-            <ComponentControls selected={ui.selected} all={[...all.values()]} run={run} />
-            {m.box && (
+            <ComponentControls selected={ui.selected} all={everything} run={run} />
+            {may("editText") && (
               <div className="flex flex-wrap gap-2">
                 <BoxAct icon="pen" label="Edit text" shortcut="Enter" hint="Or double-click the text." onPress={() => run("drawlith:editText")} />
-                {isTextBox(m.box) && <BoxAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
+                {may("addText") && <BoxAct icon="plus" label="Add text" hint="Another text in this box, below what is there." onPress={() => run("drawlith:addText")} />}
               </div>
             )}
-            {picture && (
+            {may("crop") && (
               <div className="flex flex-wrap gap-2">
                 <BoxAct icon="crop" label="Crop" hint={CROP_HINT} onPress={() => run("cropEditor")} />
                 <BoxAct icon="image" label="Replace image" hint="Another picture in the same place, size and style." onPress={() => run("drawlith:replaceImage")} />
               </div>
             )}
-            {m.note && <NoteControls m={m} run={run} />}
-            {m.box ? <BoxInk m={m} run={run} /> : !m.note && !m.onlyMedia && <StrokeControls m={m} run={run} />}
-            {!m.box && hasLabel(m) && <BoxInk m={m} run={run} />}
-            {textFirst && text}
-            {m.box && <BoxBorder m={m} run={run} />}
-            {!m.note && m.has(WITH_FILL) && <FillControls m={m} run={run} />}
-            {!m.note && m.has(WITH_LINE) && <LineControls m={m} run={run} />}
-            {!m.note && m.types.has("arrow") && <ArrowControls m={m} run={run} />}
+            {can("paper") && <NoteControls m={m} run={run} />}
+            {can("marker") && <HighlightControls m={m} run={run} />}
+            {m.textFirst && text}
+            <Inks m={m} run={run} />
+            {can("fill") && <FillControls m={m} run={run} />}
+            <LineControls m={m} run={run} />
+            <ArrowControls m={m} run={run} />
+            <CornerControls m={m} run={run} />
+            {can("sides") && <SidesControl m={m} run={run} />}
+            {can("picture") && <PictureControls selected={m.els} url={fileUrl} run={run} />}
             {opacity}
-            {!m.note && m.has(WITH_LINE) && <CornerControls m={m} run={run} />}
-            {m.polygons.length > 0 && <SidesControl m={m} run={run} />}
-            {position}
-            {!textFirst && text}
-            <PictureControls selected={sel} url={fileUrl} run={run} />
-            <FinishControl selected={sel} all={[...all.values()]} run={run} />
-            {sel.length > 0 && <SavedStyles current={m.look} run={run} />}
-            {arrange}
-            {!m.note && <FillGradient m={m} run={run} />}
-            {m.hasText && <TextExtras m={m} run={run} />}
-            <ShadowControl selected={sel} run={run} />
+            {!m.textFirst && text}
+            {some && <PositionControls selected={ui.selected} all={everything} caps={m.caps} run={run} />}
+            <FinishControl m={m} all={everything} run={run} />
+            <FillGradient m={m} run={run} />
+            {letters}
+            {some && can("shadow") && <ShadowControl selected={m.els} run={run} />}
+            {styles}
+            {some && <Arrange m={m} editingGroup={ui.editingGroup} run={run} />}
+            {some && <Actions m={m} run={run} onLibrary={onLibrary} newStyle={newStyle} />}
           </>
         )}
       </div>
@@ -507,49 +485,65 @@ export function PropertiesPanel({
 // ---------------------------------------------------------------------------
 // Control groups, shared by the bar's popovers and the panel.
 
+/** What is selected, as you would call it. */
+function titleOf({ caps, els }: Model) {
+  const names = new Set(caps.subjects.map(({ e, kind }) => (kind === "note" ? "Sticky note" : kind === "highlight" ? "Highlight" : nameOfElement(e))));
+  if (els.length === 1) return [...names][0];
+  const [name] = names;
+  return names.size > 1 ? `${els.length} items` : `${els.length} ${name.toLowerCase()}${/s$|text$/.test(name) ? "" : "s"}`;
+}
+
 function NoteControls({ m, run }: { m: Model; run: Run }) {
-  const note = m.note!;
+  const paper = m.fill?.toLowerCase() ?? null;
+  const color = NOTE_COLORS.find((c) => c.paper === paper);
   return (
-    <Section title="Note colour" value={note.color?.name ?? "Custom"}>
+    <Section title="Note colour" value={color?.name ?? (paper ? "Custom" : "Mixed")}>
       <SwatchRow
         label="Note colour"
         cols={6}
         colors={NOTE_COLORS.map((c): Swatch => [c.paper, c.name])}
-        value={note.note.backgroundColor.toLowerCase()}
-        onPick={(paper) => run("drawlith:noteColor", { group: note.group, color: NOTE_COLORS.find((c) => c.paper === paper) })}
+        value={paper}
+        onPick={(paper) => run("drawlith:noteColor", { groups: m.els.flatMap((e) => e.groupIds[0] ?? []), color: NOTE_COLORS.find((c) => c.paper === paper) })}
       />
     </Section>
   );
 }
 
-/** An arrow with a label, or a shape a text was put in: the line and the letters have a colour each. */
-const hasLabel = (m: Model) => !m.textOnly && m.texts.some((t) => t.type === "text" && t.containerId);
-
-/** The colour of the text inside something, apart from its line. */
-function BoxInk({ m, run }: { m: Model; run: Run }) {
+/** The colours of lines and letters: one for a shape, one for the words in it. */
+function Inks({ m, run }: { m: Model; run: Run }) {
   const { strokes } = useColours();
-  return <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />;
-}
-
-function BoxBorder({ m, run }: { m: Model; run: Run }) {
-  const box = m.box!;
-  const { strokes } = useColours();
+  const lines = m.caps.subjects.every(({ kind }) => kind === "textBox" || kind === "rich") && m.els.length > 0;
+  const ink = m.can("ink") && <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />;
   return (
     <>
-      <ColorPicker title="Border" colors={[["transparent", "None"], ...strokes]} value={box.strokeColor} onPick={(color) => run("drawlith:border", { color })} />
-      {m.note && box.strokeColor !== "transparent" && (
-        <Options
-          title="Border weight"
-          value={box.strokeWidth}
-          options={[
-            [1, "Fine", <LineGlyph key="1" w={1} />],
-            [2, "Medium", <LineGlyph key="2" w={2.2} />],
-            [4, "Heavy", <LineGlyph key="4" w={4} />],
-          ]}
-          onPick={(width) => run("drawlith:border", { width })}
+      {m.textFirst && ink}
+      {m.can("stroke") && (
+        <ColorPicker
+          title={m.textOnly ? "Text colour" : lines ? "Border" : "Stroke colour"}
+          colors={lines ? [["transparent", "None"], ...strokes] : strokes}
+          value={m.stroke}
+          onPick={(c) => run("changeStrokeColor", { currentItemStrokeColor: c })}
         />
       )}
+      {m.can("border") && <ColorPicker title="Border" colors={[["transparent", "None"], ...strokes]} value={m.stroke} onPick={(color) => run("drawlith:border", { color })} />}
+      {m.can("border") && m.stroke !== "transparent" && <Weight m={m} title="Border weight" onPick={(width) => run("drawlith:border", { width })} />}
+      {!m.textFirst && ink}
     </>
+  );
+}
+
+function Weight({ m, title, onPick }: { m: Model; title: string; onPick(w: number): void }) {
+  return (
+    <Options
+      title={title}
+      value={m.width}
+      options={[
+        [1, "Fine", <LineGlyph key="1" w={1} />],
+        [2, "Medium", <LineGlyph key="2" w={2.2} />],
+        [4, "Heavy", <LineGlyph key="4" w={4} />],
+      ]}
+      onPick={onPick}
+    />
   );
 }
 
@@ -587,7 +581,7 @@ function HighlightControls({ m, run }: { m: Model; run: Run }) {
       <Section title="Colour" value={nameOf(m.stroke, MARKERS)}>
         <SwatchRow label="Highlight colour" colors={MARKERS} value={m.stroke} onPick={(c) => run("changeStrokeColor", { currentItemStrokeColor: c })} />
       </Section>
-      <Options title="Thickness" value={common(m.sel, sizeOf, "medium")} options={THICKNESS} onPick={(v) => run("drawlith:highlightSize", v)} />
+      <Options title="Thickness" value={common(m.els, sizeOf, "medium")} options={THICKNESS} onPick={(v) => run("drawlith:highlightSize", v)} />
     </>
   );
 }
@@ -623,10 +617,10 @@ const FRAME_FILLS: Swatch[] = [
 ];
 
 /** Several things, or a frame with what is in it, drawn by hand or drawn neatly. */
-function FinishControl({ selected, all, run }: { selected: readonly ExcalidrawElement[]; all: readonly ExcalidrawElement[]; run: Run }) {
-  const scope = finishScope(selected, all);
+function FinishControl({ m, all, run }: { m: Model; all: readonly ExcalidrawElement[]; run: Run }) {
+  if (m.els.length < 2 && !m.els.some(isFrame)) return null;
+  const scope = finishScope(m.sel, all);
   if (!scope.some((e) => finishFor(e, "sketch") || finishFor(e, "polished"))) return null;
-  if (scope.length < 2 || (selected.length < 2 && !selected.some(isFrame))) return null;
   return (
     <Options<Finish>
       title="Finish"
@@ -644,7 +638,7 @@ const oneFrame = (sel: readonly ExcalidrawElement[]) => (sel.length === 1 && isF
 
 /** How many sides a library polygon has, 3 to 12. */
 function SidesControl({ m, run }: { m: Model; run: Run }) {
-  const n = common(m.polygons, (e) => shapeOf(e)?.sides, 6);
+  const n = common(m.els, (e) => shapeOf(e)?.sides, 6);
   const step = (d: number) => n !== null && run("drawlith:sides", Math.max(3, Math.min(12, n + d)));
   const btn = "grid size-9 place-items-center rounded-[7px] text-[18px] leading-none data-[hovered]:bg-paper-3 data-[disabled]:opacity-35";
   return (
@@ -662,12 +656,6 @@ function SidesControl({ m, run }: { m: Model; run: Run }) {
       </div>
     </Section>
   );
-}
-
-function StrokeControls({ m, run }: { m: Model; run: Run }) {
-  const set = (c: string) => run("changeStrokeColor", { currentItemStrokeColor: c });
-  const { strokes } = useColours();
-  return <ColorPicker title={m.textOnly ? "Text colour" : "Stroke colour"} colors={strokes} value={m.stroke} onPick={set} />;
 }
 
 /** The colour picked last, for a mode picked on a shape that has no fill yet. */
@@ -694,11 +682,11 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
           ["none", "None", <FillGlyph key="n" kind="none" />, "See-through: no fill."],
           ["semi", "Semi", <FillGlyph key="m" kind="semi" />, "A see-through tint of the fill colour."],
           ["solid", "Solid", <FillGlyph key="s" kind="solid" />, "Exactly the fill colour."],
-          ["pattern", "Pattern", <FillGlyph key="p" kind="hachure" />, "Sketched hatching in the fill colour."],
+          ...(m.can("pattern") ? ([["pattern", "Pattern", <FillGlyph key="p" kind="hachure" />, "Sketched hatching in the fill colour."]] as [FillMode, string, ReactNode, string][]) : []),
         ]}
         onPick={(mode) => fill({ mode })}
       />
-      {m.fillMode === "pattern" && (
+      {m.can("pattern") && m.fillMode === "pattern" && (
         <Options
           title="Pattern"
           value={m.fillPattern}
@@ -714,23 +702,14 @@ function FillControls({ m, run }: { m: Model; run: Run }) {
 }
 
 function FillGradient({ m, run }: { m: Model; run: Run }) {
-  return m.sel.length > 0 && m.has(WITH_FILL) && m.fillMode !== "pattern" ? <GradientControl selected={m.sel} run={run} /> : null;
+  return m.els.length > 0 && m.can("gradient") && m.fillMode !== "pattern" ? <GradientControl selected={m.els} run={run} /> : null;
 }
 
 function LineControls({ m, run }: { m: Model; run: Run }) {
   return (
     <>
-      <Options
-        title="Weight"
-        value={m.width}
-        options={[
-          [1, "Fine", <LineGlyph key="1" w={1} />],
-          [2, "Medium", <LineGlyph key="2" w={2.2} />],
-          [4, "Heavy", <LineGlyph key="4" w={4} />],
-        ]}
-        onPick={(v) => run("changeStrokeWidth", v)}
-      />
-      {m.has(WITH_LINE_STYLE) && (
+      {m.can("weight") && <Weight m={m} title="Weight" onPick={(v) => run("changeStrokeWidth", v)} />}
+      {m.can("lineStyle") && (
         <>
           <Options
             title="Style"
@@ -741,7 +720,7 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
               ["dashed", "Dashed", <LineGlyph key="d" w={1.8} dash="6 4" />],
               ["dotted", "Dotted", <LineGlyph key="o" w={2} dash="0.1 4" />],
               // Drawlith's own, for what is on the board already.
-              ...(m.sel.length
+              ...(m.els.length
                 ? ([
                     ["long", "Long dashes", <LineGlyph key="l" w={1.8} dash="10 4.5" />],
                     ["dashdot", "Dash and dot", <LineGlyph key="x" w={1.8} dash="7 4 0.1 4" />],
@@ -749,7 +728,7 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
                   ] as [string, string, ReactNode][])
                 : []),
             ]}
-            onPick={(v) => (m.sel.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
+            onPick={(v) => (m.els.length ? run("drawlith:fx", { change: { kind: "line", value: v }, done: true }) : run("changeStrokeStyle", v))}
           />
           <Options
             title="Character"
@@ -768,22 +747,37 @@ function LineControls({ m, run }: { m: Model; run: Run }) {
 }
 
 function CornerControls({ m, run }: { m: Model; run: Run }) {
-  if (m.outlines || !m.has(WITH_CORNERS)) return null;
-  if (m.sel.some(canRound) && m.sel.every((e) => canRound(e) || !WITH_CORNERS.has(e.type))) return <CornerControl shapes={m.sel.filter(canRound)} run={run} />;
+  const pick = (v: string) => run("changeRoundness", v);
+  const value = m.value((e) => (e.roundness ? "round" : "sharp"), "roundness");
+  if (m.can("curve"))
+    return (
+      <Options
+        title="Path"
+        value={value}
+        options={[
+          ["sharp", "Straight", <PathGlyph key="s" d="M3 15 8 5l4 9 5-9" />],
+          ["round", "Curved", <PathGlyph key="r" d="M3 15C5 5 8 3 10 10s5 5 7-5" />],
+        ]}
+        onPick={pick}
+      />
+    );
+  if (!m.can("corners")) return null;
+  if (m.els.length && m.els.every(canRound)) return <CornerControl shapes={m.els} run={run} />;
   return (
     <Options
       title="Corners"
-      value={m.value((e) => (e.roundness ? "round" : "sharp"), "roundness")}
+      value={value}
       options={[
         ["sharp", "Square", <CornerGlyph key="s" round={false} />],
         ["round", "Rounded", <CornerGlyph key="r" round />],
       ]}
-      onPick={(v) => run("changeRoundness", v)}
+      onPick={pick}
     />
   );
 }
 
 function ArrowControls({ m, run }: { m: Model; run: Run }) {
+  if (!m.can("heads")) return null;
   return (
     <>
       <Heads
@@ -807,38 +801,26 @@ function ArrowControls({ m, run }: { m: Model; run: Run }) {
   );
 }
 
-const familyOf = (m: Model) => m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.textEls);
-
-/** What a text needs less often: the other typefaces and the effects on its letters. */
-function TextExtras({ m, run }: { m: Model; run: Run }) {
-  return (
-    <>
-      <MoreTypefaces value={familyOf(m)} run={run} />
-      {m.texts.length > 0 && <TextEffects texts={m.texts} run={run} />}
-    </>
-  );
-}
-
 function TextControls({ m, run }: { m: Model; run: Run }) {
-  const family = familyOf(m);
+  const family = m.value((e) => (e.type === "text" ? e.fontFamily : undefined), "fontFamily", m.texts);
+  const texts = m.texts;
   return (
     <>
-      <TextStyles current={m.texts.length ? textLookOf(m.texts[0]) : null} run={run} />
-      <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", m.textEls)} family={family} run={run} />
+      <SizeControl value={m.value((e) => (e.type === "text" ? e.fontSize : undefined), "fontSize", texts)} family={family} run={run} />
       <TypefaceControl value={family} run={run} />
-      {m.texts.length > 0 && <MarkControls texts={m.texts} run={run} />}
-      <Options
+      {m.can("marks") && <MarkControls texts={texts} run={run} />}
+      {m.can("align") && <Options
         title="Align"
-        value={m.value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", m.textEls)}
+        value={m.value((e) => (e.type === "text" ? e.textAlign : undefined), "textAlign", texts)}
         options={[
           ["left", "Left", <Icon key="l" name="textLeft" size={18} />],
           ["center", "Centre", <Icon key="c" name="textCenter" size={18} />],
           ["right", "Right", <Icon key="r" name="textRight" size={18} />],
         ]}
         onPick={(v) => run("changeTextAlign", v)}
-      />
-      {m.texts.length > 0 && <LineSpacingControl texts={m.texts.filter((t) => t.type === "text")} run={run} />}
-      {m.fitting.length > 0 && (
+      />}
+      {m.can("lineSpacing") && <LineSpacingControl texts={texts} run={run} />}
+      {m.can("fit") && m.fitting.length > 0 && (
         <Options<FitMode>
           title="Text fitting"
           value={common(m.fitting, modeOf, "auto" as FitMode)}
@@ -849,17 +831,17 @@ function TextControls({ m, run }: { m: Model; run: Run }) {
           ]}
           onPick={(v) => run("drawlith:fit", v)}
         >
-          {m.texts.some((t) => t.type === "text" && m.fitting.some((c) => c.id === t.containerId && spills(c, t))) && (
+          {texts.some((t) => m.fitting.some((c) => c.id === t.containerId && spills(c, t))) && (
             <p role="status" className="mt-2 text-[13px] text-muted">
               This text is longer than its shape. Make the shape bigger, or choose Preserve.
             </p>
           )}
         </Options>
       )}
-      {m.texts.some((t) => t.type === "text" && t.containerId) && (
+      {m.can("place") && (
         <Options
           title="Position in shape"
-          value={common(m.texts, (e) => (e.type === "text" ? e.verticalAlign : undefined), "middle")}
+          value={common(texts.filter((t) => t.containerId), (e) => (e.type === "text" ? e.verticalAlign : undefined), "middle")}
           options={[
             ["top", "Top", <Icon key="t" name="valignTop" size={18} />],
             ["middle", "Middle", <Icon key="m" name="valignMiddle" size={18} />],
@@ -1059,7 +1041,6 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
           </TooltipTrigger>
         )}
       </div>
-      {hex && chosen?.[2] && chosen[2].toLowerCase() !== hex && <p className="text-[13px] leading-[18px] text-muted">Kept as {hex.toUpperCase()}. This board shows it lighter.</p>}
     </Section>
   );
 }
@@ -1145,10 +1126,11 @@ type NewStyleAction = { icon: IconName; label: string; hint: string; act(): void
  * "Use for new shapes": what is selected (or the next shape's style, while a tool is in hand) becomes how
  * new ones start. Once they do, the same place takes it back. Nothing is offered when it would change nothing.
  */
-function useNewStyle(ui: EditorUi): NewStyleAction {
+function useNewStyle(ui: EditorUi, caps: Caps): NewStyleAction {
   const prefs = usePreferences();
-  const from = ui.selected.length ? ui.selected.filter((e) => !isHiddenBox(e)).flatMap((e) => styleOfElement(e) ?? [])[0] : { kind: kindOfTool(ui.tool), style: ui.current };
-  if (!from || ui.selected.some((e) => isNoteDecoration(e) || isTextBox(e))) return null;
+  const styles = caps.els.map(styleOfElement);
+  const from = ui.selected.length ? styles[0] : { kind: kindOfTool(ui.tool), style: ui.current };
+  if (!from || !caps.may("newStyle") || styles.some((s) => s?.kind !== from.kind)) return null;
   const { kind } = from;
   // What this one can't say (an ellipse has no corners, a line no arrowheads) stays as you had it.
   const style = newStyleFrom(kind, { ...prefs.newStyles[kind], ...from.style });
@@ -1169,10 +1151,9 @@ function useNewStyle(ui: EditorUi): NewStyleAction {
   return { icon: "restore", label: `Reset new ${name}`, hint: "New ones start as in your settings again.", act: () => set({}, `New ${name} start as in your settings.`) };
 }
 
-function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selected: readonly ExcalidrawElement[]; editingGroup: string | null; run: Run; onLibrary(): void; newStyle: NewStyleAction }) {
-  const many = selected.length > 1;
-  const grouped = selected.some((e) => e.groupIds.length > 0);
-  const locked = selected.every((e) => e.locked);
+/** Where the selected things are among the rest: in front or behind, lined up, evenly apart. */
+function Arrange({ m, editingGroup, run }: { m: Model; editingGroup: string | null; run: Run }) {
+  const { length } = m.els;
   const row = (name: ActionName) => {
     const { icon, label, shortcut } = ACTIONS[name];
     return (
@@ -1188,18 +1169,6 @@ function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selecte
     </TooltipTrigger>
     );
   };
-  const item = (icon: IconName, label: string, action: () => void, shortcut?: string) => (
-    <AriaButton
-      key={label}
-      onPress={action}
-      className="flex h-9 w-full items-center gap-3 rounded-[7px] px-2 text-left text-[14px] data-[hovered]:bg-paper-2"
-    >
-      <Icon name={icon} size={18} className="text-muted" />
-      <span className="flex-1">{label}</span>
-      {shortcut && <span className="text-[13px] text-muted">{shortcut}</span>}
-    </AriaButton>
-  );
-  const known = (name: ActionName, { icon, label, shortcut }: Action = ACTIONS[name]) => item(icon!, label, () => run(name), shortcut);
   return (
     <>
       <Section title="Layer">
@@ -1210,36 +1179,70 @@ function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selecte
           {row("bringToFront")}
         </div>
       </Section>
-      {many && (
+      {length > 1 && (
         <Section title="Align">
           <div className="grid grid-cols-4 gap-1">
             {row("alignLeft")}
             {row("alignHorizontallyCentered")}
             {row("alignRight")}
-            {selected.length > 2 ? row("distributeHorizontally") : <span />}
+            {length > 2 ? row("distributeHorizontally") : <span />}
             {row("alignTop")}
             {row("alignVerticallyCentered")}
             {row("alignBottom")}
-            {selected.length > 2 ? row("distributeVertically") : <span />}
+            {length > 2 ? row("distributeVertically") : <span />}
           </div>
         </Section>
       )}
-      <SpacingControls selected={selected} editingGroup={editingGroup} run={run} />
-      <div className="-mx-2 border-t border-rule pt-2">
-        {many && !grouped && known("group")}
-        {grouped && known("ungroup")}
-        {known("flipHorizontal")}
-        {known("flipVertical")}
-        {!many && known("hyperlink")}
-        {known("toggleElementLock", locked ? { ...ACTIONS.toggleElementLock, icon: "unlock", label: "Unlock" } : undefined)}
-        {item("palette", "Save style…", () => run("drawlith:saveStyle"))}
-        {newStyle && item(newStyle.icon, newStyle.label, newStyle.act)}
-        {item("library", "Add to library", () => {
-          run("addToLibrary");
-          onLibrary();
-        })}
-      </div>
+      <SpacingControls selected={m.sel} editingGroup={editingGroup} run={run} />
     </>
+  );
+}
+
+type Item = { icon: IconName; label: string; shortcut?: string; act(): void };
+function ActionList({ children }: { children: readonly Item[] }) {
+  return (
+    <div className="-mx-2 border-t border-rule pt-2">
+      {children.map(({ icon, label, shortcut, act }) => (
+        <AriaButton key={label} onPress={act} className="flex h-9 w-full items-center gap-3 rounded-[7px] px-2 text-left text-[14px] data-[hovered]:bg-paper-2">
+          <Icon name={icon} size={18} className="text-muted" />
+          <span className="flex-1">{label}</span>
+          {shortcut && <span className="text-[13px] text-muted">{shortcut}</span>}
+        </AriaButton>
+      ))}
+    </div>
+  );
+}
+const saveStyle = (run: Run): Item => ({ icon: "palette", label: "Save style…", act: () => run("drawlith:saveStyle") });
+
+/** What is done once rather than adjusted, below everything else. */
+function Actions({ m, run, onLibrary, newStyle }: { m: Model; run: Run; onLibrary(): void; newStyle: NewStyleAction }) {
+  const { may } = m;
+  const known = (name: ActionName, more: Partial<Action> = {}): Item => {
+    const { icon, label, shortcut } = { ...ACTIONS[name], ...more };
+    return { icon: icon!, label, shortcut, act: () => run(name) };
+  };
+  const left = [...new Set(m.els.flatMap(leftoversOf))];
+  return (
+    <ActionList>
+      {[
+        ...(may("group") && !may("ungroup") ? [known("group")] : []),
+        ...(may("ungroup") ? [known("ungroup")] : []),
+        ...(may("flip") ? [known("flipHorizontal"), known("flipVertical")] : []),
+        ...(may("link") ? [known("hyperlink")] : []),
+        known("toggleElementLock", m.sel.every((e) => e.locked) ? { icon: "unlock", label: "Unlock" } : {}),
+        ...(left.length ? [{ icon: "eraser" as IconName, label: `Remove ${left.join(" and ")}`, act: () => run("drawlith:clean") }] : []),
+        ...(newStyle ? [newStyle] : []),
+        {
+          icon: "library" as IconName,
+          label: "Add to library",
+          act: () => {
+            run("addToLibrary");
+            onLibrary();
+          },
+        },
+        ...(may("saveStyle") ? [saveStyle(run)] : []),
+      ]}
+    </ActionList>
   );
 }
 

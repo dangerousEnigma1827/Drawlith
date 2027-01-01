@@ -93,14 +93,19 @@ saves by itself and has a *Reset* with Undo, in the same place. See `docs/custom
 
 ## The properties panel
 
-Every property is laid open; nothing is folded away. Order does the work instead, by what is selected:
+Only what does something is shown. What each kind of thing has is listed once, in `ABILITIES`
+(`src/features/editor/capabilities.ts`), and a new kind doesn't compile until it has a line there. The panel, the
+floating bar, the menus, the keys, the command palette and saved styles all ask it, and it is asked again when a
+change is made, so nothing hidden can be applied another way. Several things show what they all have.
 
 - **Shapes:** stroke colour, fill, weight, line style, opacity, corners, size and position.
-- **Text, notes and text boxes:** text colour, text styles, size, typeface, formatting, alignment, line spacing.
-- **Arrows and lines:** colour, weight, line style, arrowheads, path.
+- **Text, notes and text boxes:** text colour, size, typeface, formatting, alignment, line spacing.
+- **Arrows and lines:** colour, weight, line style, arrowheads, path. An open line has no fill.
 - **Pictures:** crop, replace, opacity, size and position, look and adjustments.
 
-Arranging follows, then the rarer effects: gradient, more typefaces, letters and shadow.
+Nothing is folded away; order does the work: how it looks, its words, its size and place, effects, saved styles,
+arranging, and last the actions, ending with *Save style…*. Something an older board has that its kind no longer
+offers stays as it was drawn, with one action to remove it.
 
 While words are selected in a text being written, the panel is titled *Selected words* and holds the
 same controls in the same order: colour, then highlight, formatting and *Clear formatting*. The text stays

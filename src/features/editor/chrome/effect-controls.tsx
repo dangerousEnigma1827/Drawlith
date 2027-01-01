@@ -6,9 +6,8 @@ import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { segmentClass } from "@/ui/segmented";
 import { fxOf, PICTURE_LOOKS, pictureMatrix, shapePath, type Fx, type Gradient, type PictureLook, type PictureShape, type Shadow } from "../effects";
-import { canFx, type FxChange } from "../fx-actions";
+import type { FxChange } from "../fx-actions";
 import { markIn, type MarkKey } from "../runs";
-import { takesFill } from "../shapes";
 import { MARKS } from "./format-bar";
 import { Chosen, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
@@ -88,7 +87,7 @@ const Arrow = ({ turn }: { turn: number }) => (
 );
 
 export function GradientControl({ selected, run }: { selected: readonly ExcalidrawElement[]; run: Run }) {
-  const els = selected.filter((e) => canFx(e) && takesFill(e));
+  const els = selected.filter((e) => !e.locked);
   if (!els.length) return null;
   const g = shared(els, (fx) => fx?.gradient);
   const set = setter(run);
@@ -148,7 +147,7 @@ const SHADOWS: Record<"soft" | "lifted" | "hard", Shadow> = {
 const ShadowFace = ({ s }: { s?: string }) => <span className="block size-[18px] rounded-[4px] bg-paper shadow-[inset_0_0_0_1.2px_currentColor]" style={s ? { filter: `drop-shadow(${s})` } : undefined} />;
 
 export function ShadowControl({ selected, run }: { selected: readonly ExcalidrawElement[]; run: Run }) {
-  const els = selected.filter((e) => canFx(e) && !(e.type === "text" && e.containerId));
+  const els = selected.filter((e) => !e.locked);
   if (!els.length) return null;
   const s = shared(els, (fx) => fx?.shadow);
   const set = (value: Shadow | undefined, done = true) => setter(run)({ kind: "shadow", value }, done);
@@ -199,7 +198,7 @@ const ADJUST: [keyof PictureLook, string][] = [
 
 /** A picture's look, its fine adjustments and the shape it is cut to. The picture itself never changes. */
 export function PictureControls({ selected, url, run }: { selected: readonly ExcalidrawElement[]; /** The first picture's file, to preview looks on. */ url(fileId: string): string | undefined; run: Run }) {
-  const els = selected.filter((e): e is ExcalidrawImageElement => e.type === "image" && canFx(e));
+  const els = selected.filter((e): e is ExcalidrawImageElement => e.type === "image" && !e.locked);
   if (!els.length || els.length !== selected.length) return null;
   const set = setter(run);
   const p = shared(els, (fx) => fx?.picture ?? {});
@@ -300,7 +299,7 @@ export function MarkRow({ on, hint, onChange }: { on(key: MarkKey): boolean; hin
 }
 
 export function MarkControls({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
-  const els = texts.filter((t): t is ExcalidrawTextElement => t.type === "text" && canFx(t));
+  const els = texts.filter((t): t is ExcalidrawTextElement => t.type === "text" && !t.locked);
   if (!els.length) return null;
   return (
     <MarkRow
@@ -313,7 +312,7 @@ export function MarkControls({ texts, run }: { texts: readonly ExcalidrawElement
 
 /** Letter spacing, an outline around the letters and a band of colour behind each line. */
 export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[]; run: Run }) {
-  const els = texts.filter((t) => t.type === "text" && canFx(t));
+  const els = texts.filter((t) => t.type === "text" && !t.locked);
   if (!els.length) return null;
   const set = setter(run);
   const spacing = shared(els, (fx) => fx?.text?.spacing ?? 0);

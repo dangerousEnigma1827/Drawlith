@@ -1,13 +1,13 @@
 import { drawlithEngine, FONT_FAMILY, mutateElement } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
+import { ABILITIES, canRound, has, kindOf, type Caps, type Family } from "./capabilities";
 import { isNoteSheet, labelOf } from "./containers";
 import type { Engine } from "./engine";
-import { canRound } from "./finish";
 import { fxOf, withFx, type Fx } from "./effects";
 import type { Run } from "./runs";
 import "./typefaces";
 import { commit } from "./geometry";
-import { isHiddenBox, shapeOf, takesFill } from "./shapes";
+import { isHiddenBox, shapeOf } from "./shapes";
 import { isNoteDecoration } from "./sticky-note";
 
 /**
@@ -31,6 +31,21 @@ export interface Look {
   fx?: Fx;
   textFx?: Fx["text"];
   opacity: number;
+  /** What it was taken from. Styles saved before this was kept don't say (see `familiesOf`). */
+  family?: Family;
+}
+
+/**
+ * What a style is for. An older one is placed by what only that kind has: arrowheads, words, corners.
+ * One that could be from a shape, a line or a drawing is offered for all three rather than guessed.
+ */
+export function familiesOf(look: Look): readonly Family[] {
+  if (look.family) return [look.family];
+  if (!look.shape) return ["text"];
+  if (look.heads) return ["line"];
+  // 0 and 32 are what the engine gives every path, too.
+  if (look.text || look.fx?.corners || (look.shape.radius !== 0 && look.shape.radius !== 32)) return ["shape"];
+  return ["shape", "line", "draw"];
 }
 
 /** The style of a text's letters, also of one inside a shape. */
@@ -58,8 +73,9 @@ type Els = readonly ExcalidrawElement[];
 
 /** The look of the first thing selected: a shape with its text, or a text on its own. */
 export function lookOf(selected: Els, all: Els): Look | null {
-  const source = selected.find((e) => !isNoteDecoration(e) && !isHiddenBox(e) && e.type !== "frame" && e.type !== "magicframe" && !(e.type === "text" && e.containerId));
+  const source = selected.find((e) => ABILITIES[kindOf(e)].acts.includes("copyStyle") && !(e.type === "text" && e.containerId));
   if (!source) return null;
+  const { family } = ABILITIES[kindOf(source)];
   const text = source.type === "text" ? source : labelOf(source, new Map(all.map((e) => [e.id, e])));
   const fx = { ...fxOf(source) };
   delete fx.shape;
@@ -85,7 +101,15 @@ export function lookOf(selected: Els, all: Els): Look | null {
     ...(text ? { text: { strokeColor: text.strokeColor, fontSize: text.fontSize, fontFamily: text.fontFamily, lineHeight: text.lineHeight, textAlign: text.textAlign } } : {}),
     ...(source.type === "arrow" ? { heads: { start: source.startArrowhead, end: source.endArrowhead } } : {}),
     opacity: source.opacity,
+    // A note and a text box are saved as their words, but copied whole.
+    family: source.type === "text" ? "text" : family === "text" ? "shape" : family!,
   };
+}
+
+/** What "Save style" keeps of a selection: for a text, a note or a text box, the style of its words. */
+export function styleToSave({ family, subjects }: Caps, all: Els): Look | null {
+  if (!family) return null;
+  return family === "text" ? (subjects[0].texts[0] ? textLookOf(subjects[0].texts[0]) : null) : lookOf([subjects[0].e], all);
 }
 
 /** What a look changes on one element; null when it has nothing to say about it. */
@@ -97,15 +121,21 @@ export function lookFor(e: ExcalidrawElement, look: Look): Record<string, unknow
   const change: Partial<Fx> =
     e.type === "text"
       ? { ...(look.text ? { text: textWith(textFx, fxOf(e)?.text?.runs) } : {}), ...(bound ? {} : { shadow: fx?.shadow }) }
-      : e.type === "image"
-        ? { shadow: fx?.shadow, ...(look.shape && !fx?.picture ? {} : { picture: fx?.picture }) }
-        : { shadow: fx?.shadow, line: fx?.line, ...(takesFill(e) ? { gradient: fx?.gradient } : {}), ...(canRound(e) ? { corners: fx?.corners } : {}) };
+        : {
+            ...(whole(look) && has(e, "shadow") ? { shadow: fx?.shadow } : {}),
+            ...(look.family !== "draw" && has(e, "lineStyle") ? { line: fx?.line } : {}),
+            ...(whole(look) && has(e, "gradient") ? { gradient: fx?.gradient } : {}),
+            ...(whole(look) && canRound(e) ? { corners: fx?.corners } : {}),
+          };
   // Only the effects are touched in what we keep beside an element, and only if there are any.
   return fxOf(e) || Object.values(change).some(Boolean) ? { ...plain, customData: withFx(e, change) } : plain;
 }
+/** A line or a drawing has no fill, corners or shadow to give: what the other thing has of them stays. */
+const whole = (look: Look) => look.family !== "line" && look.family !== "draw";
 const textWith = (style: Fx["text"], runs: Run[] | undefined) => (style || runs ? { ...style, ...(runs ? { runs } : {}) } : undefined);
 function plainLookFor(e: ExcalidrawElement, look: Look): Record<string, unknown> | null {
-  if (e.locked || isNoteDecoration(e) || isHiddenBox(e) || e.type === "frame" || e.type === "magicframe") return null;
+  // Pictures, frames, highlights and blocks take no style; a shape's decoration follows the shape.
+  if (e.locked || !(kindOf(e) === "part" || ABILITIES[kindOf(e)].acts.includes("copyStyle"))) return null;
   const { shape, text, heads, opacity } = look;
   if (e.type === "text") {
     if (text) return { ...text, opacity };
@@ -113,16 +143,16 @@ function plainLookFor(e: ExcalidrawElement, look: Look): Record<string, unknown>
     return shape && !e.containerId && shape.strokeColor !== "transparent" ? { strokeColor: shape.strokeColor, opacity } : null;
   }
   if (!shape) return null;
-  if (e.type === "image") return { roundness: shape.radius ? { type: 3, value: shape.radius } : null, opacity };
   // A note stays a note: it takes the paper, not the line around it.
-  if (isNoteSheet(e)) return { ...(shape.backgroundColor !== "transparent" ? { backgroundColor: shape.backgroundColor, fillStyle: shape.fillStyle } : {}), opacity };
-  const { radius, backgroundColor, fillStyle, ...line } = shape;
+  if (isNoteSheet(e)) return { ...(whole(look) && shape.backgroundColor !== "transparent" ? { backgroundColor: shape.backgroundColor, fillStyle: shape.fillStyle } : {}), opacity };
+  const { radius, backgroundColor, fillStyle, strokeStyle, roughness, ...rest } = shape;
+  const line = { ...rest, ...(look.family !== "draw" && has(e, "lineStyle") ? { strokeStyle, roughness } : {}) };
   // Something with no line of its own (a note) would make a line or an arrow disappear.
   if (line.strokeColor === "transparent" && ["arrow", "line", "freedraw"].includes(e.type)) line.strokeColor = e.strokeColor;
   return {
     ...line,
-    ...(takesFill(e) ? { backgroundColor, fillStyle } : {}),
-    ...(canRound(e) ? { roundness: radius ? { type: 3, value: radius } : null } : e.type === "diamond" ? { roundness: radius ? { type: 2 } : null } : {}),
+    ...(whole(look) && has(e, "fill") ? { backgroundColor, fillStyle } : {}),
+    ...(!whole(look) ? {} : canRound(e) ? { roundness: radius ? { type: 3, value: radius } : null } : e.type === "diamond" ? { roundness: radius ? { type: 2 } : null } : {}),
     ...(e.type === "arrow" && heads ? { startArrowhead: heads.start, endArrowhead: heads.end } : {}),
     opacity,
   };
@@ -198,7 +228,9 @@ export function readLook(raw: unknown): Look | null {
   if (s && ![s.strokeColor, s.backgroundColor, s.fillStyle, s.strokeStyle].every((v) => typeof v === "string")) return null;
   if (s && ![s.strokeWidth, s.roughness, s.radius].every(Number.isFinite)) return null;
   if (t && !([t.strokeColor, t.textAlign].every((v) => typeof v === "string") && [t.fontSize, t.fontFamily, t.lineHeight].every(Number.isFinite))) return null;
-  return s || t ? r : null;
+  if (!s && !t) return null;
+  // A family this version doesn't know is no family.
+  return !r.family || (r.family === "text" ? t : s && ["shape", "line", "draw"].includes(r.family)) ? r : { ...r, family: undefined };
 }
 function read(key: string): unknown {
   try {

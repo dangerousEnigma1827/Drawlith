@@ -225,15 +225,6 @@ export function boxOnOutline(box: ExcalidrawElement, parts: readonly ExcalidrawE
   return newElementWith(box, { x: cx + dx - w / 2, y: cy + dy - h / 2, width: w, height: h } as never) as ExcalidrawElement;
 }
 
-const FILLABLE = new Set(["rectangle", "diamond", "ellipse", "line", "freedraw", "embeddable", "iframe"]);
-/** What a fill reaches: not a shape's hidden text box, its line decoration, or an open shape (a bracket). */
-export function takesFill(e: ExcalidrawElement) {
-  if (!FILLABLE.has(e.type) || isHiddenBox(e)) return false;
-  if (e.type === "line" && (e.customData as { drawlithShapePart?: boolean } | undefined)?.drawlithShapePart) return false;
-  const s = shapeOf(e);
-  return !(s && shapeById(s.kind)?.open);
-}
-
 /** Style actions reach every selected element; the hidden boxes must stay invisible. */
 export function keepBoxesHidden(elements: readonly ExcalidrawElement[]) {
   let changed = false;

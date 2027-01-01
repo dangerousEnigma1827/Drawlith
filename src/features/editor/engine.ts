@@ -1,7 +1,9 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { mutateElement } from "@excalidraw/excalidraw";
 import { newLabel } from "./autosize";
+import { capsOf, GUARDED, isInternalGroup, permits } from "./capabilities";
+import { chosenIds } from "./editor-ui";
 import { bindsText, joined, middleOf } from "./free-text";
 import { placeCaret, type Point } from "./text-caret";
 
@@ -94,6 +96,24 @@ export function connectEngine(api: ExcalidrawImperativeAPI, container: HTMLEleme
         perform: (elements: unknown, appState: Record<string, unknown>, ...rest: unknown[]) => {
           const result = action.perform(elements, appState, ...rest);
           return { ...result, appState: { ...result.appState, [other]: appState[other] } };
+        },
+      } as never);
+    }
+    // Keys, menus, the command palette and the panel all end here: what the selection can't take is not done to it.
+    for (const name of GUARDED) {
+      const action = a.actionManager.actions[name] as (EngineAction & { perform(...args: unknown[]): unknown }) | undefined;
+      if (!action) continue;
+      api.registerAction({
+        ...action,
+        perform: (elements: unknown, appState: AppState, ...rest: unknown[]) => {
+          const ids = chosenIds(appState);
+          const all = api.getSceneElements();
+          const chosen = all.filter((e) => ids[e.id]);
+          const byId = new Map(all.map((e) => [e.id, e]));
+          if (chosen.length && !permits(capsOf(chosen, byId, appState.editingGroupId), name, rest[0])) return false;
+          // Ungrouping takes apart the groups you made, never a note or a library shape among them.
+          if (name === "ungroup") appState = { ...appState, selectedGroupIds: Object.fromEntries(Object.entries(appState.selectedGroupIds).filter(([g]) => !isInternalGroup(g, all))) };
+          return action.perform(elements, appState, ...rest);
         },
       } as never);
     }

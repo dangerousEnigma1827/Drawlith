@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/ui/icons";
 import { MenuRow, menuItemClass } from "@/ui/menu";
 import type { IconName } from "@/ui/icons";
+import { capsOf, permits } from "../capabilities";
 import type { Engine, EngineAction } from "../engine";
 import { ACTIONS, type Action, type ActionName } from "./actions";
 
@@ -68,6 +69,8 @@ export type MenuState = { top: number; left: number; actions: Entry[] } | null;
 export function takeContextMenu(engine: Engine, menu: NonNullable<AppState["contextMenu"]>): MenuState {
   const appState = engine.api.getAppState();
   const elements = engine.api.getSceneElements();
+  const ids = appState.selectedElementIds;
+  const caps = capsOf(elements.filter((e) => ids[e.id]), new Map(elements.map((e) => [e.id, e])), appState.editingGroupId);
   const actions: Entry[] = [];
   const groups = new Map<string, Group>();
   for (const item of menu.items) {
@@ -76,7 +79,7 @@ export function takeContextMenu(engine: Engine, menu: NonNullable<AppState["cont
       continue;
     }
     const action = item as unknown as EngineAction;
-    if (!OFFERED.has(action.name)) continue;
+    if (!OFFERED.has(action.name) || !permits(caps, action.name)) continue;
     if (action.predicate && !action.predicate(elements, appState, engine.app.props, engine.app)) continue;
     const g = groupOf(action.name);
     if (!g) actions.push(action);

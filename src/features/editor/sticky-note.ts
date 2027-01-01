@@ -76,10 +76,10 @@ export function selectedNote(selected: readonly ExcalidrawElement[]) {
 export const isNoteDecoration = (e: ExcalidrawElement) => partOf(e) === "fold" || partOf(e) === "shadow";
 export { isNoteSheet } from "./containers";
 
-/** Changes a note's paper and fold together. */
-export function recolorNote(api: ExcalidrawImperativeAPI, group: string, color: NoteColor) {
+/** Changes the paper and fold of these notes, given by their groups, together. */
+export function recolorNotes(api: ExcalidrawImperativeAPI, groups: readonly string[], color: NoteColor) {
   const elements = api.getSceneElementsIncludingDeleted().map((e) => {
-    if (e.groupIds[0] !== group) return e;
+    if (!groups.includes(e.groupIds[0])) return e;
     const part = partOf(e);
     if (part === "note") return newElementWith(e, { backgroundColor: color.paper });
     if (part === "fold") return newElementWith(e, { backgroundColor: color.fold });

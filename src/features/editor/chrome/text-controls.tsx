@@ -1,32 +1,29 @@
 "use client";
 
 import type { ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import type { ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
+import { Select, type SelectOption } from "@/ui/select";
 import { MAX_TEXT, MIN_TEXT, spacingOf, TEXT_SIZES, type Spacing } from "../finish";
-import { FACES, MORE_FACES, type Face } from "../typefaces";
+import { FACES, MORE_FACES } from "../typefaces";
 import { NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
-const faceOptions = (faces: readonly Face[]) =>
-  faces.map(({ id, name, family, hint }): [number, string, ReactNode, string] => [
-    id,
-    name,
-    <span key={id} className="text-[15px] font-normal whitespace-nowrap" style={{ fontFamily: `"${family}", sans-serif` }}>
-      {name}
-    </span>,
-    hint,
-  ]);
+const FACE_OPTIONS: SelectOption<number>[] = [...FACES, ...MORE_FACES].map(({ id, name, family }) => ({ value: id, label: name, style: { fontFamily: `"${family}", sans-serif` } }));
 
-/** The faces you use most. */
+/** Every typeface in one list, each written in itself. */
 export function TypefaceControl({ value, run }: { value: number | null; run: Run }) {
-  const more = MORE_FACES.find((f) => f.id === value);
-  return <Options title="Typeface" cols={3} value={value} options={faceOptions(FACES)} named={more?.name} onPick={(f) => run("drawlith:typeface", f)} />;
-}
-
-/** The rest of the faces, further down the panel. */
-export function MoreTypefaces({ value, run }: { value: number | null; run: Run }) {
-  return <Options title="More typefaces" cols={2} value={value} options={faceOptions(MORE_FACES)} onPick={(f) => run("drawlith:typeface", f)} />;
+  return (
+    <Section title="Typeface">
+      <Select
+        label="Typeface"
+        value={value}
+        placeholder={value === null ? "Mixed" : "Another typeface"}
+        options={FACE_OPTIONS}
+        onChange={(f) => run("drawlith:typeface", f)}
+        className="field h-10 w-full justify-between gap-2 rounded-[8px] pr-2 pl-3 text-[15px]"
+      />
+    </Section>
+  );
 }
 
 // The named sizes stand at even steps along the ruler; between two of them it is graded evenly.

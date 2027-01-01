@@ -1,5 +1,6 @@
 import { drawlithEngine, mutateElement } from "@excalidraw/excalidraw";
 import type { ElementsMap, ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
+import { canRound } from "./capabilities";
 import { chosenIds } from "./editor-ui";
 import type { Engine } from "./engine";
 import { commit } from "./geometry";
@@ -72,8 +73,6 @@ export function setTypeface(engine: Engine, family: number, change: () => void) 
 
 // ---------------------------------------------------------------------------
 
-const ROUNDABLE = new Set(["rectangle", "image", "embeddable", "iframe"]);
-export const canRound = (e: ExcalidrawElement) => ROUNDABLE.has(e.type);
 /** The roundest corner: half the shorter side, a pill. Beyond a quarter, the engine asks us (see draw-effects.ts). */
 export const maxRadius = (e: ExcalidrawElement) => Math.min(e.width, e.height) / 2;
 export const cornersOf = (e: ExcalidrawElement) => (e.roundness ? fxOf(e)?.corners : undefined);
@@ -81,14 +80,14 @@ export const cornersOf = (e: ExcalidrawElement) => (e.roundness ? fxOf(e)?.corne
 export const radiusOf = (e: ExcalidrawElement) => (!e.roundness ? 0 : Math.min(e.roundness.type === 3 ? (e.roundness.value ?? 32) : Infinity, maxRadius(e) / (cornersOf(e) ? 1 : 2)));
 
 export function setRadius(engine: Engine, radius: number, done: boolean) {
-  const rounded = scope(engine).chosen.filter((e) => canRound(e) && !isNoteDecoration(e));
+  const rounded = scope(engine).chosen.filter(canRound);
   for (const e of rounded) mutateElement(e, { roundness: radius > 0 ? { type: 3, value: radius } : null, customData: withFx(e, { corners: radius > maxRadius(e) / 2 ? "full" : undefined }) }, false);
   commit(engine, done, rounded.map((e) => ({ ...e })));
 }
 
 /** Top left, top right, bottom right, bottom left. */
 export function setCorners(engine: Engine, corners: Exclude<Corners, "full">, done: boolean) {
-  const rects = scope(engine).chosen.filter((e) => e.type === "rectangle" && !isNoteDecoration(e));
+  const rects = scope(engine).chosen.filter((e) => e.type === "rectangle" && canRound(e));
   const value = Math.max(...corners);
   for (const e of rects) mutateElement(e, { roundness: value ? { type: 3, value } : null, customData: withFx(e, { corners: value ? corners : undefined }) }, false);
   commit(engine, done, rects.map((e) => ({ ...e })));
