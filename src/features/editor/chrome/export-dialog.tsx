@@ -7,6 +7,7 @@ import { download } from "@/lib/download";
 import type { BoardSettings } from "@/features/sync/board-settings";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { Segmented } from "@/ui/segmented";
 import { boardFile, fileElements, selectedForFile } from "../board-file";
 import { exportPdf } from "../export-pdf";
 import { exportSelection, isFrame } from "../frames";
@@ -147,8 +148,8 @@ export function ExportDialog({ api, name, settings, onClose }: { api: Excalidraw
               {FORMATS.map(([f, name, hint]) => (
                 <label
                   key={f}
-                  className={`relative cursor-pointer rounded-[10px] border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt ${
-                    format === f ? "border-cobalt bg-cobalt-soft shadow-[inset_0_0_0_1px_var(--cobalt)]" : "border-rule hover:bg-paper-2"
+                  className={`relative cursor-pointer rounded-[10px] border p-3 transition-colors ${
+                    format === f ? "border-transparent bg-cobalt-soft" : "border-rule hover:bg-paper-2"
                   }`}
                 >
                   <input type="radio" name="format" value={f} checked={format === f} onChange={() => setFormat(f)} className="sr-only" />
@@ -167,19 +168,7 @@ export function ExportDialog({ api, name, settings, onClose }: { api: Excalidraw
               {format === "png" && (
                 <div className="flex items-center justify-between gap-3 pt-2">
                   <span className="text-[14px]">Resolution</span>
-                  <div role="group" aria-label="Resolution" className="flex gap-1 rounded-[8px] bg-paper-2 p-1">
-                    {[1, 2, 3].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-pressed={scale === n}
-                        onClick={() => setScale(n)}
-                        className={`h-8 w-11 rounded-[6px] text-[13px] font-semibold ${scale === n ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "hover:bg-paper-3"}`}
-                      >
-                        {n}×
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented<number> label="Resolution" value={scale} options={[[1, "1×"], [2, "2×"], [3, "3×"]]} onChange={setScale} />
                 </div>
               )}
             </fieldset>
@@ -199,7 +188,7 @@ export function ExportDialog({ api, name, settings, onClose }: { api: Excalidraw
 function Check({ label, on, onChange }: { label: string; on: boolean; onChange(v: boolean): void }) {
   return (
     <label className="flex h-9 cursor-pointer items-center gap-3 text-[14px]">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="size-[18px] accent-[var(--cobalt)]" />
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   );

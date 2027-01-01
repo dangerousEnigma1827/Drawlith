@@ -53,7 +53,8 @@ test("code blocks in documents: indentation, languages, highlighting, paste, set
   await expect(doc(page)).toBeFocused();
 
   // Choosing a language highlights it.
-  await code(page).getByLabel("Language").selectOption("javascript");
+  await code(page).getByRole("button", { name: /Language/ }).click();
+  await page.getByRole("option", { name: "JavaScript" }).click();
   await expect(code(page).locator(".hljs-keyword").first()).toHaveText("function");
 
   // File name, line numbers, wrapping, copy.
@@ -80,7 +81,7 @@ test("code blocks in documents: indentation, languages, highlighting, paste, set
   expect(await codeText(page)).toBe("function total(xs) {\n  let sum = 0;\n  for (const x of xs) sum += x;\n}");
   await page.keyboard.type("```python ");
   await expect(code(page, 1)).toBeVisible();
-  await expect(code(page, 1).getByLabel("Language")).toHaveValue("python");
+  await expect(code(page, 1).getByRole("button", { name: /Language/ })).toHaveText("Python");
   await page.keyboard.type("def f(x):");
   await page.keyboard.press("Enter");
   await page.keyboard.type("return x");
@@ -93,7 +94,7 @@ test("code blocks in documents: indentation, languages, highlighting, paste, set
   await page.keyboard.press("Control+End");
   for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
   await paste(page, "SELECT id\n  FROM pages;", "sql");
-  await expect(code(page, 2).getByLabel("Language")).toHaveValue("sql");
+  await expect(code(page, 2).getByRole("button", { name: /Language/ })).toHaveText("SQL");
   expect(await codeText(page, 2)).toBe("SELECT id\n  FROM pages;");
 
   // Undo takes typing back (a pause first: edits close together are one undo step).
@@ -106,7 +107,7 @@ test("code blocks in documents: indentation, languages, highlighting, paste, set
   await page.waitForTimeout(1500);
   await page.reload();
   await expect(code(page)).toBeVisible();
-  await expect(code(page).getByLabel("Language")).toHaveValue("javascript");
+  await expect(code(page).getByRole("button", { name: /Language/ })).toHaveText("JavaScript");
   await expect(code(page).getByLabel("File name")).toHaveValue("total.js");
   await expect(code(page).locator(".code-gutter > div")).toHaveCount(4);
   await expect(code(page).locator(".hljs-keyword").first()).toHaveText("function");
@@ -129,7 +130,8 @@ test("a code block on the canvas: from the text tools, indenting without leaving
   await page.keyboard.type("}");
   await page.keyboard.press("Tab");
   expect(await block.locator("pre code").evaluate((el) => el.textContent)).toBe("if (ok) {\n  go();\n}  ");
-  await block.getByLabel("Language").selectOption("c");
+  await block.getByRole("button", { name: /Language/ }).click();
+  await page.getByRole("option", { name: "C", exact: true }).click();
   await expect(block.locator(".hljs-keyword").first()).toHaveText("if");
   await page.keyboard.press("Escape");
   // Only the block: no tool shortcut turned a keystroke into a shape.

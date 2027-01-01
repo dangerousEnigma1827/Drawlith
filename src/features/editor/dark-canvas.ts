@@ -5,7 +5,8 @@
  * every colour you picked. We switch that filter off (globals.css) and instead swap only the theme's
  * own neutrals as the board is drawn on screen: the default white background, the grid, and the
  * default ink. The dark values are what the engine's filter gave them, so the board looks as before;
- * every colour you choose is drawn exactly. Ink on a light fill (a note, a yellow box) stays dark.
+ * every colour you choose is drawn exactly. Ink on something light (a note, a yellow box, a board whose
+ * background the theme leaves light) stays dark, and ink on a dark board is light in either theme.
  *
  * Which drawing is which: the board's own canvases carry the engine's class; the per-element images
  * the engine caches are tagged by scripts/patch-excalidraw.mjs with their element and theme. Exports
@@ -35,16 +36,32 @@ type Tagged = CanvasRenderingContext2D & {
     element?: Seen;
     map?: ReadonlyMap<string, Seen>;
     dark: boolean;
+    /** A new frame, whose background comes next. */
+    fresh?: boolean;
   };
 };
 
 const BACKGROUND: Record<string, string> = { "#ffffff": "#121212" };
-const NEUTRALS: Record<string, string> = {
+const INKS: Record<string, string> = {
   "#1e1e1e": "#d3d3d3", // the engine's default ink
   "#1b1d23": "#d5d4d0", // Drawlith's default ink
+};
+const GRID: Record<string, string> = {
   "#dddddd": "#2f2f2f", // grid, bold
   "#e5e5e5": "#282828", // grid
 };
+
+/** A board's background as the theme shows it. */
+export const paperOf = (background: string, dark: boolean) => (dark && BACKGROUND[background.toLowerCase()]) || background;
+const isOpaque = (c: string | undefined): c is string => /^#[0-9a-f]{6}$/i.test(c ?? "");
+/** Whether a board with this background is light to draw on. A see-through one is the theme's own. */
+export const boardIsLight = (background: string, dark: boolean) => {
+  const paper = paperOf(background, dark);
+  return isOpaque(paper) ? isLightFill(paper) : !dark;
+};
+/** Ink or a grid line as such a board shows it, for what is drawn outside the engine. */
+export const inkOnBoard = (color: string, background: string, dark: boolean) =>
+  (!boardIsLight(background, dark) && (INKS[color.toLowerCase()] ?? GRID[color.toLowerCase()])) || color;
 
 /** Light enough that dark ink reads on it. */
 export function isLightFill(color: string | undefined) {
@@ -113,34 +130,40 @@ export function paperUnder(t: Seen, elements: Iterable<Seen>) {
   return papers.reduce((most, p) => (count(p) > count(most) ? p : most), papers[7]);
 }
 
-/** The board is being drawn dark. */
+/** The board being drawn: its theme, and whether its background is light. */
 let dark = false;
-/** Changes when a free text comes to lie on a light fill, or leaves it, so that it is drawn again in its other ink. */
-export function inkKey(e: Seen, map: ReadonlyMap<string, Seen>) {
-  if (!dark || e.type !== "text" || e.containerId || !NEUTRALS[e.strokeColor?.toLowerCase() ?? ""]) return "";
-  const paper = paperUnder(e, map.values());
-  return !paper ? "" : isLightFill(paper) ? "light" : "dark";
-}
+let light = true;
 
-function inkStaysDark(tag: NonNullable<Tagged["drawlith"]>) {
-  const el = tag.element;
-  if (!el) return false;
-  // What lies on a frame with a light background of its own keeps its ink, unless its own box is dark.
-  const frame = el.frameId ? tag.map?.get(el.frameId) : undefined;
-  const onFrame = isLightFill(frame?.customData?.drawlithFrameFill as string | undefined);
-  if (el.type !== "text") return onFrame;
-  const box = el.containerId ? tag.map?.get(el.containerId)?.backgroundColor : undefined;
-  if (el.containerId) return box && box !== "transparent" ? isLightFill(box) : onFrame;
+/** Whether default ink stays dark on what this lies on: its box, note, a shape beneath it, its frame, or the board. */
+export function inkStaysDark(el: Seen, map: ReadonlyMap<string, Seen> | undefined, onLightBoard: boolean) {
+  const frame = el.frameId ? map?.get(el.frameId)?.customData?.drawlithFrameFill : undefined;
+  const below = isOpaque(frame as string | undefined) ? isLightFill(frame as string) : onLightBoard;
+  if (el.type !== "text" || !map) return below;
+  if (el.containerId) {
+    const box = map.get(el.containerId)?.backgroundColor;
+    return isOpaque(box) ? isLightFill(box) : below;
+  }
   // A text written into a note or text box sits on that container's paper.
   const g = el.groupIds?.[0];
-  const onPaper = () => {
-    const paper = tag.map && paperUnder(el, tag.map.values());
-    return paper ? isLightFill(paper) : onFrame;
-  };
-  if (!g || !tag.map) return onPaper();
-  for (const c of tag.map.values())
-    if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox)) return isLightFill(c.backgroundColor);
-  return onPaper();
+  if (g)
+    for (const c of map.values())
+      if (!c.isDeleted && c.groupIds?.[0] === g && (c.customData?.drawlithNote === "note" || c.customData?.drawlithTextBox) && isOpaque(c.backgroundColor)) return isLightFill(c.backgroundColor);
+  const paper = paperUnder(el, map.values());
+  return paper ? isLightFill(paper) : below;
+}
+
+/** Changes when something needs its other ink, so that it is drawn again: on a new background, or a free text on a new fill. */
+export function inkKey(e: Seen, map: ReadonlyMap<string, Seen>) {
+  if (!dark && light) return "";
+  if (e.type !== "text" || e.containerId || !INKS[e.strokeColor?.toLowerCase() ?? ""]) return `${light}`;
+  return `${light}${inkStaysDark(e, map, light)}`;
+}
+
+/** A colour as it is drawn now, or undefined when it stays as it is. */
+function swapped(v: string, tag: NonNullable<Tagged["drawlith"]>) {
+  if (!tag.dark && light) return;
+  if (!tag.element) return light ? undefined : (INKS[v] ?? GRID[v]);
+  return INKS[v] && !inkStaysDark(tag.element, tag.map, light) ? INKS[v] : undefined;
 }
 
 let installed = false;
@@ -155,7 +178,7 @@ export function installDarkCanvas() {
     const c = this.canvas;
     if (c instanceof HTMLCanvasElement && c.classList.contains("excalidraw__canvas") && !c.classList.contains("interactive")) {
       dark = !!c.closest(".theme--dark");
-      this.drawlith = { dark };
+      this.drawlith = { dark, fresh: true };
     }
     return (setTransform as (...a: unknown[]) => void).apply(this, args);
   } as typeof proto.setTransform;
@@ -166,14 +189,17 @@ export function installDarkCanvas() {
       ...d,
       set(this: Tagged, v: string | CanvasGradient | CanvasPattern) {
         const tag = this.drawlith;
-        const swapped = typeof v === "string" && tag?.dark ? NEUTRALS[v.toLowerCase()] : undefined;
-        d.set!.call(this, swapped && !inkStaysDark(tag!) ? swapped : v);
+        d.set!.call(this, (typeof v === "string" && tag && swapped(v.toLowerCase(), tag)) || v);
       },
     });
   }
 
   const fillRect = proto.fillRect;
   proto.fillRect = function (this: Tagged, x: number, y: number, w: number, h: number) {
+    if (this.drawlith?.fresh) {
+      this.drawlith.fresh = false;
+      if (typeof this.fillStyle === "string") light = boardIsLight(this.fillStyle, dark);
+    }
     const bg = x === 0 && y === 0 && this.drawlith?.dark && !this.drawlith.element && typeof this.fillStyle === "string" ? BACKGROUND[this.fillStyle] : undefined;
     if (!bg) return fillRect.call(this, x, y, w, h);
     const was = this.fillStyle;

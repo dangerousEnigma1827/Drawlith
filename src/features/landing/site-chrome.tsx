@@ -58,7 +58,7 @@ export function SiteCorners({ place, signIn = true, presence = false }: { place:
         <Link
           href="/"
           aria-label="Drawlith home"
-          className="flex h-9 items-center gap-2 rounded-[8px] px-1.5 outline-none transition-colors hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+          className="flex h-9 items-center gap-2 rounded-[8px] px-1.5 transition-colors hover:bg-inst-2"
         >
           <Mark size={24} />
           <Name className="text-[20px]" />
@@ -80,14 +80,14 @@ export function SiteCorners({ place, signIn = true, presence = false }: { place:
         )}
         <a
           href={REPO_URL}
-          className="flex h-9 items-center rounded-[8px] px-3 text-on-inst-muted outline-none transition-colors hover:bg-inst-2 hover:text-on-inst focus-visible:outline-2 focus-visible:outline-cobalt"
+          className="flex h-9 items-center rounded-[8px] px-3 text-on-inst-muted transition-colors hover:bg-inst-2 hover:text-on-inst"
         >
           GitHub
         </a>
         {signIn && (
           <Link
             href="/login"
-            className="flex h-9 items-center rounded-[8px] bg-cobalt px-3.5 font-semibold text-on-cobalt outline-none transition-colors hover:bg-cobalt-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+            className="flex h-9 items-center rounded-[8px] bg-cobalt px-3.5 font-semibold text-on-cobalt transition-colors hover:bg-cobalt-hover"
           >
             Sign in
           </Link>

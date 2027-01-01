@@ -47,8 +47,8 @@ header, footer and table, with the form as the one sheet on it.
 - **Two materials.** *Instruments* (tool tray, style bar, corner controls, toasts, bulk-action
   bar, the dashboard's command band) are dark ink objects in both themes. *Documents* (dialogs,
   menus, popovers, pages) are paper. You can always tell a control you hold from a page you read.
-- **One colour means "you".** Cobalt marks selection on the canvas, the active tool, keyboard
-  focus and your own cursor. Nothing else uses it, so it always answers "what am I acting on?".
+- **One colour means "you".** Cobalt marks selection on the canvas, the active tool, the chosen
+  option and your own cursor. Nothing else uses it, so it always answers "what am I acting on?".
 - **Progressive disclosure.** Frequent things are one click; rarer things sit one level down
   (shape families, arrowheads, layer order), never more.
 
@@ -124,13 +124,14 @@ goes by what it looks like: *White* on a dark board, *Black* on a light one. Wha
 | `instrument-2` hover inside instruments | `#2b2e36` | `#33363e` |
 | `on-instrument` text | `#f3f4f6` | `#eceef2` |
 | `on-instrument-muted` | `#a7adb8` | `#a2a8b4` |
-| `cobalt` you / selection / focus | `#2b50ff` | `#7c93ff` |
+| `cobalt` you / selection | `#2b50ff` | `#7c93ff` |
 | `cobalt-ink` text on cobalt | `#ffffff` | `#0d1020` |
 | `danger` | `#d1342f` | `#ff8a80` |
 | `ok` | `#1f8a4c` | `#6fd39a` |
 | `table` the home page's surface, under sheets | `#f3f4f6` | `#131418` |
 | `rule-strong` hovered borders | `#c4c8d0` | `#474b55` |
-| `focus-edge` / `focus-halo` text field focus | cobalt mixed into the rule / cobalt at 16% | same mix |
+| `focus` keyboard ring; `on-instrument` on instruments | ink at 75% | same mix |
+| `focus-edge` a text field being written in | ink at 60% | same mix |
 | `note` sticky note paper (yellow) | `#ffec99` | same |
 
 The board itself defaults to pure white; in dark mode that default is shown near-black (`dark-canvas.ts`).
@@ -171,10 +172,11 @@ off.
 ## States
 
 Hover: surface tint. Pressed: one step darker. Active tool or toggled option: cobalt fill.
-Keyboard focus: a 2px cobalt ring offset 2px, on every button and link. Text fields are
-different, because they take focus on every click: the `field` class warms the border toward
-cobalt and adds a soft 3px halo; `field-inst` does the same on dark instruments and stays dark
-while you type (it no longer flips to a white slab with a hard blue ring). Every pressable
+A chosen option is filled (`cobalt-soft`, or a tick on colours and pictures), never outlined.
+Keyboard focus: a 2px ring in the surface's own ink, offset 2px, or inside (`focus-inset`) where the
+edge would be cut off. It is drawn in one place (`globals.css`), and only while the keyboard is in
+use: `layout.tsx` notes whether a press or a key came last. Components add no focus styles. A text
+field firms its border instead. No halos, glows or highlights on controls. Every pressable
 element shows a pointer and disabled ones don't (global rule in `globals.css`); on the canvas the
 engine's cursors stand (crosshair to draw, move, resize arrows, grab) except the text tool, which
 shows an I-beam. Disabled: 40% opacity and no
@@ -214,3 +216,19 @@ middle. Shapes with text from before the modes existed behave as they did until 
 The setting is stored on the shape
 (`customData.drawlithFit`), so it syncs, exports and undoes with the typing that caused it. Text
 inside shapes has 12px padding (the engine's 5px is raised by `scripts/patch-excalidraw.mjs`).
+
+## Shared controls
+
+`src/ui` holds one of each: `Button`, `IconButton`, `Tipped` (a tooltip for a plain button), `Select`,
+`Segmented`, `Switch`, `DropMenu`, `Tabs`, `Dialog`; tick boxes are styled in `globals.css`. Never the
+browser's own `title`: a name that is cut off (`truncate`) shows whole in the same tooltip by itself, and
+`data-tip` gives one to anything that is not a button (`tips.tsx`). In a menu a
+switch means on or off and a tick means the one chosen. `Select` opens over everything and keeps its keys
+to itself, so a letter that finds an option never picks a tool on the board.
+
+## Ink on the board
+
+Default ink always reads on what it lies on: its box, note, the shape beneath it, its frame or the board. In
+the dark theme a white board turns near-black and its ink light; the other backgrounds stay light and keep
+dark ink. Only the drawing changes (`dark-canvas.ts`), never the stored colour, and a chosen colour is
+drawn as chosen.

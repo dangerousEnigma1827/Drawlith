@@ -12,6 +12,7 @@ import { InlineRename } from "@/ui/inline-rename";
 import { BOARDS_VIEW_KEY, readPreferences } from "@/lib/preferences";
 import { TOAST_MS } from "@/lib/toast";
 import { PromptDialog } from "@/ui/prompt-dialog";
+import { segmentClass } from "@/ui/segmented";
 import {
   createFolder,
   duplicateScene,
@@ -226,7 +227,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   // Keyboard: "/" search, "n" new board, Delete trash, Escape clear.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest("input, textarea, select, dialog");
+      const typing = (e.target as HTMLElement).closest("input, textarea, select, dialog, [data-select], [role=menu]");
       if (e.key === "/" && !typing) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -465,7 +466,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                 <AriaButton
                   isDisabled={offline}
                   onPress={() => setPending({ kind: "new-folder" })}
-                  className="flex h-9 items-center gap-1.5 rounded-[8px] px-3 text-[14px] whitespace-nowrap outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 lg:hidden"
+                  className="flex h-9 items-center gap-1.5 rounded-[8px] px-3 text-[14px] whitespace-nowrap data-[disabled]:opacity-40 data-[hovered]:bg-paper-2 lg:hidden"
                 >
                   <Icon name="plus" size={16} />
                   New folder
@@ -475,13 +476,13 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                 <DropMenu
                   label="Sort boards"
                   trigger={
-                    <AriaButton className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-3 text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-ink/[0.05] aria-expanded:bg-ink/[0.05]">
+                    <AriaButton className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-3 text-[14px] data-[hovered]:bg-ink/[0.05] aria-expanded:bg-ink/[0.05]">
                       <span className="text-muted">Sort</span>
                       <span className="font-medium">{SORTS.find(([s]) => s === sort)?.[1]}</span>
                       <Icon name="down" size={16} className="text-muted" />
                     </AriaButton>
                   }
-                  items={SORTS.map(([id, label]) => ({ id, label, checked: id === sort ? true : undefined }))}
+                  items={SORTS.map(([id, label]) => ({ id, label, selected: id === sort }))}
                   onAction={(id) => setSort(id as Sort)}
                 />
               )}
@@ -492,8 +493,8 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                     aria-label={l === "grid" ? "Show as cards" : "Show as a list"}
                     aria-pressed={layout === l}
                     onPress={() => setLayout(l)}
-                    className={`grid h-8 w-9 place-items-center rounded-[6px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
-                      layout === l ? "bg-paper text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-muted data-[hovered]:text-ink"
+                    className={`grid h-8 w-9 place-items-center rounded-[6px] ${
+                      segmentClass(layout === l)
                     }`}
                   >
                     <Icon name={l === "grid" ? "boards" : "list"} size={18} />
@@ -550,7 +551,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                               <li key={r.id}>
                                 <Link
                                   href={`/board?id=${r.id}`}
-                                  className="flex items-center gap-3 rounded-[10px] p-2 outline-none hover:bg-ink/[0.04] focus-visible:outline-2 focus-visible:outline-cobalt"
+                                  className="flex items-center gap-3 rounded-[10px] p-2 hover:bg-ink/[0.04]"
                                 >
                                   <span className="sheet h-10 w-14 shrink-0 rounded-[6px]!">
                                     <Preview thumb={thumbs[r.id]} compact />
@@ -650,7 +651,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
                   setToast(null);
                   toast.undo?.();
                 }}
-                className="pointer-events-auto -my-1 -mr-2 h-8 rounded-[8px] px-2.5 font-semibold outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2"
+                className="pointer-events-auto -my-1 -mr-2 h-8 rounded-[8px] px-2.5 font-semibold data-[hovered]:bg-inst-2"
               >
                 Undo
               </AriaButton>
@@ -709,7 +710,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
 }
 
 const bulkButton =
-  "flex h-9 items-center gap-2 rounded-[8px] px-3 font-medium whitespace-nowrap outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2";
+  "flex h-9 items-center gap-2 rounded-[8px] px-3 font-medium whitespace-nowrap data-[disabled]:opacity-40 data-[hovered]:bg-inst-2";
 
 /** Drag-and-drop target behaviour shared by the tree, tabs and folder tiles. */
 function useDropTarget(onDrop?: (e: React.DragEvent) => void) {
@@ -753,8 +754,8 @@ function TreeLink({
       href={href}
       aria-current={active ? "page" : undefined}
       {...drop.props}
-      className={`flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${
-        drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-paper font-semibold shadow-[0_0_0_1px_var(--rule)]" : "hover:bg-ink/[0.05]"
+      className={`flex h-9 items-center gap-2.5 rounded-[8px] px-2 text-[14px] ${
+        drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-ink/[0.08] font-semibold" : "hover:bg-ink/[0.05]"
       }`}
     >
       <Icon name={icon} size={18} className={active ? "" : "text-muted"} />
@@ -841,14 +842,14 @@ function TreeNode({
   const nameClick = useNameClick(`/?folder=${id}`);
   return (
     <li>
-      <div {...drop.props} className={`group flex h-9 items-center rounded-[8px] transition-colors ${drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-paper shadow-[0_0_0_1px_var(--rule)]" : "hover:bg-hover"}`}>
+      <div {...drop.props} className={`group flex h-9 items-center rounded-[8px] transition-colors ${drop.over ? "bg-cobalt-soft text-cobalt" : active ? "bg-ink/[0.08]" : "hover:bg-hover"}`}>
         {hasKids ? (
           <button
             type="button"
             aria-label={open ? `Close ${name}` : `Open ${name}`}
             aria-expanded={open}
             onClick={() => onFlip(!open)}
-            className="grid size-7 shrink-0 place-items-center rounded-[6px] text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
+            className="grid size-7 shrink-0 place-items-center rounded-[6px] text-muted hover:text-ink"
           >
             <Icon name="next" size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
           </button>
@@ -861,7 +862,7 @@ function TreeNode({
           data-rename={`t:${id}`}
           onClick={nameClick.onClick}
           onDoubleClickCapture={nameClick.onDoubleClickCapture}
-          className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2 text-[14px] outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${active ? "font-semibold" : ""}`}
+          className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2 text-[14px] ${active ? "font-semibold" : ""}`}
         >
           <Icon name="folder" size={18} className={active ? "" : "text-muted"} />
           <span data-name className="min-w-0 flex-1 truncate">
@@ -883,7 +884,7 @@ function Place({ href, icon, active, children, onDrop }: { href: string; icon: I
       href={href}
       aria-current={active ? "page" : undefined}
       {...drop.props}
-      className={`relative flex h-12 shrink-0 items-center gap-2 px-2.5 text-[14px] whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-cobalt ${
+      className={`relative flex h-12 shrink-0 items-center gap-2 px-2.5 text-[14px] whitespace-nowrap focus-inset ${
         drop.over ? "bg-cobalt-soft text-cobalt" : active ? "font-semibold text-ink" : "text-muted hover:text-ink"
       }`}
     >
@@ -930,7 +931,7 @@ function Check({ label, on, selecting, onToggle, className = "" }: { label: stri
       } ${className}`}
     >
       <span className="sr-only">Select {label}</span>
-      <input type="checkbox" checked={on} onChange={onToggle} className="size-[18px] cursor-pointer accent-[var(--cobalt)]" />
+      <input type="checkbox" checked={on} onChange={onToggle} />
     </label>
   );
 }
@@ -986,7 +987,7 @@ function BoardCard({
           name.onClick(e);
         }}
         onDoubleClickCapture={name.onDoubleClickCapture}
-        className="block rounded-[12px] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cobalt"
+        className="block rounded-[12px]"
       >
         <span className={`sheet block aspect-[4/3] ${selected ? "shadow-[0_0_0_2px_var(--cobalt)]!" : ""}`}>
           <Preview thumb={thumb} local={scene.localOnly} />
@@ -1022,7 +1023,7 @@ function NewBoardTile({ onNew, inFolder }: { onNew(): void; inFolder: boolean })
     <li className="max-sm:hidden">
       <AriaButton
         onPress={onNew}
-        className="group flex w-full flex-col text-left outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-4 data-[focus-visible]:outline-cobalt"
+        className="group flex w-full flex-col text-left"
       >
         <span className="grid aspect-[4/3] w-full place-items-center rounded-[10px] border border-dashed border-rule-strong text-muted transition-colors group-data-[hovered]:border-ink/40 group-data-[hovered]:bg-paper group-data-[hovered]:text-ink">
           <span className="grid size-11 place-items-center rounded-full bg-ink/[0.06] group-data-[hovered]:bg-ink group-data-[hovered]:text-paper">
@@ -1079,7 +1080,7 @@ function FolderTile({
         }}
         onDoubleClickCapture={name.onDoubleClickCapture}
         data-rename={`f:${folder.id}`}
-        className={`flex h-[68px] items-center gap-3 rounded-[12px] border bg-paper pr-20 pl-3 outline-none transition-[border-color,background-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt ${
+        className={`flex h-[68px] items-center gap-3 rounded-[12px] border bg-paper pr-20 pl-3 transition-[border-color,background-color,box-shadow] duration-150 ${
           drop.over ? "border-cobalt bg-cobalt-soft" : selected ? "border-cobalt shadow-[0_0_0_1px_var(--cobalt)]" : "border-rule hover:border-rule-strong hover:bg-paper-2"
         }`}
       >
@@ -1151,7 +1152,7 @@ function BoardRow({
           name.onClick(e);
         }}
         onDoubleClickCapture={name.onDoubleClickCapture}
-        className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
+        className="flex min-w-0 flex-1 items-center gap-4 self-stretch rounded-[8px] py-2"
       >
         <span className="sheet h-11 w-14 shrink-0 rounded-[6px]!">
           <Preview thumb={thumb} compact />
@@ -1204,7 +1205,7 @@ function ItemMenu({
         <AriaButton
           aria-label={label}
           isDisabled={disabled}
-          className={`grid size-8 place-items-center rounded-[8px] text-muted outline-none aria-expanded:opacity-100 data-[disabled]:hidden data-[focus-visible]:opacity-100 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3 data-[hovered]:text-ink ${
+          className={`grid size-8 place-items-center rounded-[8px] text-muted aria-expanded:opacity-100 data-[disabled]:hidden data-[focus-visible]:opacity-100 data-[hovered]:bg-paper-3 data-[hovered]:text-ink ${
             visible ? "size-9" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           }`}
         >
@@ -1232,7 +1233,7 @@ function MoveDialog({
     return out;
   }, [folders, moving]);
   const options = flatten(buildTree(folders)).filter((f) => !blocked.has(f.id));
-  const row = "flex h-10 w-full items-center gap-2.5 truncate rounded-[8px] pr-3 text-left text-[14px] outline-none hover:bg-paper-2 focus-visible:bg-paper-2";
+  const row = "flex h-10 w-full items-center gap-2.5 truncate rounded-[8px] pr-3 text-left text-[14px] hover:bg-paper-2 focus-visible:bg-paper-2";
   return (
     <Dialog title="Move to" description="Choose where these should live." size="sm" onClose={onClose}>
       <ul className="-mx-2 max-h-[50vh] overflow-auto">
@@ -1279,7 +1280,7 @@ function FirstBoard({ onNew }: { onNew(): void }) {
       <AriaButton
         onPress={onNew}
         aria-label="New board"
-        className="group sheet block aspect-[16/10] w-full rounded-[14px]! outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-4 data-[focus-visible]:outline-cobalt data-[hovered]:shadow-[0_0_0_1px_var(--rule-strong),0_14px_36px_-14px_rgb(10_12_20/0.3)]!"
+        className="group sheet block aspect-[16/10] w-full rounded-[14px]! data-[hovered]:shadow-[0_0_0_1px_var(--rule-strong),0_14px_36px_-14px_rgb(10_12_20/0.3)]!"
       >
         <svg viewBox="0 0 320 200" aria-hidden="true" className="sheet-face size-full">
           <rect className="draw-on" pathLength={1} x="48" y="56" width="92" height="56" rx="6" fill="none" stroke="#1e1e1e" strokeWidth="2" />

@@ -7,7 +7,7 @@ import { FRAME_SIZES } from "../frame-actions";
 import { isFrame, isSkipped, slideOf, slidesOf } from "../frames";
 import { Section, type Run } from "./panel-parts";
 
-const quiet = "flex h-9 items-center justify-center gap-2 rounded-[9px] bg-paper-2 px-3 text-[14px] font-medium outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3";
+const quiet = "flex h-9 items-center justify-center gap-2 rounded-[9px] bg-paper-2 px-3 text-[14px] font-medium data-[disabled]:opacity-40 data-[hovered]:bg-paper-3";
 
 /** The sheet's proportions, drawn to scale with the others. */
 function Sheet({ w, h }: { w: number; h: number }) {
@@ -28,7 +28,7 @@ export function FrameSizes({ run }: { run: Run }) {
           <li key={s.id}>
             <AriaButton
               onPress={() => run("drawlith:addFrame", { size: s })}
-              className="flex h-10 w-full items-center gap-2.5 rounded-[8px] px-2 text-left text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+              className="flex h-10 w-full items-center gap-2.5 rounded-[8px] px-2 text-left text-[14px] data-[hovered]:bg-paper-2"
             >
               <span className="text-muted">
                 <Sheet w={s.w} h={s.h} />
@@ -66,11 +66,11 @@ export function FrameControls({ frame, all, run }: { frame: ExcalidrawElement; a
           </AriaButton>
         </div>
         <label className="flex h-7 cursor-pointer items-center gap-2.5 text-[14px]">
-          <input type="checkbox" checked={skipped} onChange={(e) => run("drawlith:skipSlide", { id: frame.id, skip: e.target.checked })} className="size-4 accent-[var(--cobalt)]" />
+          <input type="checkbox" checked={skipped} onChange={(e) => run("drawlith:skipSlide", { id: frame.id, skip: e.target.checked })} />
           Skip this frame
         </label>
         {order.some((f) => slideOf(f) !== undefined) && (
-          <AriaButton onPress={() => run("drawlith:slideOrder")} className="text-[13px] text-muted underline underline-offset-2 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:text-ink">
+          <AriaButton onPress={() => run("drawlith:slideOrder")} className="text-[13px] text-muted underline underline-offset-2 data-[hovered]:text-ink">
             Use the order on the board
           </AriaButton>
         )}

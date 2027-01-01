@@ -38,8 +38,8 @@ export function PositionControls({ selected, all, run }: { selected: readonly Ex
             aria-pressed={ratio}
             isDisabled={!!(g.width && g.height)}
             onPress={() => setKeep(!ratio)}
-            className={`flex h-9 items-center justify-center gap-2 rounded-[8px] text-[13px] font-medium outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
-              ratio ? "bg-cobalt-soft text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "bg-paper-2 data-[hovered]:bg-paper-3"
+            className={`flex h-9 items-center justify-center gap-2 rounded-[8px] text-[13px] font-medium data-[disabled]:opacity-40 ${
+              ratio ? "bg-cobalt-soft text-cobalt" : "bg-paper-2 data-[hovered]:bg-paper-3"
             }`}
           >
             <Icon name="link" size={16} />

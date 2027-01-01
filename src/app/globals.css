@@ -6,7 +6,8 @@
   Drawlith: instruments on a sheet. See docs/design.md.
   paper       pages, dialogs, menus (documents you read)
   inst        floating controls you hold (tray, style bar, toasts), dark in both themes
-  cobalt      "you": selection, active tool, focus. Nothing else uses it.
+  cobalt      "you": selection and the active tool. Nothing else uses it.
+  focus       where the keyboard is: a plain ring in the surface's own ink, never cobalt
 */
 /* .light-surface: content that is always on paper (rich blocks on the canvas) keeps light tokens. */
 :root,
@@ -24,20 +25,19 @@
   --inst-rule: #34373f;
   --inst-3: #23262d;
   --inst-edge: #8a909c;
-  --inst-halo: rgb(124 147 255 / 0.32);
   --on-inst: #f3f4f6;
   --on-inst-muted: #a7adb8;
   --cobalt: #2b50ff;
   --on-cobalt: #ffffff;
-  --cobalt-soft: #e8ecff;
+  --cobalt-soft: #e0e6ff;
   --cobalt-hover: #2443e6;
   --hover: rgb(22 24 29 / 0.05);
   --press: rgb(22 24 29 / 0.09);
   --danger: #d1342f;
   --ok: #1f8a4c;
   --note: #ffec99;
-  --focus-edge: color-mix(in srgb, var(--cobalt) 60%, var(--rule));
-  --focus-halo: color-mix(in srgb, var(--cobalt) 16%, transparent);
+  --focus: color-mix(in srgb, var(--ink) 75%, transparent);
+  --focus-edge: color-mix(in srgb, var(--ink) 60%, var(--paper));
   --shadow-inst: 0 1px 2px rgb(10 12 20 / 0.18), 0 8px 24px -4px rgb(10 12 20 / 0.28);
   --shadow-doc: 0 1px 2px rgb(10 12 20 / 0.06), 0 12px 32px -8px rgb(10 12 20 / 0.18);
   color-scheme: light;
@@ -57,7 +57,6 @@
   --inst-rule: #3d4049;
   --inst-3: #2e3138;
   --inst-edge: #7d8390;
-  --inst-halo: rgb(124 147 255 / 0.3);
   --on-inst: #eceef2;
   --on-inst-muted: #a2a8b4;
   --cobalt: #7c93ff;
@@ -153,13 +152,34 @@ a:focus-visible > .sheet {
   letter-spacing: -0.03em;
 }
 
-/* Keyboard focus: one cobalt ring everywhere. Text fields are the exception: they show focus
-   with their own warmed edge and halo (.field, .field-inst), and a caret, never a hard ring. */
+/* Keyboard focus: one ring everywhere, in the ink of the surface it is on, so it never looks like a
+   selection (cobalt). This is the only place that draws it: components add nothing of their own, and
+   .focus-inset puts it inside where the edge would be cut off. Text fields show a firmer edge instead
+   (.field, .field-inst). */
 :focus-visible {
-  outline: 2px solid var(--cobalt);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [contenteditable="true"]):focus-visible {
+.bg-inst > * {
+  --focus: var(--on-inst);
+}
+.focus-inset:focus-visible,
+:is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]):focus-visible {
+  outline-offset: -2px;
+}
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, [contenteditable="true"]):focus-visible,
+/* A window or list that takes the focus as it opens isn't a control itself. */
+:is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [role="grid"]):focus-visible,
+/* After a click, focus that code moves (a menu opening or closing) is not the keyboard's. Set in layout.tsx. */
+html[data-pointer] :focus-visible {
+  outline: none;
+}
+/* A control drawn by its label, over a hidden input. */
+label:has(> input:is([type="color"], .sr-only):focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+html[data-pointer] label:has(> input:focus-visible) {
   outline: none;
 }
 
@@ -214,6 +234,37 @@ a:focus-visible > .sheet {
   [role="checkbox"] {
     cursor: pointer;
   }
+  /* Tick boxes, the same everywhere. */
+  input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent);
+    border-radius: 5px;
+  }
+  input[type="checkbox"]:hover {
+    border-color: currentColor;
+  }
+  input[type="checkbox"]:checked {
+    border-color: var(--cobalt);
+    background: var(--cobalt);
+  }
+  input[type="checkbox"]:checked::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border: solid var(--on-cobalt);
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  @media (forced-colors: active) {
+    input[type="checkbox"] {
+      appearance: auto;
+    }
+  }
   button:disabled,
   [aria-disabled="true"],
   [data-disabled] {
@@ -221,15 +272,13 @@ a:focus-visible > .sheet {
   }
 }
 
-/* Text fields. Focus warms the edge toward cobalt and adds a soft halo: clearly "you are typing
-   here", without the hard ring buttons use for keyboard focus. */
+/* Text fields. Focus firms the edge, beside the caret: "you are typing here". */
 .field {
   border: 1px solid var(--rule);
   background: var(--paper);
   color: var(--ink);
   transition:
     border-color 120ms ease,
-    box-shadow 120ms ease,
     background-color 120ms ease;
 }
 .field::placeholder {
@@ -240,9 +289,7 @@ a:focus-visible > .sheet {
 }
 .field:focus,
 .field:focus-visible {
-  outline: none;
   border-color: var(--focus-edge);
-  box-shadow: 0 0 0 3px var(--focus-halo);
 }
 /* Renaming in place (ui/inline-rename.tsx): the name becomes a field of exactly its own size. */
 .rename-field {
@@ -257,14 +304,12 @@ a:focus-visible > .sheet {
   color: var(--ink);
   font: inherit;
   letter-spacing: inherit;
-  box-shadow: 0 0 0 3px var(--focus-halo);
   outline: none;
 }
 .bg-inst .rename-field {
   border-color: var(--inst-edge);
   background: var(--inst-3);
   color: var(--on-inst);
-  box-shadow: 0 0 0 3px var(--inst-halo);
 }
 
 /* The same, on an instrument (the home page's search band): it stays dark while you type. */
@@ -274,7 +319,6 @@ a:focus-visible > .sheet {
   color: var(--on-inst);
   transition:
     border-color 120ms ease,
-    box-shadow 120ms ease,
     background-color 120ms ease;
 }
 .field-inst::placeholder {
@@ -285,10 +329,8 @@ a:focus-visible > .sheet {
 }
 .field-inst:focus,
 .field-inst:focus-visible {
-  outline: none;
   background: var(--inst-3);
   border-color: var(--inst-edge);
-  box-shadow: 0 0 0 3px var(--inst-halo);
 }
 
 :where(:not(.excalidraw-wysiwyg))::selection {
@@ -486,8 +528,9 @@ html[data-account] .landing {
   --theme-filter: none;
   --color-selection: #7c93ff;
 }
-/* The text editor, likewise: default ink reads light on the dark board, dark on a light fill. */
-.engine:not(.ink-on-light) .excalidraw.theme--dark .excalidraw-wysiwyg:is([style*="color: rgb(27, 29, 35)"], [style*="color: rgb(30, 30, 30)"]) {
+/* The text editor, and the copy of it that shows words with a look of their own, likewise: light when the board draws it so. */
+.engine.light-ink .excalidraw-wysiwyg:is([style*="color: rgb(27, 29, 35)"], [style*="color: rgb(30, 30, 30)"]),
+.engine.light-ink .excalidraw-wysiwyg span:is([style*="color: rgb(27, 29, 35)"], [style*="color: rgb(30, 30, 30)"]) {
   color: #d5d4d0 !important;
 }
 
@@ -567,7 +610,4 @@ body:not(:has(.engine canvas.interactive:hover)) .excalidraw-tooltip {
   height: 20px;
   border: 0;
   opacity: 0;
-}
-.ruler:focus-visible {
-  outline: 2px solid var(--cobalt);
 }

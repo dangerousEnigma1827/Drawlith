@@ -238,7 +238,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
       } else if (mod && !e.altKey && !e.shiftKey && e.key === "/") {
         e.preventDefault();
         setDialog("shortcuts");
-      } else if (e.key === "?" && !(e.target as HTMLElement | null)?.closest("input, textarea, select, dialog, [contenteditable=true]")) {
+      } else if (e.key === "?" && !(e.target as HTMLElement | null)?.closest("input, textarea, select, dialog, [data-select], [contenteditable=true]")) {
         e.preventDefault();
         setDialog("shortcuts");
       } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
@@ -449,7 +449,7 @@ export default function DocEditor({ pageId, boardId, role, me }: DocEditorProps)
 function PageTitle({ title, canEdit, onRename, onEnter }: { title: string; canEdit: boolean; onRename(t: string): void; onEnter(): void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const cancelled = useRef(false);
-  const cls = "doc-title block w-full resize-none bg-transparent text-[40px] text-ink outline-none sm:text-[46px] [field-sizing:content] placeholder:text-muted/60";
+  const cls = "doc-title block w-full resize-none bg-transparent text-[40px] text-ink sm:text-[46px] [field-sizing:content] placeholder:text-muted/60";
   if (!canEdit) return <h1 className={`${cls} mb-8`}>{title}</h1>;
   return (
     <textarea

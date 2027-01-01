@@ -3,6 +3,7 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Tipped } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { drawingSvg } from "./drawing-svg";
 import { loadDrawing, mergeDelta, watchDrawing, type DrawingState } from "./drawing-source";
@@ -283,7 +284,7 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
             resize.current = null;
             setLiveH(null);
           }}
-          className="group grid h-3 cursor-ns-resize place-items-center border-t border-rule outline-none focus-visible:bg-cobalt-soft"
+          className="group grid h-3 cursor-ns-resize place-items-center border-t border-rule focus-inset"
         >
           <span className="h-1 w-10 rounded-full bg-rule-strong group-hover:bg-muted" />
         </div>
@@ -294,14 +295,15 @@ function DrawingView({ node, updateAttributes, selected, extension }: ReactNodeV
 
 function BlockButton({ label, onPress, children }: { label: string; onPress(): void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onPress}
-      className="grid h-8 min-w-8 place-items-center rounded-[7px] px-1 text-muted hover:bg-paper-2 hover:text-ink"
-    >
-      {children}
-    </button>
+    <Tipped title={label} placement="top">
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onPress}
+        className="grid h-8 min-w-8 place-items-center rounded-[7px] px-1 text-muted hover:bg-paper-2 hover:text-ink"
+      >
+        {children}
+      </button>
+    </Tipped>
   );
 }

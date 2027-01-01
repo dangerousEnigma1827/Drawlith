@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
+import { Icon } from "@/ui/icons";
+import { segmentClass } from "@/ui/segmented";
 
 /** Parts of the properties panel that more than one group of controls uses. */
 
@@ -22,6 +24,13 @@ export function Section({ title, value, field, children }: { title?: string; val
     </section>
   );
 }
+
+/** The tick on a chosen colour or picture, which a fill behind it couldn't mark. */
+export const Chosen = () => (
+  <span aria-hidden="true" className="relative grid size-5 place-items-center rounded-full bg-paper text-cobalt">
+    <Icon name="check" size={14} strokeWidth={2.6} />
+  </span>
+);
 
 /** A labelled row of choices; the current choice is named next to the title. */
 export function Options<T extends string | number>({
@@ -61,8 +70,8 @@ export function Options<T extends string | number>({
                 aria-label={name}
                 aria-pressed={on}
                 onPress={() => onPick(v)}
-                className={`grid h-9 flex-1 place-items-center rounded-[7px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
-                  on ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "text-ink data-[hovered]:bg-paper-3"
+                className={`grid h-9 flex-1 place-items-center rounded-[7px] ${
+                  segmentClass(on)
                 }`}
               >
                 {glyph}
@@ -119,6 +128,7 @@ export function NumberField({
   const [draft, setDraft] = useState<string | null>(null);
   const stepped = useRef<number | null>(null);
   const cancelled = useRef(false);
+  const why = useId();
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   const commit = () => {
     if (stepped.current !== null) {
@@ -134,14 +144,19 @@ export function NumberField({
   const text = draft ?? (typeof value === "number" ? shown(value, decimals) : "");
   return (
     <label
-      title={disabled}
+      data-tip={disabled}
       className={`flex min-w-0 items-center rounded-[8px] border border-rule bg-paper ${compact ? "h-7 w-[62px] gap-0.5 rounded-[7px] px-2 text-[13px]" : "h-9 gap-2 px-2.5 text-[14px]"} ${
-        disabled ? "text-muted" : "hover:border-rule-strong focus-within:border-(--focus-edge) focus-within:shadow-[0_0_0_3px_var(--focus-halo)]"
+        disabled ? "text-muted" : "hover:border-rule-strong focus-within:border-(--focus-edge)"
       }`}
     >
       {mark && (
         <span aria-hidden="true" className="grid min-w-3 shrink-0 place-items-center text-[13px] text-muted">
           {mark}
+        </span>
+      )}
+      {disabled && (
+        <span id={why} className="sr-only">
+          {disabled}
         </span>
       )}
       <input
@@ -151,6 +166,7 @@ export function NumberField({
         spellCheck={false}
         value={text}
         disabled={!!disabled}
+        aria-describedby={disabled && why}
         placeholder={value === null ? "Mixed" : "–"}
         onChange={(e) => {
           stepped.current = null;
@@ -185,7 +201,7 @@ export function NumberField({
             onChange(next, false);
           }
         }}
-        className={`w-0 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted disabled:cursor-not-allowed ${compact ? "text-right" : ""}`}
+        className={`w-0 min-w-0 flex-1 bg-transparent placeholder:text-muted disabled:cursor-not-allowed ${compact ? "text-right" : ""}`}
       />
       {unit && typeof value === "number" && <span aria-hidden="true" className="shrink-0 text-[13px] text-muted">{unit}</span>}
     </label>

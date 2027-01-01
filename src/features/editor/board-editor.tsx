@@ -29,7 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { PressEvent } from "react-aria-components";
 import { useTheme } from "@/lib/theme";
 import { readPreferences, usePreferences } from "@/lib/preferences";
-import { installDarkCanvas, isLightFill, paperUnder } from "./dark-canvas";
+import { boardIsLight, inkStaysDark, installDarkCanvas } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { toolOf } from "./chrome/shape-picker";
 import { nameOfSelection } from "./element-name";
@@ -87,7 +87,7 @@ import { applyLook, copiedLook, copyLook, loadFace, lookOf, putLook, restOf, typ
 import { createPen, penFor } from "./new-styles";
 import { assetsOf, openAssets, putAsset } from "./assets";
 import { saveComponent, saveTemplate, takeLatest, TooLarge, unlink, updateComponent, linkedUse } from "./components";
-import { boardPalette, DEFAULT_PALETTE, PALETTES, readPalette, recolour, swaps, type Palette } from "./palette";
+import { boardPalette, boardPaper, DEFAULT_PALETTE, PALETTES, readPalette, recolour, swaps, type Palette } from "./palette";
 import { PaletteDialog } from "./chrome/palette-dialog";
 import { StyleRoller } from "./chrome/style-roller";
 import { PromptDialog } from "@/ui/prompt-dialog";
@@ -730,11 +730,12 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (canEdit) void boardFiles.remember(files);
       if (appState.isLoading) return;
       view.set(readView(appState));
-      // In dark mode the text editor shows ink light, except on a light fill (see dark-canvas.ts).
-      const holder = (appState.editingTextElement as { containerId?: string | null } | null)?.containerId;
-      const writing = appState.editingTextElement && elements.find((e) => e.id === appState.editingTextElement!.id);
-      const box = holder ? elements.find((e) => e.id === holder) : writing ? (containerOf(writing, elements) ?? undefined) : undefined;
-      stage.current?.classList.toggle("ink-on-light", isLightFill(box ? box.backgroundColor : writing ? paperUnder(writing, elements) : undefined));
+      // The text editor shows default ink as the board will draw it (see dark-canvas.ts).
+      const writing = appState.editingTextElement && (elements.find((e) => e.id === appState.editingTextElement!.id) ?? appState.editingTextElement);
+      const lightBoard = boardIsLight(appState.viewBackgroundColor, appState.theme === "dark");
+      boardPaper.set(lightBoard);
+      const swaps = appState.theme === "dark" || !lightBoard;
+      stage.current?.classList.toggle("light-ink", !!writing && swaps && !inkStaysDark(writing, new Map(elements.map((e) => [e.id, e])), lightBoard));
       const group = appState.editingGroupId;
       if (!group) noteEdit.current = null;
       else if (group !== noteEdit.current && !appState.editingTextElement && Date.now() - doubleClicked.current.time < 600) {
@@ -1342,7 +1343,9 @@ export default function BoardEditor(props: BoardEditorProps) {
         if (escapeTo.current) target.addEventListener("keydown", (k) => k.stopPropagation(), { once: true });
         return;
       }
-      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (target?.closest("input, textarea, select, [data-select], [contenteditable=true]")) return;
+      // In an open menu or window plain keys are its own: they move in it and close it, and never pick a tool.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && target?.closest("dialog, [role=menu], [role=dialog]:not([aria-modal])")) return;
       // In the Layers list these pick and rename the row.
       if ((e.key === "Enter" || e.key === "F2") && target?.closest("[role=tree]")) return;
       // Enter or F2 on a selected note or text box starts writing in it.
@@ -1717,7 +1720,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             <button
               type="button"
               onClick={props.exit.run}
-              className="flex h-9 items-center gap-1.5 rounded-[8px] pr-3 pl-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+              className="flex h-9 items-center gap-1.5 rounded-[8px] pr-3 pl-2 text-[14px] font-semibold hover:bg-inst-2"
             >
               <Icon name="back" size={16} />
               {props.exit.label}
@@ -1753,7 +1756,7 @@ export default function BoardEditor(props: BoardEditorProps) {
             <a
               href={`/login?next=${encodeURIComponent(`/board?id=${sceneId}`)}`}
               title="This board is saved in this browser. Sign in to keep it in your account and open it anywhere."
-              className="flex h-9 items-center rounded-[8px] px-3 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+              className="flex h-9 items-center rounded-[8px] px-3 text-[14px] font-semibold hover:bg-inst-2"
             >
               Sign in to save
             </a>
@@ -1865,7 +1868,7 @@ export default function BoardEditor(props: BoardEditorProps) {
           <button
             type="button"
             onClick={toggleZen}
-            className="zen-exit rise pointer-events-auto flex h-9 items-center gap-2 rounded-full bg-inst pr-2 pl-3.5 text-[13px] font-medium text-on-inst-muted shadow-inst outline-none hover:text-on-inst focus-visible:outline-2 focus-visible:outline-cobalt"
+            className="zen-exit rise pointer-events-auto flex h-9 items-center gap-2 rounded-full bg-inst pr-2 pl-3.5 text-[13px] font-medium text-on-inst-muted shadow-inst hover:text-on-inst"
           >
             Zen mode
             <span className="flex items-center gap-1 text-on-inst">

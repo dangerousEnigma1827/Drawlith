@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Mona_Sans } from "next/font/google";
 import { NoSavePage } from "@/ui/no-save-page";
 import { ServiceWorker } from "@/ui/service-worker";
+import { Tips } from "@/ui/tips";
 import "./globals.css";
 
 // One family, Mona Sans (OFL). Hierarchy comes from weight and the width axis: headings are set
@@ -22,8 +23,9 @@ export const viewport: Viewport = {
 
 // Applies the theme before first paint so there is no flash: dark unless light (or a light system) was chosen.
 // Marks a browser that holds an account session, so "/" opens on your boards, not the landing page.
+// Notes whether the pointer or the keyboard was used last: only the keyboard gets focus rings (globals.css).
 // Also points Excalidraw at the self-hosted fonts in /public/fonts.
-const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var d=document.documentElement,t;try{t=localStorage.getItem("drawlith:theme");for(var k in localStorage)if(/^sb-.+-auth-token$/.test(k)){var s=JSON.parse(localStorage.getItem(k));if(s&&s.user&&!s.user.is_anonymous)d.dataset.account=""}if(/"reducedMotion":true/.test(localStorage.getItem("drawlith:prefs")||""))d.classList.add("reduce-motion")}catch(e){}if(t==="system"?matchMedia("(prefers-color-scheme: dark)").matches:t!=="light")d.classList.add("dark")`;
+const themeScript = `window.EXCALIDRAW_ASSET_PATH=location.origin+"/";var d=document.documentElement,t;try{t=localStorage.getItem("drawlith:theme");for(var k in localStorage)if(/^sb-.+-auth-token$/.test(k)){var s=JSON.parse(localStorage.getItem(k));if(s&&s.user&&!s.user.is_anonymous)d.dataset.account=""}if(/"reducedMotion":true/.test(localStorage.getItem("drawlith:prefs")||""))d.classList.add("reduce-motion")}catch(e){}if(t==="system"?matchMedia("(prefers-color-scheme: dark)").matches:t!=="light")d.classList.add("dark");addEventListener("pointerdown",function(){d.dataset.pointer=""},true);addEventListener("keydown",function(e){if(e.key.length>1&&!/^(Shift|Control|Alt|Meta)$/.test(e.key))delete d.dataset.pointer},true)`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -35,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <ServiceWorker />
         <NoSavePage />
+        <Tips />
       </body>
     </html>
   );

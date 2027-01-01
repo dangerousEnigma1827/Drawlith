@@ -23,14 +23,14 @@ export function PageSwitch({ narrow }: { narrow: boolean }) {
     <DialogTrigger isOpen={pages.navigatorOpen} onOpenChange={pages.setNavigatorOpen}>
       <Button
         aria-label={`Page: ${pages.current.title}. Show all pages`}
-        className="flex h-9 min-w-0 shrink items-center gap-1.5 rounded-[8px] px-2 text-[14px] outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt pressed:bg-inst-3"
+        className="flex h-9 min-w-0 shrink items-center gap-1.5 rounded-[8px] px-2 text-[14px] hover:bg-inst-2 pressed:bg-inst-3"
       >
         {!narrow && <Icon name={kindIcon(pages.current)} size={16} className="shrink-0 text-on-inst-muted" />}
         <span className={`truncate ${narrow ? "max-w-28" : "max-w-48"}`}>{pages.current.title}</span>
         <Icon name="down" size={14} className="shrink-0 text-on-inst-muted" />
       </Button>
-      <Popover placement="bottom start" offset={8} className="rise w-[min(340px,calc(100vw-16px))] rounded-[12px] border border-rule bg-paper text-ink shadow-doc outline-none">
-        <Dialog aria-label="Pages" className="outline-none">
+      <Popover placement="bottom start" offset={8} className="rise w-[min(340px,calc(100vw-16px))] rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
+        <Dialog aria-label="Pages">
           {({ close }) => <Navigator pages={pages} close={close} />}
         </Dialog>
       </Popover>
@@ -237,7 +237,6 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                 onPointerEnter={() => (hovered.current = p.id)}
                 onPointerLeave={() => hovered.current === p.id && (hovered.current = null)}
                 draggable={canDrag}
-                title={canDrag ? "Drag to move" : undefined}
                 onDragStart={(e) => {
                   dragging.current = p.id;
                   setDragged(p.id);
@@ -310,10 +309,10 @@ function Navigator({ pages, close }: { pages: PagesApi; close(): void }) {
                       e.preventDefault();
                       setRenaming(p.id);
                     }}
-                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[6px] pr-1 outline-none focus-visible:outline-2 focus-visible:outline-cobalt"
+                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[6px] pr-1"
                   >
                     <Icon name={kindIcon(p)} size={16} className={isCurrent ? "text-ink" : "text-muted"} />
-                    <span className={`truncate text-[14px] ${isCurrent ? "font-semibold" : ""}`}>{p.title}</span>
+                    <span data-tip-hint={canDrag ? "Drag to move" : undefined} className={`truncate text-[14px] ${isCurrent ? "font-semibold" : ""}`}>{p.title}</span>
                   </Link>
                 )}
                 {pages.canEdit && renaming !== p.id && (

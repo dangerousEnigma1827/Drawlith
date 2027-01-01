@@ -4,7 +4,7 @@ import { exportToSvg, MIME_TYPES, serializeLibraryAsJSON } from "@excalidraw/exc
 import type { LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { TOAST_MS } from "@/lib/toast";
-import { Button, IconButton } from "@/ui/button";
+import { Button, IconButton, Tipped } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { Tabs } from "@/ui/tabs";
 import { useAssets, useLibraryFull } from "../assets";
@@ -118,9 +118,11 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
         <Button variant="primary" size="sm" icon="plus" disabled={!hasSelection} onClick={() => engine.run("addToLibrary")}>
           Add selection
         </Button>
-        <Button variant="quiet" size="sm" icon="upload" title="Pictures, SVG files or a library file" onClick={() => fileRef.current?.click()}>
-          Upload
-        </Button>
+        <Tipped title="Upload" hint="Pictures, SVG files or a library file">
+          <Button variant="quiet" size="sm" icon="upload" onClick={() => fileRef.current?.click()}>
+            Upload
+          </Button>
+        </Tipped>
         {items.length + withoutPictures.length > 0 && (
           <IconButton icon="download" label="Export as a library file" onPress={exportAll} />
         )}
@@ -144,9 +146,9 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
         </p>
       )}
       {total > 8 && (
-        <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 hover:border-rule-strong focus-within:border-(--focus-edge) focus-within:shadow-[0_0_0_3px_var(--focus-halo)]">
+        <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 hover:border-rule-strong focus-within:border-(--focus-edge)">
           <Icon name="search" size={16} className="shrink-0 text-muted" />
-          <input type="search" aria-label="Search your library" placeholder="Search yours" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
+          <input type="search" aria-label="Search your library" placeholder="Search yours" value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[14px]" />
         </label>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule p-4">
@@ -186,7 +188,7 @@ function Yours({ engine, items, hasSelection, onPointerDone }: { engine: Engine;
                     }}
                     onClick={() => insert(item)}
                     aria-label={`Insert ${item.name || "library item"}`}
-                    className="block aspect-square w-full cursor-grab rounded-[8px] border border-rule bg-white p-2.5 outline-none hover:border-cobalt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+                    className="block aspect-square w-full cursor-grab rounded-[8px] border border-rule bg-white p-2.5 hover:border-rule-strong"
                   >
                     <Preview item={item} engine={engine} />
                   </button>

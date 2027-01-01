@@ -25,7 +25,7 @@ function findMatches(api: ExcalidrawImperativeAPI, query: string, matchCase: boo
   return out.sort((a, b) => (Math.abs(a.y - b.y) > 8 ? a.y - b.y : a.x - b.x));
 }
 
-const word = "h-[34px] shrink-0 rounded-[8px] px-2.5 text-[14px] font-medium outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt disabled:opacity-40";
+const word = "h-[34px] shrink-0 rounded-[8px] px-2.5 text-[14px] font-medium hover:bg-inst-2 disabled:opacity-40";
 
 /** The view, re-read whenever the board scrolls or zooms. */
 function useViewport(api: ExcalidrawImperativeAPI) {
@@ -156,7 +156,7 @@ export function FindBar({ api, engine, initial = "", replace: startReplacing = f
                 go(current + (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1));
               }
             }}
-            className="h-9 min-w-0 flex-1 bg-transparent px-1.5 text-[15px] text-on-inst outline-none placeholder:text-on-inst-muted [&::-webkit-search-cancel-button]:hidden"
+            className="h-9 min-w-0 flex-1 bg-transparent px-1.5 text-[15px] text-on-inst placeholder:text-on-inst-muted [&::-webkit-search-cancel-button]:hidden"
           />
           <span id="find-count" role="status" className="shrink-0 px-1.5 text-[13px] text-on-inst-muted tabular-nums">
             {query.trim() ? (matches.length ? `${current + 1} of ${matches.length}` : "No matches") : ""}
@@ -182,7 +182,7 @@ export function FindBar({ api, engine, initial = "", replace: startReplacing = f
                     replace(e.ctrlKey || e.metaKey ? matches : matches.slice(current, current + 1));
                   }
                 }}
-                className="h-9 min-w-0 flex-1 bg-transparent px-1.5 text-[15px] text-on-inst outline-none placeholder:text-on-inst-muted"
+                className="h-9 min-w-0 flex-1 bg-transparent px-1.5 text-[15px] text-on-inst placeholder:text-on-inst-muted"
               />
               <span role="status" className="shrink-0 px-1.5 text-[13px] text-on-inst-muted">
                 {said}

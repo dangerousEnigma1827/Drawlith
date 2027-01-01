@@ -140,10 +140,9 @@ export function ToolTray({
       {dock.rules.has("more") && <TrayDivider />}
       <MenuTrigger>
         <TrayToggle icon="more" label="More" hint="The other tools, keeping the tool in hand, and how the toolbar looks." on={inMore} labels={labels} />
-        <Popover placement="top" offset={10} className="rise min-w-64 overflow-y-auto rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
+        <Popover placement="top" offset={10} className="rise min-w-64 overflow-y-auto rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc">
           <Menu
             aria-label="More tools"
-            className="outline-none"
             onAction={(k) => {
               const key = String(k);
               if (key === "lock") onLock();
@@ -157,7 +156,7 @@ export function ToolTray({
             {dock.more.flatMap((s) =>
               s === "library" ? (
                 <MenuItem key={s} id="library" textValue="Library" className={menuItemClass()}>
-                  <MenuRow label="Library" icon="library" checked={libraryOpen ? true : undefined} />
+                  <MenuRow label="Library" icon="library" selected={libraryOpen} />
                 </MenuItem>
               ) : s === "shapes" ? (
                 <SubmenuTrigger key={s}>
@@ -170,7 +169,7 @@ export function ToolTray({
               ) : (
                 MEMBERS[s].map((t) => (
                   <MenuItem key={t.type} id={t.type} textValue={nameOf(t)} className={menuItemClass()}>
-                    <MenuRow label={nameOf(t)} icon={t.icon} shortcut={t.key} checked={t.type === tool ? true : undefined} />
+                    <MenuRow label={nameOf(t)} icon={t.icon} shortcut={t.key} selected={t.type === tool} />
                   </MenuItem>
                 ))
               ),
@@ -197,10 +196,10 @@ export function ToolTray({
                 {!compact || density === "compact" ? (
                   <>
                     <MenuItem id="layout:full" textValue="Icons and labels" className={menuItemClass()}>
-                      <MenuRow label="Icons and labels" icon="textLeft" checked={density === "full"} />
+                      <MenuRow label="Icons and labels" icon="textLeft" selected={density === "full"} />
                     </MenuItem>
                     <MenuItem id="layout:compact" textValue="Icons only" className={menuItemClass()}>
-                      <MenuRow label="Icons only" icon="shapes" checked={density === "compact"} />
+                      <MenuRow label="Icons only" icon="shapes" selected={density === "compact"} />
                     </MenuItem>
                   </>
                 ) : null}
@@ -224,7 +223,7 @@ export function ToolTray({
                 <AriaButton
                   aria-label={label}
                   onPress={() => onLayout(next)}
-                  className="grid h-12 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
+                  className="grid h-12 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted transition-colors data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
                 >
                   <Icon name={next === "full" ? "next" : "back"} size={16} />
                 </AriaButton>
@@ -257,7 +256,7 @@ function TrayDivider() {
 }
 
 const face = (on: boolean, labels: boolean) =>
-  `relative flex shrink-0 flex-col items-center justify-center rounded-[8px] outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-cobalt ${
+  `relative flex shrink-0 flex-col items-center justify-center rounded-[8px] transition-colors ${
     labels ? "h-[52px] min-w-[56px] gap-0.5 px-2" : "size-11"
   } ${on ? "bg-cobalt text-on-cobalt" : "text-on-inst data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule"}`;
 
@@ -311,7 +310,7 @@ function Family({
       <MenuTrigger>
         <AriaButton
           aria-label={`More ${label.toLowerCase()}`}
-          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none before:absolute before:-inset-0.5 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
+          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] before:absolute before:-inset-0.5 ${
             on ? "text-on-cobalt/80 data-[hovered]:bg-black/15" : "text-on-inst-muted data-[hovered]:bg-inst-rule data-[hovered]:text-on-inst"
           }`}
         >
@@ -319,11 +318,11 @@ function Family({
             <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </AriaButton>
-        <Popover placement="top" offset={10} className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
-          <Menu aria-label={label} className="outline-none" onAction={(k) => onTool(String(k))}>
+        <Popover placement="top" offset={10} className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc">
+          <Menu aria-label={label} onAction={(k) => onTool(String(k))}>
             {tools.map((t) => (
               <MenuItem key={t.type} id={t.type} textValue={t.label} className={menuItemClass()}>
-                <MenuRow label={t.label} icon={t.icon} shortcut={t.key} checked={t.type === active ? true : undefined} />
+                <MenuRow label={t.label} icon={t.icon} shortcut={t.key} selected={t.type === active} />
               </MenuItem>
             ))}
           </Menu>

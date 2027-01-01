@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Tipped } from "./button";
 
 /**
  * Renaming in place, the same everywhere: double-click the name (or press F2, which the screen
@@ -48,9 +49,11 @@ export function InlineRename({
 
   if (draft === null && clickToRename && canRename)
     return (
-      <button type="button" aria-label={`${label}: ${value}. Rename`} title="Rename (F2)" className={className} onClick={() => setDraft(value)}>
-        {children ?? value}
-      </button>
+      <Tipped title={value} hint="Rename" shortcut="F2">
+        <button type="button" aria-label={`${label}: ${value}. Rename`} className={className} onClick={() => setDraft(value)}>
+          {children ?? value}
+        </button>
+      </Tipped>
     );
   if (draft === null)
     return (
@@ -65,7 +68,7 @@ export function InlineRename({
               }
             : undefined
         }
-        title={canRename ? "Double-click to rename (F2)" : undefined}
+        data-tip-hint={canRename ? "Double-click to rename (F2)" : undefined}
       >
         {children ?? value}
       </span>

@@ -59,7 +59,7 @@ function Fold({ open, what, hint, shortcut, tooltip, toward, onPress }: { open: 
         aria-label={label}
         aria-expanded={open}
         onPress={onPress}
-        className="grid h-9 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
+        className="grid h-9 w-7 shrink-0 place-items-center rounded-[8px] text-on-inst-muted transition-colors data-[hovered]:bg-inst-2 data-[hovered]:text-on-inst"
       >
         <Icon name={open === (toward === "right") ? "next" : "back"} size={16} />
       </AriaButton>
@@ -107,7 +107,7 @@ export function BoardChip({
             aria-label={
               folder ? `Back to ${folder.name}` : "Back to all boards"
             }
-            className="group flex h-9 shrink-0 items-center gap-1 rounded-[8px] pr-1.5 pl-1.5 outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+            className="group flex h-9 shrink-0 items-center gap-1 rounded-[8px] pr-1.5 pl-1.5 hover:bg-inst-2"
           >
             <Icon
               name="back"
@@ -177,8 +177,8 @@ function BoardName({ name, canRename, onRename, request, hidden, onNaming }: { n
       clickToRename
       onCommit={onRename}
       onEditingChange={onEditing}
-      className={`${hidden ? "hidden" : ""} h-9 max-w-[min(360px,40vw)] truncate rounded-[8px] px-2 text-[14px] font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt`}
-      // Important, as .rename-field is unlayered. The margin leaves the 3px halo clear of the bar's edge.
+      className={`${hidden ? "hidden" : ""} h-9 max-w-[min(360px,40vw)] truncate rounded-[8px] px-2 text-[14px] font-semibold hover:bg-inst-2 `}
+      // Important, as .rename-field is unlayered. The margin keeps it clear of the bar's edge.
       inputClassName="mx-1.5! h-8 min-w-[12ch]! max-w-[360px]! px-2! text-[14px]! font-semibold!"
     />
   );
@@ -265,7 +265,7 @@ export function BoardActions({
           <TooltipTrigger delay={350} closeDelay={0}>
             <AriaButton
               aria-label="Board menu"
-              className="grid size-9 shrink-0 place-items-center rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule aria-expanded:bg-inst-2"
+              className="grid size-9 shrink-0 place-items-center rounded-[8px] data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule aria-expanded:bg-inst-2"
             >
               <Icon name="more" />
             </AriaButton>
@@ -282,7 +282,7 @@ export function BoardActions({
       {onShare && (narrow || open) && (
         <AriaButton
           onPress={onShare}
-          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-cobalt px-3.5 text-[14px] font-semibold text-on-cobalt max-[430px]:w-9 max-[430px]:justify-center max-[430px]:px-0 outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-cobalt-hover"
+          className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-cobalt px-3.5 text-[14px] font-semibold text-on-cobalt max-[430px]:w-9 max-[430px]:justify-center max-[430px]:px-0 transition-colors data-[hovered]:bg-cobalt-hover"
           aria-label="Share"
         >
           <Icon name="user" size={18} className="min-[431px]:hidden" />
@@ -355,7 +355,7 @@ export function ViewControls({
           <TooltipTrigger delay={350} closeDelay={0}>
             <AriaButton
               aria-label={`Zoom ${zoom}%`}
-              className="h-9 min-w-14 rounded-[8px] px-1.5 text-[13px] font-semibold tabular-nums outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 aria-expanded:bg-inst-2"
+              className="h-9 min-w-14 rounded-[8px] px-1.5 text-[13px] font-semibold tabular-nums data-[hovered]:bg-inst-2 aria-expanded:bg-inst-2"
             >
               {zoom}%
             </AriaButton>
@@ -368,11 +368,10 @@ export function ViewControls({
           <Popover
             placement="top start"
             offset={10}
-            className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none"
+            className="rise min-w-60 rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc"
           >
             <Menu
               aria-label="Zoom"
-              className="outline-none"
               onAction={(k) => (k === "outline" ? onOutline() : k === "shortcuts" ? onShortcuts() : k === "home" ? onGoHome() : k === "set-home" ? onSetHome() : k === "reset-home" ? onResetHome?.() : run(String(k)))}
             >
               {!open && (
@@ -503,7 +502,7 @@ export function RestoreTab({ label, shortcut, onPress, side = "bottom" }: { labe
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className={`rise pointer-events-auto grid place-items-center bg-inst text-on-inst-muted shadow-inst outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:text-on-inst ${
+        className={`rise pointer-events-auto grid place-items-center bg-inst text-on-inst-muted shadow-inst transition-colors data-[hovered]:text-on-inst ${
           side === "bottom" ? "h-7 w-16 rounded-full" : "h-16 w-6 rounded-l-[10px]"
         }`}
       >

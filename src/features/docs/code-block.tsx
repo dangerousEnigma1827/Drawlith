@@ -5,6 +5,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { common, createLowlight } from "lowlight";
 import { useState } from "react";
+import { Select } from "@/ui/select";
 import { enterInsert, indentUnit, outdentAt, touchedLines } from "./code-indent";
 
 const lowlight = createLowlight(common);
@@ -145,20 +146,14 @@ function CodeView({ node, updateAttributes, editor }: ReactNodeViewProps) {
         ) : (
           <span className="code-name">{filename}</span>
         )}
-        <select
-          aria-label="Language"
+        <Select
+          label="Language"
           value={language ?? ""}
           disabled={!editable}
-          onChange={(e) => updateAttributes({ language: e.target.value || null })}
+          options={[...(known ? [] : [{ value: language ?? "", label: language ?? "" }]), ...LANGUAGES.map(([value, label]) => ({ value, label }))]}
+          onChange={(v) => updateAttributes({ language: v || null })}
           className="code-lang"
-        >
-          {!known && <option value={language ?? ""}>{language}</option>}
-          {LANGUAGES.map(([v, label]) => (
-            <option key={v} value={v}>
-              {label}
-            </option>
-          ))}
-        </select>
+        />
         {editable && (
           <>
             <button type="button" aria-pressed={wrap} onClick={() => updateAttributes({ wrap: !wrap })} className="code-btn">
@@ -168,11 +163,12 @@ function CodeView({ node, updateAttributes, editor }: ReactNodeViewProps) {
               type="button"
               aria-pressed={lineNumbers && !wrap}
               disabled={wrap}
-              title={wrap ? "Line numbers show when wrapping is off" : undefined}
+              data-tip={wrap ? "Line numbers show when wrapping is off" : undefined}
               onClick={() => updateAttributes({ lineNumbers: !lineNumbers })}
               className="code-btn"
             >
               Lines
+              {wrap && <span className="sr-only">: show when wrapping is off</span>}
             </button>
           </>
         )}

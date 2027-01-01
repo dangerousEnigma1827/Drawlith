@@ -1,14 +1,15 @@
 "use client";
 
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Button as AriaButton, Tooltip, TooltipTrigger, type ButtonProps as AriaButtonProps } from "react-aria-components";
+import { useContext, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { Button as AriaButton, Focusable, Tooltip, TooltipTrigger, type ButtonProps as AriaButtonProps } from "react-aria-components";
+import { DialogLayer } from "./dialog";
 import { Icon, type IconName } from "./icons";
 
 type Variant = "primary" | "secondary" | "quiet" | "danger" | "danger-solid";
 
 const VARIANT: Record<Variant, string> = {
   // The one action a screen is for: the pen's cobalt, never a slab of white on the dark theme.
-  primary: "bg-cobalt text-on-cobalt shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(10_12_20/0.2)] hover:bg-cobalt-hover active:brightness-95",
+  primary: "bg-cobalt text-on-cobalt hover:bg-cobalt-hover active:brightness-95",
   secondary: "border border-rule bg-paper text-ink hover:border-rule-strong hover:bg-paper-2 active:bg-paper-3",
   quiet: "text-ink hover:bg-hover active:bg-press",
   danger: "text-danger hover:bg-danger/10 active:bg-danger/15",
@@ -81,7 +82,7 @@ export function IconButton({
         aria-label={label}
         aria-pressed={on}
         style={{ width: size, height: size }}
-        className={`grid shrink-0 place-items-center rounded-[8px] outline-none transition-colors data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt ${surface} ${className}`}
+        className={`grid shrink-0 place-items-center rounded-[8px] transition-colors data-[disabled]:opacity-40 ${surface} ${className}`}
       >
         <Icon name={icon} />
       </AriaButton>
@@ -96,17 +97,26 @@ export function Tip({
   hint,
   shortcut,
   placement = "bottom",
+  at,
+  onClose,
 }: {
   title: ReactNode;
   hint?: ReactNode;
   shortcut?: string;
   placement?: TipPlacement;
+  /** Open at this element, rather than for the trigger around it. */
+  at?: HTMLElement;
+  onClose?(): void;
 }) {
+  // A dialog is above the whole page, so its tooltips belong inside it.
+  const inDialog = useContext(DialogLayer);
   return (
     <Tooltip
+      {...(at && { isOpen: true, triggerRef: { current: at }, onOpenChange: (open: boolean) => !open && onClose?.() })}
+      UNSTABLE_portalContainer={(at ? at.closest("dialog") : inDialog) ?? undefined}
       placement={placement}
       offset={8}
-      className="fade pointer-events-none max-w-64 rounded-[8px] bg-inst px-2.5 py-1.5 text-[13px] leading-[18px] text-on-inst shadow-inst"
+      className="fade pointer-events-none max-w-64 [overflow-wrap:anywhere] rounded-[8px] bg-inst px-2.5 py-1.5 text-[13px] leading-[18px] text-on-inst shadow-inst"
     >
       <span className="flex items-center gap-3">
         <span className="font-semibold">{title}</span>
@@ -114,6 +124,16 @@ export function Tip({
       </span>
       {hint && <span className="mt-0.5 block text-on-inst-muted">{hint}</span>}
     </Tooltip>
+  );
+}
+
+/** Gives a plain button the same tooltip as the others, in place of the browser's own. */
+export function Tipped({ children, ...tip }: ComponentProps<typeof Tip> & { children: ComponentProps<typeof Focusable>["children"] }) {
+  return (
+    <TooltipTrigger delay={350} closeDelay={0}>
+      <Focusable>{children}</Focusable>
+      <Tip {...tip} />
+    </TooltipTrigger>
   );
 }
 

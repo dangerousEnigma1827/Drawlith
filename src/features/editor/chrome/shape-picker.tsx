@@ -100,7 +100,7 @@ export function ShapeFamily({ tool, locked, labels, onTool }: { tool: string; lo
           aria-pressed={on}
           aria-keyshortcuts={KEYS[current.id]}
           onPress={(e) => onTool(toolOf(current), e)}
-          className={`relative flex shrink-0 flex-col items-center justify-center rounded-[8px] outline-none transition-colors data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-cobalt ${
+          className={`relative flex shrink-0 flex-col items-center justify-center rounded-[8px] transition-colors ${
             labels ? "h-[52px] min-w-[56px] gap-0.5 px-2" : "size-11"
           } ${on ? "bg-cobalt text-on-cobalt" : "text-on-inst data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule"}`}
         >
@@ -114,7 +114,7 @@ export function ShapeFamily({ tool, locked, labels, onTool }: { tool: string; lo
         {/* Its reach stops short of the middle of the button beneath, where people click for the tool. */}
         <AriaButton
           aria-label="More shapes"
-          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] outline-none before:absolute before:-inset-0.5 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
+          className={`absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-[4px] before:absolute before:-inset-0.5 ${
             on ? "text-on-cobalt/80 data-[hovered]:bg-black/15" : "text-on-inst-muted data-[hovered]:bg-inst-rule data-[hovered]:text-on-inst"
           }`}
         >
@@ -122,8 +122,8 @@ export function ShapeFamily({ tool, locked, labels, onTool }: { tool: string; lo
             <path d="M1.5 3 4 5.5 6.5 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </AriaButton>
-        <Popover placement="top" offset={10} className="rise w-[352px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[12px] border border-rule bg-paper p-3 text-ink shadow-doc outline-none">
-          <Dialog aria-label="Shapes" className="space-y-3 outline-none">
+        <Popover placement="top" offset={10} className="rise w-[352px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[12px] border border-rule bg-paper p-3 text-ink shadow-doc">
+          <Dialog aria-label="Shapes" className="space-y-3">
             {({ close }) => (
               <>
                 <section>
@@ -174,7 +174,7 @@ function Star({ def, on, full, inTabOrder = false }: { def: ShapeDef; on: boolea
         isDisabled={full}
         excludeFromTabOrder={!inTabOrder}
         onPress={() => toggleFavourite(def.id)}
-        className={`absolute top-0 right-0 grid size-[18px] place-items-center rounded-[5px] outline-none group-focus-within:opacity-100 group-hover:opacity-100 data-[disabled]:hidden data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-press data-[hovered]:text-ink [@media(hover:none)]:opacity-100 ${on ? "text-ink" : "text-muted opacity-0"}`}
+        className={`absolute top-0 right-0 grid size-[18px] place-items-center rounded-[5px] group-focus-within:opacity-100 group-hover:opacity-100 data-[disabled]:hidden data-[hovered]:bg-press data-[hovered]:text-ink [@media(hover:none)]:opacity-100 ${on ? "text-ink" : "text-muted opacity-0"}`}
       >
         <Icon name="star" size={12} fill={on ? "currentColor" : "none"} />
       </AriaButton>
@@ -193,19 +193,19 @@ function Favourites({ defs, active, onPick }: { defs: ShapeDef[]; active: string
     renderDropIndicator: (target) => <DropIndicator target={target} className="h-10 w-0 outline-1 outline-transparent data-[drop-target]:outline-cobalt" />,
   });
   return (
-    <GridList aria-label="Favourites" layout="grid" items={defs} dependencies={[active]} dragAndDropHooks={dragAndDropHooks} onAction={(id) => onPick(shapeById(String(id))!)} className="flex flex-wrap outline-none">
+    <GridList aria-label="Favourites" layout="grid" items={defs} dependencies={[active]} dragAndDropHooks={dragAndDropHooks} onAction={(id) => onPick(shapeById(String(id))!)} className="flex flex-wrap">
       {(d) => {
         const on = toolOf(d) === active;
         return (
           <GridListItem
             id={d.id}
             textValue={on ? `${d.label}, in use` : d.label}
-            className={`group relative grid h-10 w-[46.5px] cursor-pointer place-items-center rounded-[8px] outline-none data-[dragging]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:-outline-offset-2 data-[focus-visible]:outline-cobalt ${on ? "bg-cobalt-soft text-cobalt" : "text-ink data-[hovered]:bg-paper-2 data-[pressed]:bg-paper-3"}`}
+            className={`group relative grid h-10 w-[46.5px] cursor-pointer place-items-center rounded-[8px] data-[dragging]:opacity-40 focus-inset ${on ? "bg-cobalt-soft text-cobalt" : "text-ink data-[hovered]:bg-paper-2 data-[pressed]:bg-paper-3"}`}
           >
-            <span title={d.label} className="grid place-items-center">
+            <span data-tip={d.label} className="grid place-items-center">
               <ShapeGlyph def={d} size={26} stroke={1.5} />
             </span>
-            <AriaButton slot="drag" aria-label={`Move ${d.label}`} className="absolute top-0 left-0 grid size-[18px] cursor-grab place-items-center rounded-[5px] text-muted opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt">
+            <AriaButton slot="drag" aria-label={`Move ${d.label}`} className="absolute top-0 left-0 grid size-[18px] cursor-grab place-items-center rounded-[5px] text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
               <Icon name="grip" size={12} />
             </AriaButton>
             <Star def={d} on inTabOrder />
@@ -245,7 +245,7 @@ function Section({ title, defs, active, onPick }: { title: string; defs: ShapeDe
                   aria-pressed={toolOf(d) === active}
                   aria-keyshortcuts="F"
                   onPress={() => onPick(d)}
-                  className="grid h-10 place-items-center rounded-[8px] text-ink outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 data-[pressed]:bg-paper-3 aria-pressed:bg-cobalt-soft aria-pressed:text-cobalt"
+                  className="grid h-10 place-items-center rounded-[8px] text-ink data-[hovered]:bg-paper-2 data-[pressed]:bg-paper-3 aria-pressed:bg-cobalt-soft aria-pressed:text-cobalt"
                 >
                   <ShapeGlyph def={d} size={26} stroke={1.5} />
                 </AriaButton>
@@ -265,8 +265,8 @@ export function ShapesMenu({ tool, onTool }: { tool: string; onTool(type: string
   const { favouriteShapes } = usePreferences();
   const favourites = favouriteShapes.flatMap((id) => shapeById(id) ?? []);
   return (
-    <Popover placement="end top" offset={6} className="rise min-w-60 overflow-y-auto rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc outline-none">
-      <Menu aria-label="Shapes" className="outline-none" onAction={(k) => onTool(String(k))}>
+    <Popover placement="end top" offset={6} className="rise min-w-60 overflow-y-auto rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc">
+      <Menu aria-label="Shapes" onAction={(k) => onTool(String(k))}>
         {[...favourites, ...SHAPES.filter((d) => !favourites.includes(d))].map((d) => (
           <MenuItem key={d.id} id={toolOf(d)} textValue={d.label} className={`${menuItemClass()} ${toolOf(d) === tool ? "text-cobalt" : ""}`}>
             <ShapeGlyph def={d} />

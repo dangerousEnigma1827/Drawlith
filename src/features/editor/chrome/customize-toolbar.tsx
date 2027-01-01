@@ -45,8 +45,8 @@ export function CustomizeToolbar({ anchor, open, onOpenChange }: { anchor: RefOb
   };
 
   return (
-    <Popover triggerRef={anchor} isOpen={open} onOpenChange={onOpenChange} placement="top" offset={10} className="rise flex w-[min(336px,calc(100vw-16px))] flex-col rounded-[12px] border border-rule bg-paper text-ink shadow-doc outline-none">
-      <Dialog className="flex min-h-0 flex-col outline-none">
+    <Popover triggerRef={anchor} isOpen={open} onOpenChange={onOpenChange} placement="top" offset={10} className="rise flex w-[min(336px,calc(100vw-16px))] flex-col rounded-[12px] border border-rule bg-paper text-ink shadow-doc">
+      <Dialog className="flex min-h-0 flex-col">
         <header className="px-4 pt-3 pb-2">
           <Heading slot="title" className="text-[16px] leading-[22px] font-semibold">
             Customize toolbar
@@ -70,7 +70,7 @@ export function CustomizeToolbar({ anchor, open, onOpenChange }: { anchor: RefOb
           items={toolOrder.map((id) => ({ id }))}
           dependencies={[toolHidden, toolPinned]}
           dragAndDropHooks={dragAndDropHooks}
-          className="min-h-0 overflow-y-auto px-1.5 outline-none"
+          className="min-h-0 overflow-y-auto px-1.5"
         >
           {({ id }) => {
             const [label, icon] = SLOTS[id];
@@ -80,9 +80,9 @@ export function CustomizeToolbar({ anchor, open, onOpenChange }: { anchor: RefOb
               <GridListItem
                 id={id}
                 textValue={hides ? `${label}, hidden` : label}
-                className="flex h-9 cursor-grab items-center gap-2 rounded-[8px] pr-1 pl-1 text-[14px] outline-none data-[dragging]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:-outline-offset-2 data-[focus-visible]:outline-cobalt hover:bg-hover pointer-coarse:h-11"
+                className="flex h-9 cursor-grab items-center gap-2 rounded-[8px] pr-1 pl-1 text-[14px] data-[dragging]:opacity-40 focus-inset hover:bg-hover pointer-coarse:h-11"
               >
-                <AriaButton slot="drag" aria-label={`Move ${label}`} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-muted outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt">
+                <AriaButton slot="drag" aria-label={`Move ${label}`} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-muted">
                   <Icon name="grip" size={16} />
                 </AriaButton>
                 <Icon name={icon} size={18} className={hides ? "text-muted" : ""} />
@@ -133,7 +133,7 @@ function Toggle({ icon, label, hint, on, onPress }: { icon: IconName; label: str
         aria-label={label}
         aria-pressed={on}
         onPress={onPress}
-        className={`grid size-8 shrink-0 place-items-center rounded-[6px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-press pointer-coarse:size-10 ${on ? "text-cobalt" : "text-muted data-[hovered]:text-ink"}`}
+        className={`grid size-8 shrink-0 place-items-center rounded-[6px] data-[hovered]:bg-press pointer-coarse:size-10 ${on ? "text-cobalt" : "text-muted data-[hovered]:text-ink"}`}
       >
         <Icon name={icon} size={18} fill={on ? "currentColor" : "none"} />
       </AriaButton>

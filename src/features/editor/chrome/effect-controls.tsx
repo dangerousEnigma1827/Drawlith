@@ -4,12 +4,13 @@ import type { ExcalidrawElement, ExcalidrawImageElement, ExcalidrawTextElement }
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
+import { segmentClass } from "@/ui/segmented";
 import { fxOf, PICTURE_LOOKS, pictureMatrix, shapePath, type Fx, type Gradient, type PictureLook, type PictureShape, type Shadow } from "../effects";
 import { canFx, type FxChange } from "../fx-actions";
 import { markIn, type MarkKey } from "../runs";
 import { takesFill } from "../shapes";
 import { MARKS } from "./format-bar";
-import { NumberField, Options, Section, Slider, type Run } from "./panel-parts";
+import { Chosen, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
 /** The value the selected things share: null when they differ. */
 function shared<T>(els: readonly ExcalidrawElement[], get: (fx: Fx | undefined) => T): T | null {
@@ -31,7 +32,7 @@ export function Well({ label, value, onChange }: { label: string; value: string;
     return () => el?.removeEventListener("change", done);
   }, []);
   return (
-    <label title={label} className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cobalt" style={{ background: value }}>
+    <label data-tip={label} className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)]" style={{ background: value }}>
       <span className="sr-only">{label}</span>
       <input ref={ref} type="color" value={value.slice(0, 7)} onChange={(e) => onChange(e.target.value, false)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
     </label>
@@ -48,11 +49,12 @@ function Tiles<T extends string>({ label, cols, items, value, onPick }: { label:
             aria-label={name}
             aria-pressed={value === id}
             onPress={() => onPick(id)}
-            className={`relative grid h-10 place-items-center overflow-hidden rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt ${
-              value === id ? "ring-2 ring-cobalt ring-offset-2 ring-offset-paper" : "data-[hovered]:ring-2 data-[hovered]:ring-rule-strong"
+            className={`relative grid h-10 place-items-center overflow-hidden rounded-[8px] ${
+              value === id ? "" : "data-[hovered]:brightness-95"
             }`}
           >
             {face}
+            {value === id && <Chosen />}
           </AriaButton>
           <Tip placement="top" title={name} />
         </TooltipTrigger>
@@ -113,7 +115,7 @@ export function GradientControl({ selected, run }: { selected: readonly Excalidr
             <span className="h-2.5 min-w-0 flex-1 rounded-full" style={{ background: `linear-gradient(90deg, ${g.stops.join(", ")})` }} />
             <AriaButton
               onPress={() => pick({ ...g, stops: g.stops.length === 2 ? [g.stops[0], "#ffffff", g.stops[1]] : [g.stops[0], g.stops[2]] })}
-              className="h-7 shrink-0 rounded-[7px] bg-paper-2 px-2 text-[13px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+              className="h-7 shrink-0 rounded-[7px] bg-paper-2 px-2 text-[13px] font-medium data-[hovered]:bg-paper-3"
             >
               {g.stops.length === 2 ? "Add colour" : "Remove"}
             </AriaButton>
@@ -285,7 +287,7 @@ export function MarkRow({ on, hint, onChange }: { on(key: MarkKey): boolean; hin
               aria-label={name}
               aria-pressed={is}
               onPress={() => onChange(key, !is)}
-              className={`grid h-9 flex-1 place-items-center rounded-[7px] text-[15px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${is ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "data-[hovered]:bg-paper-3"}`}
+              className={`grid h-9 flex-1 place-items-center rounded-[7px] text-[15px] ${segmentClass(is)}`}
             >
               {face}
             </AriaButton>
@@ -322,7 +324,7 @@ export function TextEffects({ texts, run }: { texts: readonly ExcalidrawElement[
   const row = "flex h-8 items-center gap-2 text-[13px]";
   const toggle = (label: string, on: boolean, onChange: (on: boolean) => void) => (
     <label className="flex flex-1 cursor-pointer items-center gap-2.5 text-[14px]">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[var(--cobalt)]" />
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   );

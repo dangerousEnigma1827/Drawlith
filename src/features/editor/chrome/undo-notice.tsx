@@ -35,7 +35,7 @@ export function UndoNotice() {
               show(null);
               n.undo();
             }}
-            className="h-9 shrink-0 rounded-[8px] px-3 font-semibold outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt"
+            className="h-9 shrink-0 rounded-[8px] px-3 font-semibold hover:bg-inst-2"
           >
             Undo
           </button>

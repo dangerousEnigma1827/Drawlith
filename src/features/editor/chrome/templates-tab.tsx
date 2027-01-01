@@ -2,7 +2,7 @@
 
 import { exportToSvg } from "@excalidraw/excalidraw";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/ui/button";
+import { Button, Tipped } from "@/ui/button";
 import { assetFiles, useAssets, type Asset } from "../assets";
 import { fresh, plainOf } from "../components";
 import type { Engine } from "../engine";
@@ -56,12 +56,14 @@ export default function TemplatesTab({ engine, onInserted, onSave, hasSelection 
           <ul className="grid grid-cols-2 gap-x-2 gap-y-3">
             {TEMPLATES.filter((t) => t.group === g).map((t) => (
               <li key={t.id}>
-                <button type="button" title={t.hint} disabled={adding !== null} onClick={() => void add(t)} className="group block w-full rounded-[8px] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt">
-                  <span className="block aspect-[4/3] rounded-[8px] border border-rule bg-white p-2 group-hover:border-cobalt">
-                    <Preview template={t} />
-                  </span>
-                  <span className="mt-1.5 block text-[13px] leading-[17px] font-medium">{t.name}</span>
-                </button>
+                <Tipped title={t.name} hint={t.hint}>
+                  <button type="button" disabled={adding !== null} onClick={() => void add(t)} className="group block w-full rounded-[8px] text-left">
+                    <span className="block aspect-[4/3] rounded-[8px] border border-rule bg-white p-2 group-hover:border-rule-strong">
+                      <Preview template={t} />
+                    </span>
+                    <span className="mt-1.5 block text-[13px] leading-[17px] font-medium">{t.name}</span>
+                  </button>
+                </Tipped>
               </li>
             ))}
           </ul>

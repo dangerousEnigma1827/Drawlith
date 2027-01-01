@@ -135,7 +135,6 @@ export default function TrashPage() {
             <label className="mt-6 mb-1 flex h-10 w-fit cursor-pointer items-center gap-3 px-2 text-[14px] text-muted">
               <input
                 type="checkbox"
-                className="size-[18px] accent-[var(--cobalt)]"
                 checked={selected.size === rows.length}
                 onChange={(e) => setSelected(new Set(e.target.checked ? allKeys : []))}
               />
@@ -147,7 +146,7 @@ export default function TrashPage() {
                   <input
                     type="checkbox"
                     aria-label={`Select ${r.name}`}
-                    className="ml-1.5 size-[18px] shrink-0 accent-[var(--cobalt)]"
+                    className="ml-1.5"
                     checked={selected.has(r.key)}
                     onChange={() => toggle(r.key)}
                   />
@@ -226,4 +225,4 @@ export default function TrashPage() {
 }
 
 const bulk =
-  "flex h-9 items-center gap-2 rounded-[8px] px-3 font-medium whitespace-nowrap outline-none hover:bg-inst-2 focus-visible:outline-2 focus-visible:outline-cobalt disabled:opacity-40";
+  "flex h-9 items-center gap-2 rounded-[8px] px-3 font-medium whitespace-nowrap hover:bg-inst-2 disabled:opacity-40";

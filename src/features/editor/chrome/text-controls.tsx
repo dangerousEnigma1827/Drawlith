@@ -63,7 +63,7 @@ export function SizeControl({ value, family, run }: { value: number | null; fami
                   aria-label={name}
                   aria-pressed={on}
                   onPress={() => set(size, true)}
-                  className={`grid h-[82px] grid-rows-[44px_20px_18px] justify-items-center rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 ${on ? "text-cobalt" : ""}`}
+                  className={`grid h-[82px] grid-rows-[44px_20px_18px] justify-items-center rounded-[8px] ${on ? "bg-cobalt-soft text-cobalt" : "data-[hovered]:bg-paper-2"}`}
                 >
                   <span aria-hidden="true" className="self-end pb-1 leading-[1.05]" style={{ fontSize: PREVIEW[i], fontFamily: face ? `"${face}", sans-serif` : undefined }}>
                     Aa

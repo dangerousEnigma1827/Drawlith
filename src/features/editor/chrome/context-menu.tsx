@@ -95,7 +95,7 @@ export function takeContextMenu(engine: Engine, menu: NonNullable<AppState["cont
 }
 
 const PANEL = "rise absolute z-40 min-w-60 overflow-y-auto overscroll-contain rounded-[12px] border border-rule bg-paper p-1 text-ink shadow-doc";
-const ITEM = `${menuItemClass()} w-full text-left outline-none hover:bg-paper-2 focus:bg-paper-2 focus-visible:outline-none`;
+const ITEM = `${menuItemClass()} w-full text-left hover:bg-paper-2 focus:bg-paper-2 `;
 
 /** Places a menu at (x, y) inside `box`: flipped up or left where it would not fit, never taller than the box. */
 function place(el: HTMLElement, box: DOMRect, x: number, y: number, flipX?: number) {

@@ -40,7 +40,7 @@ export function SpacingControls({ selected, editingGroup, run }: { selected: rea
             <AriaButton
               isDisabled={locked}
               onPress={() => run("drawlith:tidy")}
-              className="col-span-2 flex h-9 items-center justify-center gap-2 rounded-[8px] bg-paper-2 text-[14px] font-medium outline-none data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+              className="col-span-2 flex h-9 items-center justify-center gap-2 rounded-[8px] bg-paper-2 text-[14px] font-medium data-[disabled]:opacity-40 data-[hovered]:bg-paper-3"
             >
               <Icon name="boards" size={18} />
               Tidy up

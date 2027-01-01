@@ -53,7 +53,7 @@ export function SyncState({ status, compact, onOpen }: { status: SyncStatus; com
   const warn = status.kind === "offline" || status.kind === "auth" || status.kind === "pending";
   // A refresh that failed with nothing waiting: every change of yours is saved.
   const label = status.kind === "error" && !count ? "Not up to date" : LABEL[status.kind];
-  const look = `flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${
+  const look = `flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium ${
     bad ? "text-danger" : warn ? "text-on-inst" : "text-on-inst-muted"
   }`;
   const content = (
@@ -98,7 +98,7 @@ export function Presence({ peers }: { peers: Peer[] }) {
       {peers.slice(0, 4).map((p) => (
         <li
           key={p.sessionId}
-          title={p.name}
+          data-tip={p.name}
           className="grid size-7 place-items-center rounded-full text-[13px] font-semibold text-white ring-2 ring-inst"
           style={{ background: p.color }}
         >

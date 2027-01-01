@@ -123,7 +123,7 @@ export function CommandPalette({ commands, onClose, onFind }: { commands: Comman
       onClose={onClose}
       onClick={(e) => e.target === dialog.current && onClose()}
       aria-label="Command palette"
-      className="palette mx-auto mt-[13vh] w-[calc(100vw-2rem)] max-w-[620px] overflow-hidden rounded-[14px] border border-rule bg-paper p-0 text-ink shadow-doc backdrop:bg-[rgb(10_12_20/0.32)]"
+      className="palette mx-auto mt-[13vh] w-[calc(100vw-2rem)] max-w-[620px] overflow-visible rounded-[14px] border border-rule bg-paper p-0 text-ink shadow-doc backdrop:bg-[rgb(10_12_20/0.32)]"
     >
       <div className="flex items-center gap-3 border-b border-rule px-4">
         <Icon name="command" size={18} className="shrink-0 text-muted" />
@@ -158,7 +158,7 @@ export function CommandPalette({ commands, onClose, onFind }: { commands: Comman
               choose(rows[current]);
             }
           }}
-          className="h-[54px] min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted"
+          className="h-[54px] min-w-0 flex-1 bg-transparent text-[16px] placeholder:text-muted"
         />
         <Keys combo="Esc" className="opacity-80" />
       </div>

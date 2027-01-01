@@ -3,6 +3,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { InlineRename } from "@/ui/inline-rename";
+import { Tipped } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { Engine } from "../engine";
 import { hideLayer, layersOf, lockLayer, moveLayer, renameLayer, selectLayers, type Layer } from "../layers";
@@ -192,8 +193,8 @@ export function LayersList({ engine, selected, query, canEdit }: { engine: Engin
               aria-label={`${r.name}${gone ? ", hidden" : ""}${r.locked ? ", locked" : ""}`}
               tabIndex={current?.id === r.id ? 0 : -1}
               style={{ top: i * ROW, height: ROW, paddingLeft: 4 + r.depth * 16 }}
-              className={`group absolute inset-x-1.5 flex cursor-default items-center gap-1.5 rounded-[8px] pr-1 text-[14px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${
-                on ? "bg-cobalt/12 font-medium" : "hover:bg-paper-2"
+              className={`group absolute inset-x-1.5 flex cursor-default items-center gap-1.5 rounded-[8px] pr-1 text-[14px] select-none focus-inset ${
+                on ? "bg-cobalt-soft font-medium" : "hover:bg-paper-2"
               } ${drag?.id === r.id ? "opacity-40" : ""}`}
               onPointerDown={(e) => {
                 dragged.current = false;
@@ -269,17 +270,18 @@ export function LayersList({ engine, selected, query, canEdit }: { engine: Engin
 
 function RowButton({ icon, on, label, title, tab, onPress }: { icon: "eye" | "eyeOff" | "lock" | "unlock"; on: boolean; label: string; title: string; tab: boolean; onPress(): void }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={title}
-      tabIndex={tab ? 0 : -1}
-      onClick={onPress}
-      className={`grid size-7 place-items-center rounded-[6px] outline-none hover:bg-paper-3 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-cobalt ${
-        on ? "text-ink" : "text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-      }`}
-    >
-      <Icon name={icon} size={16} />
-    </button>
+    <Tipped title={title} placement="top">
+      <button
+        type="button"
+        aria-label={label}
+        tabIndex={tab ? 0 : -1}
+        onClick={onPress}
+        className={`grid size-7 place-items-center rounded-[6px] hover:bg-paper-3 focus-visible:opacity-100 ${
+          on ? "text-ink" : "text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+        }`}
+      >
+        <Icon name={icon} size={16} />
+      </button>
+    </Tipped>
   );
 }

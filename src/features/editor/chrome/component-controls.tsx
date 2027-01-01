@@ -31,7 +31,7 @@ export function ComponentControls({ selected, all, run }: { selected: readonly E
 function Act({ label, hint, primary, onPress }: { label: string; hint: string; primary?: boolean; onPress(): void }) {
   return (
     <TooltipTrigger delay={350} closeDelay={0}>
-      <AriaButton onPress={onPress} className={buttonClass(primary ? "primary" : "secondary", "sm", "outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt")}>
+      <AriaButton onPress={onPress} className={buttonClass(primary ? "primary" : "secondary", "sm")}>
         {label}
       </AriaButton>
       <Tip placement="top" title={label} hint={hint} />

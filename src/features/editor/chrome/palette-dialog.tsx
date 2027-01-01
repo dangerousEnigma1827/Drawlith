@@ -26,7 +26,7 @@ export function PaletteDialog({ onPick, onClose }: { onPick(p: Palette): void; o
         type="button"
         aria-pressed={isOn(p)}
         onClick={() => onPick({ name: p.name, colors: p.colors })}
-        className={`flex h-12 min-w-0 flex-1 items-center gap-3 rounded-[10px] px-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-cobalt ${isOn(p) ? "shadow-[0_0_0_1.5px_var(--cobalt)]" : "hover:bg-paper-2"}`}
+        className={`flex h-12 min-w-0 flex-1 items-center gap-3 rounded-[10px] px-3 text-left ${isOn(p) ? "bg-cobalt-soft" : "hover:bg-paper-2"}`}
       >
         <span className="w-24 truncate text-[14px] font-medium">{p.name}</span>
         <span aria-hidden="true" className="flex flex-1 overflow-hidden rounded-[6px]">

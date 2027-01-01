@@ -6,6 +6,7 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import { useState, type ReactNode } from "react";
 import { MOD, SHIFT } from "@/features/editor/chrome/keys";
 import { huesOf, useBoardPalette } from "@/features/editor/palette";
+import { Tipped } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { CALLOUT_TONES, type CalloutTone } from "./extensions";
 
@@ -40,19 +41,20 @@ function useInks() {
   };
 }
 
-function Tool({ label, active, onPress, children, wide }: { label: string; active?: boolean; onPress(): void; children: ReactNode; wide?: boolean }) {
+function Tool({ label, shortcut, active, onPress, children, wide }: { label: string; shortcut?: string; active?: boolean; onPress(): void; children: ReactNode; wide?: boolean }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onPress}
-      className={`grid h-8 shrink-0 place-items-center rounded-[7px] text-[14px] ${wide ? "px-2" : "w-8"} ${active ? "bg-on-inst text-inst" : "hover:bg-inst-2"}`}
-    >
-      {children}
-    </button>
+    <Tipped title={label} shortcut={shortcut} placement="top">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onPress}
+        className={`grid h-8 shrink-0 place-items-center rounded-[7px] text-[14px] ${wide ? "px-2" : "w-8"} ${active ? "bg-cobalt text-on-cobalt" : "hover:bg-inst-2"}`}
+      >
+        {children}
+      </button>
+    </Tipped>
   );
 }
 
@@ -61,7 +63,7 @@ const Sep = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 b
 
 /** On a text selection: block type, marks, link and colour, on the dark instrument of the canvas. */
 export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the menu mounts, when the editor sits in a clipped box. */ appendTo?: () => HTMLElement }) {
-  const [panel, setPanel] = useState<null | "link" | "colour">(null);
+  const [panel, setPanel] = useState<null | "link" | "colour" | "block">(null);
   // The highlighter button repeats the last highlight colour picked.
   const { inks, papers } = useInks();
   const [picked, setPaper] = useState<string | null>(null);
@@ -121,6 +123,27 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
               <span className="text-[13px] font-medium">{href.trim() ? "Link" : "Remove"}</span>
             </Tool>
           </form>
+        ) : panel === "block" ? (
+          <div className="flex items-center gap-0.5" role="group" aria-label="Block type">
+            {["Text", "Heading 1", "Heading 2", "Heading 3", "Code block"].map((b) => (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={s.block === b}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setBlock(b);
+                  setPanel(null);
+                }}
+                className={`h-8 shrink-0 rounded-[7px] px-2 text-[13.5px] font-medium ${s.block === b ? "bg-cobalt text-on-cobalt" : "hover:bg-inst-2"}`}
+              >
+                {b}
+              </button>
+            ))}
+            <Tool label="Back" onPress={() => setPanel(null)}>
+              <Icon name="close" size={16} />
+            </Tool>
+          </div>
         ) : panel === "colour" ? (
           <div className="flex items-center gap-0.5" role="group" aria-label="Colour">
             {inks.map((c) => (
@@ -155,35 +178,32 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
           </div>
         ) : (
           <>
-            <label className="sr-only" htmlFor="doc-block-type">
-              Block type
-            </label>
-            <select
-              id="doc-block-type"
-              value={s.block}
-              onChange={(e) => setBlock(e.target.value)}
-              className="h-8 cursor-pointer rounded-[7px] bg-transparent px-1.5 text-[13.5px] font-medium outline-none hover:bg-inst-2"
+            {/* In the bar itself, like Link and Colour: a list of its own would take the focus and close the bar. */}
+            <button
+              type="button"
+              aria-label={`Block type: ${s.block}`}
+              aria-expanded={false}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setPanel("block")}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-[7px] px-2 text-[13.5px] font-medium hover:bg-inst-2"
             >
-              {["Text", "Heading 1", "Heading 2", "Heading 3", "Code block"].map((b) => (
-                <option key={b} className="bg-inst">
-                  {b}
-                </option>
-              ))}
-            </select>
+              {s.block}
+              <Icon name="down" size={14} className="text-on-inst-muted" />
+            </button>
             <Sep />
-            <Tool label={`Bold (${MOD}B)`} active={s.bold} onPress={() => chain().toggleBold().run()}>
+            <Tool label="Bold" shortcut={`${MOD}B`} active={s.bold} onPress={() => chain().toggleBold().run()}>
               <span className="font-bold">B</span>
             </Tool>
-            <Tool label={`Italic (${MOD}I)`} active={s.italic} onPress={() => chain().toggleItalic().run()}>
+            <Tool label="Italic" shortcut={`${MOD}I`} active={s.italic} onPress={() => chain().toggleItalic().run()}>
               <span className="font-serif italic">I</span>
             </Tool>
-            <Tool label={`Underline (${MOD}U)`} active={s.underline} onPress={() => chain().toggleUnderline().run()}>
+            <Tool label="Underline" shortcut={`${MOD}U`} active={s.underline} onPress={() => chain().toggleUnderline().run()}>
               <span className="underline underline-offset-2">U</span>
             </Tool>
             <Tool label="Strikethrough" active={s.strike} onPress={() => chain().toggleStrike().run()}>
               <span className="line-through">S</span>
             </Tool>
-            <Tool label={`Code (${MOD}E)`} active={s.code} onPress={() => chain().toggleCode().run()}>
+            <Tool label="Code" shortcut={`${MOD}E`} active={s.code} onPress={() => chain().toggleCode().run()}>
               <span className="font-mono text-[13px]">{"</>"}</span>
             </Tool>
             <Sep />
@@ -197,7 +217,7 @@ export function FormatMenu({ editor, appendTo }: { editor: Editor; /** Where the
             >
               <Icon name="link" size={17} />
             </Tool>
-            <Tool label={`Highlight (${MOD}${SHIFT}H)`} active={s.highlight} onPress={() => (s.highlight ? chain().unsetHighlight().run() : chain().setHighlight({ color: paper }).run())}>
+            <Tool label="Highlight" shortcut={`${MOD}${SHIFT}H`} active={s.highlight} onPress={() => (s.highlight ? chain().unsetHighlight().run() : chain().setHighlight({ color: paper }).run())}>
               <span className="flex flex-col items-center leading-none">
                 <Icon name="highlighter" size={16} />
                 <span className="mt-0.5 h-[3px] w-3.5 rounded-full" style={{ background: paper }} />

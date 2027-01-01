@@ -19,7 +19,7 @@ export function Tabs<T extends string>({ label, value, tabs, onChange, className
             onChange(tabs[to][0]);
             (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus();
           }}
-          className={`relative rounded-[8px] px-2 text-[15px] font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-cobalt ${
+          className={`relative rounded-[8px] px-2 text-[15px] font-semibold focus-inset ${
             value === id ? "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-cobalt" : "text-muted hover:text-ink"
           }`}
         >

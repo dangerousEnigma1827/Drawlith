@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icons";
+import { Segmented } from "@/ui/segmented";
 
 type Link = { id: string; role: "viewer" | "editor"; token: string; created_at: string };
 type Member = { user_id: string; role: "viewer" | "editor"; display_name: string | null; joined_at: string };
@@ -83,25 +84,18 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
       onClose={onClose}
     >
       {page && (
-        <div role="radiogroup" aria-label="What to share" className="mb-5 grid grid-cols-2 gap-1 rounded-[10px] bg-table p-1">
-          {(["board", "page"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={scope === v}
-              onClick={() => {
-                if (v !== scope) setLinks(null);
-                setScope(v);
-                setDeleting(null);
-                setError(null);
-              }}
-              className={`h-9 truncate rounded-[8px] px-3 text-[14px] ${scope === v ? "bg-paper font-semibold shadow-[0_0_0_1px_var(--rule)]" : "text-muted hover:text-ink"}`}
-            >
-              {v === "board" ? "Whole board" : `Only ${page.title}`}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="What to share"
+          value={scope}
+          options={[["board", "Whole board"], ["page", `Only ${page.title}`]]}
+          onChange={(v) => {
+            if (v !== scope) setLinks(null);
+            setScope(v);
+            setDeleting(null);
+            setError(null);
+          }}
+          className="mb-5 grid grid-cols-2"
+        />
       )}
       <h3 className="mb-2 text-[13px] font-semibold">Links</h3>
       {!links && !error && <div aria-busy="true" aria-label="Loading links" className="h-[62px] animate-pulse rounded-[10px] bg-paper-2" />}
@@ -112,7 +106,7 @@ export function ShareDialog({ boardId, page, onClose }: { boardId: string; page:
               <Icon name={l.role === "editor" ? "pen" : "eye"} size={18} className="shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold">{ROLE_LABEL[l.role]}</p>
-                <p className="truncate text-[13px] text-muted select-all" title={url(l)}>
+                <p className="truncate text-[13px] text-muted select-all" data-tip={url(l)}>
                   {url(l).replace(/^https?:\/\//, "")}
                 </p>
               </div>

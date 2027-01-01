@@ -120,7 +120,7 @@ export function OutlinePanel({
             {g.id ? (
               <AriaButton
                 onPress={() => onGo(g.id!)}
-                className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[13px] font-semibold text-muted outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
+                className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[13px] font-semibold text-muted data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
               >
                 <Icon name="frame" size={16} />
                 <span className="truncate">{g.name}</span>
@@ -134,7 +134,7 @@ export function OutlinePanel({
                   <AriaButton
                     onPress={() => onGo(i.id)}
                     aria-label={`${i.kind}: ${i.text}`}
-                    className="flex w-full items-start gap-2.5 rounded-[8px] px-2 py-2 text-left outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+                    className="flex w-full items-start gap-2.5 rounded-[8px] px-2 py-2 text-left data-[hovered]:bg-paper-2"
                   >
                     <Icon name={i.icon} size={16} className="mt-0.5 shrink-0 text-muted" />
                     <span className="line-clamp-2 text-[14px] leading-5 whitespace-pre-line">{i.text}</span>

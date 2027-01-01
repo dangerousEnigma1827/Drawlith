@@ -40,7 +40,7 @@ export function SaveNotice({ status, onRetry, onDownload, onClose }: { status: S
   const [trying, setTrying] = useState(false);
   const trouble = troubleOf(status);
   if (!trouble) return null;
-  const button = "h-9 shrink-0 rounded-[8px] px-3 font-semibold outline-none focus-visible:outline-2 focus-visible:outline-cobalt disabled:opacity-60";
+  const button = "h-9 shrink-0 rounded-[8px] px-3 font-semibold disabled:opacity-60";
   return (
     <div
       role="alert"

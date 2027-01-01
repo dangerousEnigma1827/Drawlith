@@ -33,7 +33,7 @@ test("a guest with an edit link draws live with the owner; a viewer cannot edit"
   await expect.poll(() => localElementCount(guest, sceneId)).toBe(1);
 
   // Presence: the owner sees Robin.
-  await expect(owner.page.getByTitle("Robin")).toBeVisible();
+  await expect(owner.page.getByRole("listitem").filter({ hasText: "Robin" })).toBeVisible();
 
   // Guest draws; it reaches the server and the owner's board.
   await drawRectangle(guest, 600, 300);

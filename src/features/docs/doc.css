@@ -323,14 +323,12 @@
   background: transparent;
   color: var(--code-dim);
   font-weight: 500;
-  outline: none;
 }
 .doc-prose .code-lang {
-  appearance: auto;
-  padding-right: 2px;
-}
-.doc-prose .code-lang option {
-  color: initial;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
 }
 .doc-prose .code-btn[aria-pressed="true"] {
   color: var(--code-fg);
@@ -345,10 +343,8 @@
 .doc-prose .code-btn:disabled {
   opacity: 0.45;
 }
-.doc-prose .code-lang:focus-visible,
-.doc-prose .code-btn:focus-visible,
 .doc-prose .code-name:focus-visible {
-  box-shadow: 0 0 0 2px var(--cobalt);
+  box-shadow: inset 0 0 0 1px var(--focus-edge);
 }
 .doc-prose .code-body {
   display: flex;

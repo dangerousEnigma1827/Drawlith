@@ -46,7 +46,7 @@ export function CornerControl({ shapes, run }: { shapes: readonly ExcalidrawElem
             setOpen(!apart);
             if (apart) set(Math.max(...own), true);
           }}
-          className="h-7 rounded-[6px] text-[13px] text-muted underline decoration-rule-strong underline-offset-4 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
+          className="h-7 rounded-[6px] text-[13px] text-muted underline decoration-rule-strong underline-offset-4 hover:text-ink"
         >
           {apart ? "Same for every corner" : "Each corner on its own"}
         </button>

@@ -3,7 +3,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, useMemo } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover, TooltipTrigger, type PressEvent } from "react-aria-components";
-import { useTheme } from "@/lib/theme";
 import { Tip } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icons";
 import type { EditorUi, Pen, ViewStore } from "../editor-ui";
@@ -22,14 +21,14 @@ import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch"
 import { isFrame } from "../frames";
 import { GradientControl, MarkControls, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
-import { Options, Section, type Run } from "./panel-parts";
+import { Chosen, Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
 import { LineSpacingControl, MoreTypefaces, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
 import { SpacingControls } from "./spacing-controls";
 import { nameOfElement, oneShape, TYPE_NAMES } from "../element-name";
 import { isHiddenBox, shapeById, shapeLabel, shapeOf } from "../shapes";
-import { huesOf, useBoardPalette, type Hue } from "../palette";
+import { huesOf, useBoardPalette, useLightPaper, type Hue } from "../palette";
 import { ComponentControls } from "./component-controls";
 import { fillColorOf, fillModeOf, type FillChange, type FillMode } from "../fill";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_SIZES, isHighlight, sizeOf, type Highlighter, type HighlightSize } from "../highlighter";
@@ -43,17 +42,17 @@ const shadeName = (hue: string, i: number) => (SHADE_NAMES[i] ? `${hue}, ${SHADE
 /** The colours of this board's palette, by use. */
 export function useColours() {
   const palette = useBoardPalette();
-  const [theme] = useTheme();
+  const light = useLightPaper();
   return useMemo(() => {
     const hues = huesOf(palette);
     return {
       hues,
       /** Inks for lines and text. */
-      strokes: hues.map((h): Swatch => (h.name === "Grey" ? (theme === "dark" ? [h.shades[3], "White", "#d5d4d0"] : [h.shades[3], "Black", h.shades[3]]) : [h.shades[2], h.name])),
+      strokes: hues.map((h): Swatch => (h.name === "Grey" ? (light ? [h.shades[3], "Black", h.shades[3]] : [h.shades[3], "White", "#d5d4d0"]) : [h.shades[2], h.name])),
       /** Fills: each hue as itself, drawn exactly as shown. Picking one offers its pale to deep shades. "None" is a fill mode. */
       fills: [["#ffffff", "White"], ["#adb5bd", "Grey"], ...hues.filter((h) => h.name !== "Brown" && h.name !== "Grey").map((h): Swatch => [h.shades[2], h.name])] as Swatch[],
     };
-  }, [palette, theme]);
+  }, [palette, light]);
 }
 
 export { BACKGROUNDS } from "@/lib/preferences";
@@ -427,7 +426,7 @@ export function PropertiesPanel({
       className="properties-content rise pointer-events-auto flex max-h-full w-[288px] flex-col overflow-hidden rounded-[12px] border border-rule bg-paper text-ink shadow-doc"
     >
       <header className="flex h-12 shrink-0 items-center border-b border-rule pr-1.5 pl-4 [&_button]:size-8">
-        <h2 title={title} className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-[18px] font-semibold">
+        <h2 className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-[18px] font-semibold">
           {title}
         </h2>
         {sel.length > 0 && !writing && (
@@ -601,7 +600,7 @@ export function BoxAct({ icon, label, hint, shortcut, onPress }: { icon: IconNam
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 px-3 whitespace-nowrap text-[14px] font-medium outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+        className="flex h-9 flex-1 items-center justify-center gap-2 rounded-[9px] bg-paper-2 px-3 whitespace-nowrap text-[14px] font-medium data-[hovered]:bg-paper-3"
       >
         <Icon name={icon} size={16} /> {label}
       </AriaButton>
@@ -647,7 +646,7 @@ const oneFrame = (sel: readonly ExcalidrawElement[]) => (sel.length === 1 && isF
 function SidesControl({ m, run }: { m: Model; run: Run }) {
   const n = common(m.polygons, (e) => shapeOf(e)?.sides, 6);
   const step = (d: number) => n !== null && run("drawlith:sides", Math.max(3, Math.min(12, n + d)));
-  const btn = "grid size-9 place-items-center rounded-[7px] text-[18px] leading-none outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3 data-[disabled]:opacity-35";
+  const btn = "grid size-9 place-items-center rounded-[7px] text-[18px] leading-none data-[hovered]:bg-paper-3 data-[disabled]:opacity-35";
   return (
     <Section title="Sides" value={n === null ? "Mixed" : String(n)}>
       <div role="group" aria-label="Sides" className="flex items-center gap-1 rounded-[10px] bg-paper-2 p-1">
@@ -882,7 +881,7 @@ function Pop({ label, face, children, onDone, wide = false }: { label: string; f
       <TooltipTrigger delay={350} closeDelay={0}>
         <AriaButton
           aria-label={label}
-          className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-[8px] px-1.5 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule aria-expanded:bg-inst-2"
+          className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-[8px] px-1.5 data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule aria-expanded:bg-inst-2"
         >
           {face}
           <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className="text-on-inst-muted">
@@ -891,9 +890,9 @@ function Pop({ label, face, children, onDone, wide = false }: { label: string; f
         </AriaButton>
         <Tip placement="top" title={label} />
       </TooltipTrigger>
-      <Popover placement="top" offset={10} className={`rise overflow-y-auto rounded-[12px] border border-rule bg-paper text-ink shadow-doc outline-none ${wide ? "w-[300px]" : "w-[288px]"}`}>
+      <Popover placement="top" offset={10} className={`rise overflow-y-auto rounded-[12px] border border-rule bg-paper text-ink shadow-doc ${wide ? "w-[300px]" : "w-[288px]"}`}>
         <div data-words className="properties-content p-4">
-          <Dialog aria-label={label} className="space-y-4 outline-none">
+          <Dialog aria-label={label} className="space-y-4">
             {children}
           </Dialog>
         </div>
@@ -908,7 +907,7 @@ function Act({ icon, label, hint, shortcut, onPress }: { icon: IconName; label: 
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className="grid size-9 shrink-0 place-items-center rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule"
+        className="grid size-9 shrink-0 place-items-center rounded-[8px] data-[hovered]:bg-inst-2 data-[pressed]:bg-inst-rule"
       >
         <Icon name={icon} />
       </AriaButton>
@@ -923,7 +922,7 @@ export function PanelAct({ icon, label, hint, shortcut, onPress }: { icon: IconN
       <AriaButton
         aria-label={label}
         onPress={onPress}
-        className="grid size-9 shrink-0 place-items-center rounded-[8px] text-muted outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
+        className="grid size-9 shrink-0 place-items-center rounded-[8px] text-muted data-[hovered]:bg-paper-2 data-[hovered]:text-ink"
       >
         <Icon name={icon} size={18} />
       </AriaButton>
@@ -947,7 +946,7 @@ function Dot({ color, ring = false }: { color: string | null; ring?: boolean }) 
   );
 }
 
-/** The colour of a line or a text, as the theme shows it. */
+/** The colour of a line or a text, as the board shows it. */
 function InkDot({ color }: { color: string | null }) {
   const look = useColours().strokes.find(([c]) => c === color?.toLowerCase())?.[2];
   return <Dot color={look ?? color} ring />;
@@ -1052,7 +1051,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
                   /* cancelled */
                 }
               }}
-              className="grid size-9 shrink-0 place-items-center rounded-[8px] border border-rule outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+              className="grid size-9 shrink-0 place-items-center rounded-[8px] border border-rule data-[hovered]:bg-paper-2"
             >
               <Icon name="eyedropper" size={18} />
             </AriaButton>
@@ -1060,7 +1059,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
           </TooltipTrigger>
         )}
       </div>
-      {hex && chosen?.[2] && chosen[2].toLowerCase() !== hex && <p className="text-[13px] leading-[18px] text-muted">Kept as {hex.toUpperCase()}. The dark theme shows it lighter.</p>}
+      {hex && chosen?.[2] && chosen[2].toLowerCase() !== hex && <p className="text-[13px] leading-[18px] text-muted">Kept as {hex.toUpperCase()}. This board shows it lighter.</p>}
     </Section>
   );
 }
@@ -1076,8 +1075,8 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
               aria-label={name}
               aria-pressed={on}
               onPress={() => onPick(c)}
-              className={`relative grid h-9 place-items-center overflow-hidden rounded-[8px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt ${
-                on ? "ring-2 ring-cobalt ring-offset-2 ring-offset-paper" : "data-[hovered]:ring-2 data-[hovered]:ring-rule"
+              className={`relative grid h-9 place-items-center overflow-hidden rounded-[8px] ${
+                on ? "" : "data-[hovered]:brightness-95"
               }`}
             >
               {c === "transparent" ? (
@@ -1087,11 +1086,7 @@ function SwatchRow({ label, colors, value, onPick, cols = 5 }: { label: string; 
               ) : (
                 <span aria-hidden="true" className="absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)]" style={{ background: look ?? c }} />
               )}
-              {on && (
-                <span aria-hidden="true" className="relative grid size-5 place-items-center rounded-full bg-paper text-cobalt shadow-sm">
-                  <Icon name="check" size={14} strokeWidth={2.6} />
-                </span>
-              )}
+              {on && <Chosen />}
             </AriaButton>
             <Tip placement="top" title={name} hint={look && (name === "White" ? "Shows dark on a light board or fill." : "Shows light on a dark board.")} />
           </TooltipTrigger>
@@ -1128,8 +1123,8 @@ function Heads({ title, value, onPick, flip = false }: { title: string; value: s
                 aria-label={name}
                 aria-pressed={on}
                 onPress={() => onPick(v)}
-                className={`grid h-9 place-items-center rounded-[7px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt ${
-                  on ? "bg-cobalt-soft text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "bg-paper-2 data-[hovered]:bg-paper-3"
+                className={`grid h-9 place-items-center rounded-[7px] ${
+                  on ? "bg-cobalt-soft text-cobalt" : "bg-paper-2 data-[hovered]:bg-paper-3"
                 }`}
               >
                 <HeadGlyph kind={v} flip={flip} />
@@ -1185,7 +1180,7 @@ function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selecte
       <AriaButton
         aria-label={label}
         onPress={() => run(name)}
-        className="grid h-9 place-items-center rounded-[7px] bg-paper-2 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-3"
+        className="grid h-9 place-items-center rounded-[7px] bg-paper-2 data-[hovered]:bg-paper-3"
       >
         <Icon name={icon!} size={18} />
       </AriaButton>
@@ -1197,7 +1192,7 @@ function Arrange({ selected, editingGroup, run, onLibrary, newStyle }: { selecte
     <AriaButton
       key={label}
       onPress={action}
-      className="flex h-9 w-full items-center gap-3 rounded-[7px] px-2 text-left text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-cobalt data-[hovered]:bg-paper-2"
+      className="flex h-9 w-full items-center gap-3 rounded-[7px] px-2 text-left text-[14px] data-[hovered]:bg-paper-2"
     >
       <Icon name={icon} size={18} className="text-muted" />
       <span className="flex-1">{label}</span>

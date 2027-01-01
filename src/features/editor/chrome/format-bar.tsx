@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Tipped } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { huesOf, useBoardPalette } from "../palette";
 import type { Mark, MarkKey } from "../runs";
@@ -27,18 +28,18 @@ export function FormatBar({ at: { rect, marks }, aside, onMore }: { at: Selected
     // Colours have no "none" beside them: the one in use takes itself away.
     const name = on && (key === "c" || key === "h") ? `Remove ${what.toLowerCase()}` : what;
     return (
-    <button
-      key={`${key}${value}`}
-      type="button"
-      tabIndex={-1}
-      title={shortcut ? `${name} (${MOD}${shortcut})` : name}
-      aria-label={name}
-      aria-pressed={on}
-      onClick={() => formatSelection(key, value)}
-      className={`grid h-9 shrink-0 place-items-center rounded-[8px] text-[15px] ${key === "c" || key === "h" ? "w-7" : "w-9"} ${on ? "bg-cobalt text-on-cobalt" : "hover:bg-inst-2"}`}
-    >
-      {face}
-    </button>
+    <Tipped key={`${key}${value}`} title={name} shortcut={shortcut && `${MOD}${shortcut}`} placement="top">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={name}
+        aria-pressed={on}
+        onClick={() => formatSelection(key, value)}
+        className={`grid h-9 shrink-0 place-items-center rounded-[8px] text-[15px] ${key === "c" || key === "h" ? "w-7" : "w-9"} ${on ? "bg-cobalt text-on-cobalt" : "hover:bg-inst-2"}`}
+      >
+        {face}
+      </button>
+    </Tipped>
     );
   };
   const rule = <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-inst-rule" />;
@@ -60,9 +61,11 @@ export function FormatBar({ at: { rect, marks }, aside, onMore }: { at: Selected
       {onMore && (
         <>
           {rule}
-          <button type="button" tabIndex={-1} title="All colours and formatting" aria-label="All colours and formatting" onClick={onMore} className="grid size-9 shrink-0 place-items-center rounded-[8px] hover:bg-inst-2">
-            <Icon name="sliders" />
-          </button>
+          <Tipped title="All colours and formatting" placement="top">
+            <button type="button" tabIndex={-1} aria-label="All colours and formatting" onClick={onMore} className="grid size-9 shrink-0 place-items-center rounded-[8px] hover:bg-inst-2">
+              <Icon name="sliders" />
+            </button>
+          </Tipped>
         </>
       )}
     </div>

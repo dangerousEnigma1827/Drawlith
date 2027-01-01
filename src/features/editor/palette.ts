@@ -96,6 +96,21 @@ export const boardPalette = {
     listeners.forEach((l) => l());
   },
 };
+// Whether the open board is light to draw on: it decides what default ink looks like.
+let lightPaper = true;
+export const boardPaper = {
+  set(light: boolean) {
+    if (light === lightPaper) return;
+    lightPaper = light;
+    listeners.forEach((l) => l());
+  },
+};
+export const useLightPaper = () =>
+  useSyncExternalStore(
+    (l) => (listeners.add(l), () => void listeners.delete(l)),
+    () => lightPaper,
+    () => true,
+  );
 export const useBoardPalette = () =>
   useSyncExternalStore(
     (l) => (listeners.add(l), () => void listeners.delete(l)),

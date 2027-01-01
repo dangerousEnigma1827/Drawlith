@@ -150,7 +150,7 @@ export function DemoSheet({ strokes, onStrokes }: { strokes: DemoStroke[]; onStr
               <button
                 type="button"
                 onClick={() => onStrokes([])}
-                className="h-12 rounded-[9px] px-3 text-[13px] font-medium text-on-inst-muted outline-none transition-colors hover:bg-inst-2 hover:text-on-inst focus-visible:outline-2 focus-visible:outline-cobalt"
+                className="h-12 rounded-[9px] px-3 text-[13px] font-medium text-on-inst-muted transition-colors hover:bg-inst-2 hover:text-on-inst"
               >
                 Clear
               </button>
@@ -173,7 +173,7 @@ function TrayButton({ icon, label, on = false, onPress }: { icon: IconName; labe
       aria-label={label}
       aria-pressed={on}
       onClick={onPress}
-      className={`flex h-12 min-w-14 flex-col items-center justify-center gap-0.5 rounded-[9px] px-2 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt ${
+      className={`flex h-12 min-w-14 flex-col items-center justify-center gap-0.5 rounded-[9px] px-2 transition-colors ${
         on ? "bg-cobalt text-on-cobalt" : "text-on-inst hover:bg-inst-2"
       }`}
     >

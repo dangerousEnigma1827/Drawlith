@@ -2,7 +2,7 @@
 
 import { MIME_TYPES, serializeLibraryAsJSON } from "@excalidraw/excalidraw";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Button } from "@/ui/button";
+import { Button, Tipped } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import type { Engine } from "../engine";
 import { findIcons, iconElements, loadIcons, type IconShape } from "../icons-library";
@@ -26,10 +26,10 @@ export function IconsTab({ engine, onInserted }: { engine: Engine; onInserted():
 
   return (
     <>
-      <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 hover:border-rule-strong focus-within:border-(--focus-edge) focus-within:shadow-[0_0_0_3px_var(--focus-halo)]">
+      <label className="mx-4 mb-3 flex h-9 items-center gap-2 rounded-[8px] border border-rule bg-paper px-2.5 hover:border-rule-strong focus-within:border-(--focus-edge)">
         <Icon name="search" size={16} className="shrink-0 text-muted" />
         <span className="sr-only">Search icons</span>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search icons" className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted" />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search icons" className="min-w-0 flex-1 bg-transparent text-[14px] placeholder:text-muted" />
       </label>
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule px-3 py-3">
         {icons === "failed" ? (
@@ -45,25 +45,26 @@ export function IconsTab({ engine, onInserted }: { engine: Engine; onInserted():
           <ul aria-busy={!icons} className="grid grid-cols-6 gap-0.5">
             {found.map((icon) => (
               <li key={icon[0]}>
-                <button
-                  type="button"
-                  draggable
-                  title={icon[0].replace(/-/g, " ")}
-                  aria-label={`Add icon ${icon[0].replace(/-/g, " ")}`}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(MIME_TYPES.excalidrawlib, serializeLibraryAsJSON([{ id: icon[0], status: "unpublished", created: 0, elements: elements(icon) as never }]));
-                    e.dataTransfer.effectAllowed = "copy";
-                  }}
-                  onClick={() => {
-                    engine.app.addElementsFromPasteOrLibrary({ elements: elements(icon), files: null, position: "center" });
-                    onInserted();
-                  }}
-                  className="grid aspect-square w-full place-items-center rounded-[8px] outline-none hover:bg-paper-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt"
-                >
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d={icon[2]} />
-                  </svg>
-                </button>
+                <Tipped title={icon[0].replace(/-/g, " ")}>
+                  <button
+                    type="button"
+                    draggable
+                    aria-label={`Add icon ${icon[0].replace(/-/g, " ")}`}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(MIME_TYPES.excalidrawlib, serializeLibraryAsJSON([{ id: icon[0], status: "unpublished", created: 0, elements: elements(icon) as never }]));
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onClick={() => {
+                      engine.app.addElementsFromPasteOrLibrary({ elements: elements(icon), files: null, position: "center" });
+                      onInserted();
+                    }}
+                    className="grid aspect-square w-full place-items-center rounded-[8px] hover:bg-paper-2 focus-inset"
+                  >
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d={icon[2]} />
+                    </svg>
+                  </button>
+                </Tipped>
               </li>
             ))}
           </ul>

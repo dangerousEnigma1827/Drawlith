@@ -104,7 +104,7 @@ export function StyleRoller({ look, engine, onDone }: { look: Look; engine: Engi
       <div role="toolbar" aria-label="Copying a style" className="rise absolute inset-x-0 bottom-[84px] z-[6] mx-auto flex h-12 w-fit max-w-[calc(100%-16px)] items-center gap-3 rounded-[12px] bg-inst pr-1.5 pl-2 text-[14px] text-on-inst shadow-inst">
         <LookSwatch look={look} className="h-8 w-11" />
         <span role="status">Click a shape to give it this style, or drag across several.</span>
-        <button type="button" onClick={onDone} className="flex h-9 shrink-0 items-center gap-2 rounded-[8px] bg-inst-2 px-3 font-medium outline-none hover:bg-inst-rule focus-visible:outline-2 focus-visible:outline-cobalt">
+        <button type="button" onClick={onDone} className="flex h-9 shrink-0 items-center gap-2 rounded-[8px] bg-inst-2 px-3 font-medium hover:bg-inst-rule">
           Done <Keys combo="Esc" tone="inst" />
         </button>
       </div>
@@ -138,9 +138,9 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
                       aria-label={`Use the style ${s.name}`}
                       aria-pressed={on}
                       onPress={() => run("drawlith:useStyle", s.look)}
-                      className="grid w-full justify-items-center gap-1 rounded-[9px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt"
+                      className="grid w-full justify-items-center gap-1 rounded-[9px]"
                     >
-                      <span className={`grid h-[52px] w-full place-items-center rounded-[9px] bg-paper-2 ${on ? "shadow-[0_0_0_1.5px_var(--cobalt)]" : "group-hover:bg-paper-3"}`}>
+                      <span className={`grid h-[52px] w-full place-items-center rounded-[9px] ${on ? "bg-cobalt-soft" : "bg-paper-2 group-hover:bg-paper-3"}`}>
                         <LookSwatch look={s.look} />
                       </span>
                       <span className={`w-full truncate text-center text-[13px] leading-[18px] ${on ? "font-semibold text-cobalt" : ""}`}>{s.name}</span>
@@ -161,7 +161,7 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
               <AriaButton
                 aria-label="Save this style"
                 onPress={() => run("drawlith:saveStyle")}
-                className="grid w-full justify-items-center gap-1 rounded-[9px] text-muted outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt data-[hovered]:text-ink"
+                className="grid w-full justify-items-center gap-1 rounded-[9px] text-muted data-[hovered]:text-ink"
               >
                 <span className="grid h-[52px] w-full place-items-center rounded-[9px] border-[1.5px] border-dashed border-rule-strong">
                   <Icon name="plus" size={18} />
@@ -177,7 +177,7 @@ export function SavedStyles({ current, run }: { current: Look | null; run: Run }
   );
 }
 
-const TILE = "flex h-10 w-full min-w-0 items-center justify-center rounded-[8px] px-1.5 text-[14px] outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-cobalt";
+const TILE = "flex h-10 w-full min-w-0 items-center justify-center rounded-[8px] px-1.5 text-[14px] ";
 
 /** The text styles you saved, each written in its own typeface. `current` is the text's, if there is one. */
 export function TextStyles({ current, run }: { current: Look | null; run: Run }) {
@@ -201,7 +201,7 @@ export function TextStyles({ current, run }: { current: Look | null; run: Run })
                       aria-label={`Use the text style ${s.name}`}
                       aria-pressed={s === known}
                       onPress={() => run("drawlith:useStyle", s.look)}
-                      className={`${TILE} ${s === known ? "bg-paper text-cobalt shadow-[0_0_0_1.5px_var(--cobalt)]" : "bg-paper-2 data-[hovered]:bg-paper-3"}`}
+                      className={`${TILE} ${s === known ? "bg-cobalt-soft text-cobalt" : "bg-paper-2 data-[hovered]:bg-paper-3"}`}
                     >
                       <span className="truncate" style={{ fontFamily: `"${FAMILY[s.look.text!.fontFamily]}", sans-serif` }}>
                         {s.name}
