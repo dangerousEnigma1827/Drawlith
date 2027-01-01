@@ -14,7 +14,7 @@ test("settings: set once, used by every new board, kept in the account", async (
   await page.getByRole("switch", { name: "Show grid" }).click();
   await expect(page.getByRole("switch", { name: "Show grid" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("radiogroup", { name: "Background" }).getByRole("radio", { name: "Blueprint" }).click();
-  await page.getByRole("radiogroup", { name: "Style" }).getByRole("radio", { name: "Clean" }).click();
+  await page.getByRole("radiogroup", { name: "Drawing finish" }).getByRole("radio", { name: "Clean" }).click();
   await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Light" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved to your account.");
   await page.screenshot({ path: "test-results/settings-light.png", fullPage: true });

@@ -232,3 +232,9 @@ Default ink always reads on what it lies on: its box, note, the shape beneath it
 the dark theme a white board turns near-black and its ink light; the other backgrounds stay light and keep
 dark ink. Only the drawing changes (`dark-canvas.ts`), never the stored colour, and a chosen colour is
 drawn as chosen.
+
+## Settings
+
+Each group has at most one working preview (`src/app/settings/previews.tsx`), and a choice that can be
+shown carries its picture. Previews use what the board uses: its colours in this theme, its grid and snap
+distance, new things' styles and the toolbar's own fitting. Change one of those and the preview follows.
