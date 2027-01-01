@@ -1,7 +1,7 @@
 "use client";
 
 import type { BinaryFileData, BinaryFiles } from "@excalidraw/excalidraw/types";
-import { localDb, type LocalFile } from "@/lib/local/db";
+import { localDb, localUser, type LocalFile } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
 
 /** Longest side we keep. Excalidraw itself would cut images down to 1440px. */
@@ -58,13 +58,15 @@ export class SceneFiles {
   constructor(
     private readonly sceneId: string,
     private readonly canUpload: boolean,
+    /** Whose device copy these go in, whoever signs in meanwhile. */
+    private readonly userId = localUser(),
   ) {}
 
   /** Called with Excalidraw's files on every change; persists new ones locally right away. */
   async remember(files: BinaryFiles) {
     const fresh = Object.values(files).filter((f) => !this.seen.has(f.id) && f.dataURL);
     if (!fresh.length) return;
-    const db = await localDb();
+    const db = await localDb(this.userId);
     for (const f of fresh) {
       this.seen.add(f.id);
       const existing = await db.get("files", f.id);
@@ -91,7 +93,7 @@ export class SceneFiles {
   }
 
   private async doUpload() {
-    const db = await localDb();
+    const db = await localDb(this.userId);
     const all = await db.getAll("files");
     for (const file of all.filter((f) => f.pendingFor.includes(this.sceneId))) {
       const blob = await dataURLToBlob(file.dataURL);
@@ -107,33 +109,37 @@ export class SceneFiles {
     }
   }
 
-  /** Resolve files from IndexedDB first, then storage. Missing ones are skipped (retry later). */
-  async load(fileIds: string[]): Promise<BinaryFileData[]> {
-    const db = await localDb();
+  /** Resolve files from IndexedDB, then storage (unless only this device is asked). Missing ones are skipped (retry later). */
+  async load(fileIds: string[], { deviceOnly = false } = {}): Promise<BinaryFileData[]> {
+    const db = await localDb(this.userId);
     const out: BinaryFileData[] = [];
-    for (const id of new Set(fileIds)) {
-      let record = await db.get("files", id);
-      if (!record) {
-        const { data, error } = await supabase().storage.from(BUCKET).download(`${this.sceneId}/${id}`);
-        if (error || !data) continue;
-        record = {
-          fileId: id,
-          mimeType: data.type || "image/png",
-          dataURL: await blobToDataURL(data),
-          created: Date.now(),
-          uploadedTo: [this.sceneId],
-          pendingFor: [],
-        };
-        await db.put("files", record);
-      }
-      this.seen.add(id);
+    const add = (record: LocalFile) => {
+      this.seen.add(record.fileId);
       out.push({
-        id: id as BinaryFileData["id"],
+        id: record.fileId as BinaryFileData["id"],
         mimeType: record.mimeType as BinaryFileData["mimeType"],
         dataURL: record.dataURL as BinaryFileData["dataURL"],
         created: record.created,
       });
-    }
+    };
+    const ids = [...new Set(fileIds)];
+    const here = await Promise.all(ids.map((id) => db.get("files", id)));
+    here.forEach((record) => record && add(record));
+    if (deviceOnly) return out;
+    const missing = ids.filter((_, i) => !here[i]);
+    const fetchNext = async (): Promise<void> => {
+      const id = missing.shift();
+      if (!id) return;
+      const { data, error } = await supabase().storage.from(BUCKET).download(`${this.sceneId}/${id}`);
+      if (!error && data) {
+        const record: LocalFile = { fileId: id, mimeType: data.type || "image/png", dataURL: await blobToDataURL(data), created: Date.now(), uploadedTo: [this.sceneId], pendingFor: [] };
+        await db.put("files", record);
+        add(record);
+      }
+      return fetchNext();
+    };
+    // A few at a time: a board full of pictures shouldn't hold up everything else.
+    await Promise.all([1, 2, 3, 4].map(fetchNext));
     return out;
   }
 }

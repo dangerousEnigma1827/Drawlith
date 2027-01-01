@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { deleteForever, loadTrash, restoreItems, type FolderItem, type SceneItem } from "@/features/scenes/api";
+import { newBoardUrl } from "@/lib/new-board";
 import { isGuest, useSession } from "@/lib/session";
 import { AppBand } from "@/features/scenes/app-band";
 import { Button } from "@/ui/button";
@@ -87,7 +88,7 @@ export default function TrashPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <AppBand email={session.session.user.email ?? ""} onNew={() => router.push(`/board?id=${crypto.randomUUID()}&new=1`)} />
+      <AppBand email={session.session.user.email ?? ""} onNew={() => router.push(newBoardUrl())} />
       <main className="mx-auto w-full max-w-[880px] px-4 pt-8 pb-28 sm:px-6">
         <Link href="/" className="inline-flex items-center gap-1 rounded-[6px] text-[14px] text-muted hover:text-ink">
           <Icon name="back" size={16} />

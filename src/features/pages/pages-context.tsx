@@ -72,6 +72,12 @@ export function PagesProvider({
 }) {
   const router = useRouter();
   const [state, setState] = useState(initial);
+  // First what this device had, then the server's answer.
+  const [given, setGiven] = useState(initial);
+  if (given !== initial) {
+    setGiven(initial);
+    setState(initial);
+  }
   const [navigatorOpen, setOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

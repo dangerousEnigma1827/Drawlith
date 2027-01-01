@@ -48,10 +48,20 @@ async function exchange() {
 let running: Promise<void> = Promise.resolve();
 const sync = () => (running = running.then(exchange, exchange));
 
-/** Local copy first (offline), brought up to date with the server when reachable. */
+const kept = async () => (await kv.get<LibraryItems>(KEY)) ?? [];
+
+/** This device's copy, at once. */
 export async function loadLibrary(): Promise<LibraryItems> {
-  await sync().catch(() => {});
-  const items = (await kv.get<LibraryItems>(KEY)) ?? [];
+  const items = await kept();
+  shown = new Set(items.map((i) => i.id));
+  return items;
+}
+
+/** Brings it up to date with the server. Resolves to the items when they are others than the editor has. */
+export async function refreshLibrary(): Promise<LibraryItems | null> {
+  await sync();
+  const items = await kept();
+  if (items.length === shown.size && items.every((i) => shown.has(i.id))) return null;
   shown = new Set(items.map((i) => i.id));
   return items;
 }

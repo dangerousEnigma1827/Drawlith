@@ -22,7 +22,7 @@ function Home() {
     if (session.status !== "loading" && !account) delete document.documentElement.dataset.account;
   }, [session.status, account]);
 
-  if (account) return <Dashboard userId={session.session.user.id} email={session.session.user.email ?? ""} />;
+  if (account) return <Dashboard key={session.session.user.id} userId={session.session.user.id} email={session.session.user.email ?? ""} />;
   if (session.status === "loading" && expectAccount) return <Splash busy title="Loading your boards…" />;
   return <Landing session={session} />;
 }

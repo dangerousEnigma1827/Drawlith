@@ -128,8 +128,22 @@ body {
   transition: box-shadow 160ms ease;
 }
 /* A preview keeps the drawing's exact colours in both themes, so it stays on paper: a filter would change them. */
+/* The default board's background, as the theme shows it (dark-canvas.ts). */
 .sheet-face {
   background: #ffffff;
+}
+.dark .sheet-face {
+  background: #121212;
+}
+/* Words about waiting come only after a wait. */
+.late,
+.engine .LoadingMessage {
+  animation: late 1ms 600ms backwards;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
 }
 a:hover > .sheet,
 a:focus-visible > .sheet {

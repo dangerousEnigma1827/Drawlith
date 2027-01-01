@@ -134,6 +134,8 @@ flowchart LR
 
 - **The device comes first.** Edits go to IndexedDB, then to the server, with retries. You never wait
   for the network to draw.
+- **Your boards open from the device** while the server is asked what is new. A board someone shared with you
+  waits for the server to confirm that you still have access.
 - **Everyone ends up with the same board.** Canvases merge element by element, by version, with ties
   broken the same way everywhere. Documents are [Yjs](https://yjs.dev) CRDTs.
   [Randomised multi-client tests](src/features/sync/scene-sync.test.ts) cover the canvas merging.
@@ -225,7 +227,7 @@ host your own.
 | Pages per board             | 500                                  |
 | Folders per person          | 1,000                                |
 | Elements per canvas         | 50,000                               |
-| Image storage per person    | 300 MB                               |
+| Image storage per person    | 300 MB, with board previews          |
 | Size of one image           | 25 MB                                |
 | Automatic versions per page | 100 (named versions are always kept) |
 

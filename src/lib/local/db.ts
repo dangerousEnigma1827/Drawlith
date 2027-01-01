@@ -20,7 +20,7 @@ interface DrawlithDB extends DBSchema {
   kv: { key: string; value: unknown };
 }
 
-let dbPromise: Promise<IDBPDatabase<DrawlithDB>> | undefined;
+const open = new Map<string, Promise<IDBPDatabase<DrawlithDB>>>();
 
 /** Where a page's Home View is kept (see home-view.ts). */
 export const homeKey = (sceneId: string) => `home:${sceneId}`;
@@ -29,9 +29,7 @@ export const homeKey = (sceneId: string) => `home:${sceneId}`;
 let currentUser = "anonymous";
 
 export function setLocalUser(userId: string) {
-  if (userId === currentUser) return;
   currentUser = userId;
-  dbPromise = undefined;
 }
 
 export const localUser = () => currentUser;
@@ -45,9 +43,13 @@ const openUserDb = (userId: string) =>
     },
   });
 
-export function localDb() {
-  dbPromise ??= openUserDb(currentUser);
-  return dbPromise;
+export function localDb(userId = currentUser) {
+  let db = open.get(userId);
+  if (!db) {
+    db = openUserDb(userId);
+    open.set(userId, db);
+  }
+  return db;
 }
 
 /**
@@ -95,33 +97,39 @@ export async function guestDrafts(): Promise<string[]> {
   return all.filter((s) => !s.createdRemotely).sort((a, b) => b.updatedAt - a.updatedAt).map((s) => s.id);
 }
 
-export const sceneStore = {
+/** `userId` for what is open while the account can change under it: it goes on writing to whom it belongs. Otherwise whoever is signed in. */
+export const sceneStoreOf = (userId?: string) => ({
   async load(id: string) {
-    return (await localDb()).get("scenes", id);
+    return (await localDb(userId)).get("scenes", id);
   },
   async save(scene: LocalScene) {
-    await (await localDb()).put("scenes", scene);
+    await (await localDb(userId)).put("scenes", scene);
   },
   async remove(id: string) {
-    await (await localDb()).delete("scenes", id);
+    await (await localDb(userId)).delete("scenes", id);
   },
-  async all() {
-    return (await localDb()).getAll("scenes");
+  /** Every one kept here but those named. A board can be large; the ones already known needn't be read. */
+  async except(known: ReadonlySet<string>) {
+    const db = await localDb(userId);
+    const ids = (await db.getAllKeys("scenes")).filter((id) => !known.has(id));
+    return (await Promise.all(ids.map((id) => db.get("scenes", id)))).flatMap((s) => (s ? [s] : []));
   },
-};
+});
+export const sceneStore = sceneStoreOf();
 
-export const kv = {
+export const kvOf = (userId?: string) => ({
   async get<T>(key: string) {
-    return (await (await localDb()).get("kv", key)) as T | undefined;
+    return (await (await localDb(userId)).get("kv", key)) as T | undefined;
   },
   async set(key: string, value: unknown) {
-    await (await localDb()).put("kv", value, key);
+    await (await localDb(userId)).put("kv", value, key);
   },
   /** Changes values from what they are now, in one step: another tab doing the same waits its turn. */
   async edit<T extends unknown[]>(keys: { [I in keyof T]: string }, change: (now: Partial<T>) => T): Promise<T> {
-    const tx = (await localDb()).transaction("kv", "readwrite");
+    const tx = (await localDb(userId)).transaction("kv", "readwrite");
     const next = change((await Promise.all(keys.map((k) => tx.store.get(k)))) as Partial<T>);
     await Promise.all([...next.map((v, i) => tx.store.put(v, keys[i])), tx.done]);
     return next;
   },
-};
+});
+export const kv = kvOf();

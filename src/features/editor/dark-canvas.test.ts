@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { BACKGROUNDS } from "@/lib/preferences";
-import { boardIsLight, inkKey, inkOnBoard, inkStaysDark, installDarkCanvas, isLightFill } from "./dark-canvas";
+import { asShown, boardIsLight, inkKey, inkOnBoard, inkStaysDark, installDarkCanvas, isLightFill } from "./dark-canvas";
 
 const INK = "#1b1d23";
 const el = (o: object = {}) => ({ id: "e", type: "rectangle", x: 0, y: 0, width: 100, height: 40, strokeColor: INK, backgroundColor: "transparent", ...o });
@@ -93,5 +93,33 @@ describe("as the board is drawn", () => {
   });
   it("keeps chosen colours, also ones the grid uses", () => {
     for (const c of ["#e03131", "#dddddd"]) expect(frame("dark", "#ffffff", c).ink).toBe(c);
+  });
+});
+
+describe("a picture of the board", () => {
+  const base = { type: "rectangle", x: 0, y: 0, width: 100, height: 50, backgroundColor: "transparent", fillStyle: "solid" };
+  const at = (els: object[], paper: string, dark: boolean) => asShown(els as never[], paper, dark) as unknown as { strokeColor: string; backgroundColor: string; customData?: unknown }[];
+  const ours = { ...base, id: "ours", strokeColor: "#1b1d23" };
+  const chosen = { ...base, id: "chosen", strokeColor: "#e03131", backgroundColor: "#ffec99" };
+  const image = { ...base, id: "image", type: "image", strokeColor: "transparent" };
+  it("changes only the theme's own ink in the dark", () => {
+    const [a, b, c] = at([ours, chosen, image], "#ffffff", true);
+    expect(a.strokeColor).toBe("#d5d4d0");
+    expect([b, c]).toEqual([chosen, image]);
+    expect(at([ours, chosen], "#ffffff", false)).toEqual([ours, chosen]);
+  });
+  it("keeps a background someone chose, and ink that reads on it, in either theme", () => {
+    for (const dark of [true, false]) {
+      expect(at([ours], "#fff9db", dark)[0].strokeColor).toBe("#1b1d23");
+      expect(at([ours], "#121212", dark)[0].strokeColor).toBe("#d5d4d0");
+    }
+  });
+  it("keeps the ink of words on a light box, and changes coloured words like the rest", () => {
+    const box = { ...chosen, id: "box" };
+    const label = { ...base, id: "t", type: "text", containerId: "box", strokeColor: "#1e1e1e" };
+    expect(at([box, label], "#ffffff", true)[1].strokeColor).toBe("#1e1e1e");
+    const runs = (c: string) => ({ drawlithFx: { text: { runs: [{ from: 0, to: 2, mark: { c } }] } } });
+    const words = { ...base, id: "w", type: "text", strokeColor: "#e03131", customData: runs("#1b1d23") };
+    expect(at([words], "#ffffff", true)[0]).toMatchObject({ strokeColor: "#e03131", customData: runs("#d5d4d0") });
   });
 });

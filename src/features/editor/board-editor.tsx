@@ -39,7 +39,7 @@ import { changeFill, type FillChange } from "./fill";
 import { DEFAULT_HIGHLIGHTER, highlighterAppState, resizeHighlights, tagStroke, type Highlighter, type HighlightSize } from "./highlighter";
 import { download } from "@/lib/download";
 import { useMedia, useViewportWidth } from "@/lib/use-media";
-import { kv, sceneStore } from "@/lib/local/db";
+import { kv, sceneStoreOf } from "@/lib/local/db";
 import { hashBlob, blobToDataURL, prepareImage, SceneFiles } from "@/features/sync/files";
 import { byIndex, restoreInPlace, type SyncElement } from "@/features/sync/merge";
 import { colorFor, joinScene, type Peer, type PointerMessage, type SceneRoom } from "@/features/sync/realtime";
@@ -52,7 +52,7 @@ import { Icon } from "@/ui/icons";
 import type { MenuEntry } from "@/ui/menu";
 import { boardFile, fileElements, settingsInFile } from "./board-file";
 import { BOARD_SETTINGS, savedSettings, type BoardSettings } from "@/features/sync/board-settings";
-import { loadLibrary, saveLibrary } from "./library";
+import { loadLibrary, refreshLibrary, saveLibrary } from "./library";
 import { activateRichBlock, insertRichBlock, RichBlock } from "@/features/docs/canvas-block";
 import { BLOCK_LINK, isRichBlock } from "@/features/docs/rich-flatten";
 import { insertStickyNote, insertTextBox, isNoteSheet, NOTE_COLORS, NOTE_FIT, recolorNotes } from "./sticky-note";
@@ -129,6 +129,8 @@ interface Handles {
   unplaced: boolean;
   /** The first pull is over, answered or not. */
   caughtUp: boolean;
+  /** Pictures still on their way: a preview made now would lack them. */
+  loading: number;
 }
 
 export interface BoardEditorProps {
@@ -209,7 +211,14 @@ export default function BoardEditor(props: BoardEditorProps) {
   const [status, setStatus] = useState<SyncStatus>({ kind: "loading" });
   const saveNotice = useSaveNotice(status);
   const [peers, setPeers] = useState<Peer[]>([]);
-  const [name, setName] = useState(onBoardPage ? props.initialName : (pages?.board?.name ?? ""));
+  const givenName = onBoardPage ? props.initialName : (pages?.board?.name ?? "");
+  const [name, setName] = useState(givenName);
+  // The board may open from this device's copy; the server then says what it is called by now.
+  const [nameWas, setNameWas] = useState(givenName);
+  if (nameWas !== givenName) {
+    setNameWas(givenName);
+    setName(givenName);
+  }
   const [dialog, setDialog] = useState<DialogName>(null);
   const [sessionId] = useState(() => crypto.randomUUID());
   const collaborators = useRef(new Map<SocketId, Collaborator>());
@@ -290,9 +299,9 @@ export default function BoardEditor(props: BoardEditorProps) {
 
   // Created once per mounted board (the editor is keyed by scene id). Callbacks read refs lazily.
   const [board] = useState(() => {
-    const files = new SceneFiles(sceneId, canEdit);
+    const files = new SceneFiles(sceneId, canEdit, me.userId);
     /** Live handles filled in after mount (editor API, realtime room). Read only inside callbacks. */
-    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false, home: null, unplaced: false, caughtUp: false };
+    const h: Handles = { api: null, room: null, pullHintAfterPush: false, setStatus: null, snapToGrid: false, home: null, unplaced: false, caughtUp: false, loading: 0 };
 
     /** Make sure every image element has its file loaded. */
     const loadMissingFiles = async (elements: readonly { type: string; fileId?: unknown; isDeleted?: boolean }[]) => {
@@ -303,8 +312,13 @@ export default function BoardEditor(props: BoardEditorProps) {
         .filter((e) => e.type === "image" && typeof e.fileId === "string" && !e.isDeleted && !have[e.fileId])
         .map((e) => e.fileId as string);
       if (!missing.length) return;
-      const loaded = await files.load(missing);
-      if (loaded.length) api.addFiles(loaded);
+      h.loading++;
+      try {
+        const loaded = await files.load(missing);
+        if (loaded.length) api.addFiles(loaded);
+      } finally {
+        h.loading--;
+      }
     };
 
     /** Puts settings on the open board: someone else's, a restored version's or a file's. */
@@ -345,7 +359,7 @@ export default function BoardEditor(props: BoardEditorProps) {
 
     const sync = new SceneSync({
       sceneId,
-      store: sceneStore,
+      store: sceneStoreOf(me.userId),
       transport: supabaseTransport(me.userId),
       readOnly: !canEdit,
       localOnly: guestDraft,
@@ -373,8 +387,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       const local = await sync.open({ name: props.initialName, folderId: props.folderId, createdRemotely: !isNew, settings: savedSettings(props.remoteAppState) });
       const elements = restoreElements(local.elements as never, null);
       const imageIds = elements.flatMap((e) => (e.type === "image" && e.fileId && !e.isDeleted ? [e.fileId] : []));
-      const loadedFiles = await files.load(imageIds);
-      h.home = await openHome(sceneId, props.remoteHome);
+      // Pictures this device doesn't have come after the board is up.
+      const [loadedFiles, home] = await Promise.all([files.load(imageIds, { deviceOnly: true }), openHome(sceneId, props.remoteHome)]);
+      h.home = home;
       const start = startOf(elements, screenSize(outlineCovers));
       h.unplaced = !start;
       // Your preferences start every board; what a board saved (its background, its grid) is kept.
@@ -405,9 +420,9 @@ export default function BoardEditor(props: BoardEditorProps) {
       };
     })();
 
-    return { files, sync, initialData, h, library, applySettings };
+    return { files, sync, initialData, h, library, applySettings, loadMissingFiles };
   });
-  const { sync: boardSync, files: boardFiles, h, initialData, library, applySettings } = board;
+  const { sync: boardSync, files: boardFiles, h, initialData, library, applySettings, loadMissingFiles } = board;
 
   // Network: first sync, realtime, reconnect handling.
   useEffect(() => {
@@ -421,6 +436,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       if (disposed) return;
       h.setStatus?.(sync.getStatus());
       setHasHome(!!h.home);
+      void loadMissingFiles(sync.current.elements as never).catch(() => {});
       /** What this device has is as new as it gets, so it may be tidied (see free-text.ts). */
       const caughtUp = () => {
         h.caughtUp = true;
@@ -503,7 +519,7 @@ export default function BoardEditor(props: BoardEditorProps) {
       h.setStatus = null;
       void sync.flush().finally(() => sync.pause());
     };
-  }, [boardSync, boardFiles, h, initialData, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name, me.isGuest]);
+  }, [boardSync, boardFiles, h, initialData, loadMissingFiles, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name, me.isGuest]);
 
   const downloadCopy = () => {
     const api = h.api;
@@ -514,23 +530,33 @@ export default function BoardEditor(props: BoardEditorProps) {
   // Thumbnail: regenerate a few seconds after the board settles into "synced".
   useEffect(() => {
     if (!canEdit || status.kind !== "synced") return;
-    const t = setTimeout(() => {
+    const t = setInterval(() => {
       const api = h.api;
-      if (api) void uploadThumbnail(sceneId, { elements: api.getSceneElements(), appState: api.getAppState(), files: api.getFiles() }).catch(() => {});
-    }, 1500);
-    return () => clearTimeout(t);
+      // Not from a copy the server may have newer things for, nor one without its pictures.
+      if (!api || !h.caughtUp || h.loading) return;
+      clearInterval(t);
+      void uploadThumbnail(sceneId, { elements: api.getSceneElements(), appState: api.getAppState(), files: api.getFiles() }).catch(() => {});
+    }, 4000);
+    return () => clearInterval(t);
   }, [status, canEdit, sceneId, h]);
   // And when you leave the board, so the home page shows what you just drew.
   useEffect(() => {
     if (!canEdit || guestDraft) return;
     return () => {
-      if (lastScene.current) void uploadThumbnail(sceneId, lastScene.current).catch(() => {});
+      if (lastScene.current && h.caughtUp && !h.loading) void uploadThumbnail(sceneId, lastScene.current).catch(() => {});
     };
   }, [canEdit, guestDraft, sceneId, h]);
   // The library panel shows the same items the engine was given.
   useEffect(() => {
-    void library.then(setLibraryItems);
-  }, [library]);
+    void (async () => {
+      setLibraryItems(await library);
+      if (me.isGuest) return;
+      await initialData;
+      const fresh = await refreshLibrary();
+      // The engine hands them on to the panel.
+      if (fresh) await h.api?.updateLibrary({ libraryItems: fresh, merge: false });
+    })().catch(() => {});
+  }, [library, initialData, h, me.isGuest]);
 
   // Folder name for the location path, from the dashboard's offline copy.
   useEffect(() => {
@@ -1680,7 +1706,7 @@ export default function BoardEditor(props: BoardEditorProps) {
     setRenameRequest((n) => n + 1);
   }, [ready, isNew, role, onBoardPage, props.exit, me.isGuest, prefs.nameNewBoards]);
   return (
-    <div className="fixed inset-0 bg-paper text-ink">
+    <div className="sheet-face fixed inset-0 text-ink">
       <div ref={stage} className={`engine absolute inset-0 ${ui?.tool === "text" ? "tool-text" : ""}`}>
         <Excalidraw
           excalidrawAPI={attach}

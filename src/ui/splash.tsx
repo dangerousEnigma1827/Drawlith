@@ -3,6 +3,13 @@ import type { ReactNode } from "react";
 import { buttonClass } from "./button";
 import { Mark } from "./wordmark";
 
+/** An empty sheet while a board opens. Every step of opening shows this same one; it says what it is doing only when that takes a while. */
+export const Opening = () => (
+  <main role="status" aria-busy="true" className="sheet-face fixed inset-0 grid place-items-center">
+    <p className="late text-[14px] text-muted">Opening…</p>
+  </main>
+);
+
 /** Full-screen state for loading, missing and error screens. */
 export function Splash({
   title,

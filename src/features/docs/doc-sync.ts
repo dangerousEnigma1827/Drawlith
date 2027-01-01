@@ -8,7 +8,7 @@ import * as Y from "yjs";
 import type { Peer } from "@/features/sync/realtime";
 import { failureOf, FIRST_RETRY_MS, LAST_RETRY_MS, type SyncFailure, type SyncStatus } from "@/features/sync/scene-sync";
 import { explainFailure, onRecovery } from "@/features/sync/supabase-transport";
-import { kv } from "@/lib/local/db";
+import { kvOf } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
 
 /** Origin of changes that came from elsewhere, so they aren't sent back out. */
@@ -60,6 +60,11 @@ export class DocSync {
     return this.closed;
   }
 
+  /** This account's, whoever signs in while the page is open. */
+  private get kv() {
+    return kvOf(this.o.userId);
+  }
+
   private get key() {
     return `doc:${this.o.pageId}`;
   }
@@ -105,7 +110,7 @@ export class DocSync {
   async open() {
     this.local = new IndexeddbPersistence(`drawlith-doc:${this.o.userId}:${this.o.pageId}`, this.doc);
     await this.local.whenSynced;
-    this.stored = (await kv.get<Stored>(this.key)) ?? { cursor: 0, pending: null };
+    this.stored = (await this.kv.get<Stored>(this.key)) ?? { cursor: 0, pending: null };
     if (this.closed) return;
     this.doc.on("update", this.onUpdate);
     this.awareness.on("update", this.onAwareness);
@@ -129,7 +134,7 @@ export class DocSync {
     // a crash between them could leave an edit on this device unsent. Track a server state vector if that matters.
     const merged = this.stored.pending ? Y.mergeUpdates([fromBase64(this.stored.pending), update]) : update;
     this.stored = { ...this.stored, pending: toBase64(merged) };
-    void kv.set(this.key, this.stored);
+    void this.kv.set(this.key, this.stored);
     // Live first, so collaborators see typing at once; the server log catches up after.
     if (this.editsJoined && update.length * 1.4 < MAX_BROADCAST) {
       void this.edits?.send({ type: "broadcast", event: "y", payload: { u: toBase64(update) } });
@@ -158,7 +163,7 @@ export class DocSync {
       const pending = this.stored.pending === sent ? null : this.stored.pending;
       const contiguous = seq === this.stored.cursor + 1;
       this.stored = { cursor: contiguous ? seq : this.stored.cursor, pending };
-      await kv.set(this.key, this.stored);
+      await this.kv.set(this.key, this.stored);
       this.succeed();
       if (!contiguous) await this.pull();
       this.report();
@@ -187,7 +192,7 @@ export class DocSync {
         Y.transact(this.doc, () => data.forEach((r) => Y.applyUpdate(this.doc, fromBase64(r.data), REMOTE)), REMOTE);
         this.pulled += data.length;
         this.stored = { ...this.stored, cursor: Number(data.at(-1)!.seq) };
-        await kv.set(this.key, this.stored);
+        await this.kv.set(this.key, this.stored);
         if (data.length < 500) break;
       }
       if (this.failure && (!this.stored.pending || this.failure.kind === "offline" || this.failure.kind === "auth")) {

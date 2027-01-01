@@ -24,7 +24,7 @@ dashboard was a sidebar and a grid of cards. Every secondary surface was an afte
    shortcuts for experts.
 
 For the home page: **a library on a table.** The page is a slightly darker table (`table`), and
-every board is a white sheet lying on it, showing its drawing, with its name written underneath
+every board is a sheet lying on it, in the board's own light or dark, showing its drawing, with its name written underneath
 rather than boxed into a card. The board you touched last is the way back in: a large sheet with
 its name set in display type and an *Open* action, with the next few recent boards beside it.
 The grid begins with a blank dashed sheet, *New board*, so creating sits where boards live.
@@ -63,8 +63,8 @@ fixed colours.
 ## Colour on the canvas
 
 Colours are drawn exactly as picked in both themes; only the default ink, background and grid swap
-to dark values on screen (`src/features/editor/dark-canvas.ts`). Previews of drawings sit on a white
-sheet and are never inverted.
+to dark values on screen (`src/features/editor/dark-canvas.ts`). Previews of boards follow the
+same rule: one picture for each theme, never inverted (`src/features/editor/thumbnail.ts`).
 
 ## Removing things
 
@@ -185,7 +185,8 @@ field firms its border instead. No halos, glows or highlights on controls. Every
 element shows a pointer and disabled ones don't (global rule in `globals.css`); on the canvas the
 engine's cursors stand (crosshair to draw, move, resize arrows, grab) except the text tool, which
 shows an I-beam. Disabled: 40% opacity and no
-pointer. Loading: skeletons with the shape of the content, never spinners on whole pages.
+pointer. Loading: what this device has is shown at once. Otherwise skeletons with the shape of the content, and for a board
+an empty sheet in the theme's colour that says *Opening…* only after a wait; never spinners on whole pages.
 Empty: say what this place is for and give the one action that fills it.
 
 ## Notes and shapes that fit their text

@@ -214,7 +214,9 @@ export class SceneSync {
     if (!this.scene?.createdRemotely) return false;
     const limit = this.opts.pullPageSize ?? 1000;
     try {
-      await this.pullSettings();
+      const settings = this.pullSettings();
+      // Awaited below; if the elements fail first, that is the failure to report.
+      settings.catch(() => {});
       const accepted: SyncElement[] = [];
       // Keyset paging: one push writes many rows with the same seq.
       let after: PullCursor = { seq: this.scene.cursor, id: "" };
@@ -225,6 +227,7 @@ export class SceneSync {
         if (n) after = { seq: page.seqs[n - 1], id: page.elements[n - 1].id };
         if (n < limit) break;
       }
+      await settings;
       // Only advance the persisted cursor once every row up to it has been seen.
       this.scene.cursor = Math.max(this.scene.cursor, after.seq);
       await this.saveNow();

@@ -17,6 +17,17 @@ npx supabase db push --remote             # apply the migrations
 The migrations create every table with row level security, the private `scenes` storage bucket
 and its policies, and the realtime channel policies. Nothing needs to be created by hand.
 
+When you update, apply new migrations **before** deploying the app: each works with the version before it, while a
+newer app may need what they add. (Without `dark_thumbnails`, for one, a board's dark preview is stored once and then
+never follows the board.)
+
+### Storage
+
+Each canvas keeps two previews, one for each theme, at most 640 px wide or high. They count towards the same 300 MB per
+person as images. On a local database, previews of boards with ten elements or more had a median of 13 KB and a 90th
+percentile of 20 KB; ones with photos can reach about 100 KB. At 40 KB for a pair, 1,000 canvases take 40 MB of the
+free plan's 1 GB. A preview is replaced, never added to, and only sent when the board changed.
+
 ### Auth settings
 
 Auth settings live in `supabase/config.jsonc`. The `remotes.production` block overrides the local

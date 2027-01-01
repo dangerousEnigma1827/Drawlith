@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { LocalScene } from "@/features/sync/scene-sync";
 import type { SyncElement } from "@/features/sync/merge";
+import { newBoardUrl } from "@/lib/new-board";
 import { guestDrafts, sceneStore, setLocalUser } from "@/lib/local/db";
 import { isGuest, type SessionState } from "@/lib/session";
 import { supabase } from "@/lib/supabase/client";
@@ -63,7 +64,7 @@ export function Landing({ session }: { session: SessionState }) {
         };
         await sceneStore.save(scene);
       }
-      router.push(`/board?id=${id}&new=1`);
+      router.push(newBoardUrl(null, id));
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);

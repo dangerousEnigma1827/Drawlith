@@ -11,6 +11,7 @@ import { SHAPES, shapeById } from "@/features/editor/shape-defs";
 import { PRESETS, presetOf, takeWorkspace, type PresetId } from "@/features/editor/workspaces";
 import { FACES, MORE_FACES } from "@/lib/faces";
 import { BACKGROUNDS, DEFAULT_PREFERENCES, NEW_KINDS, savePreferences, usePreferences, type Preferences } from "@/lib/preferences";
+import { newBoardUrl } from "@/lib/new-board";
 import { isGuest, useSession } from "@/lib/session";
 import { Button, Keys } from "@/ui/button";
 import { Icon } from "@/ui/icons";
@@ -78,7 +79,7 @@ export default function SettingsPage() {
     <div className="flex min-h-dvh flex-col" style={{ "--top": account ? "64px" : "0px" } as CSSProperties}>
       <PreviewFaces />
       {account ? (
-        <AppBand email={session.session.user.email ?? ""} onNew={() => router.push(`/board?id=${crypto.randomUUID()}&new=1`)} />
+        <AppBand email={session.session.user.email ?? ""} onNew={() => router.push(newBoardUrl())} />
       ) : null}
       <main className="mx-auto w-full max-w-[960px] px-4 pt-8 pb-20 sm:px-6">
         <Link href="/" className="inline-flex items-center gap-1 rounded-[6px] text-[14px] text-muted hover:text-ink">

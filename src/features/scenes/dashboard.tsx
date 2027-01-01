@@ -10,12 +10,15 @@ import { Icon, type IconName } from "@/ui/icons";
 import { DropMenu, type MenuEntry } from "@/ui/menu";
 import { InlineRename } from "@/ui/inline-rename";
 import { BOARDS_VIEW_KEY, readPreferences } from "@/lib/preferences";
+import { newBoardUrl } from "@/lib/new-board";
+import { useTheme } from "@/lib/theme";
 import { TOAST_MS } from "@/lib/toast";
 import { PromptDialog } from "@/ui/prompt-dialog";
 import { segmentClass } from "@/ui/segmented";
 import {
   createFolder,
   duplicateScene,
+  keptWorkspace,
   loadWorkspace,
   moveFolder,
   moveScenes,
@@ -23,13 +26,13 @@ import {
   renameScene,
   restoreItems,
   searchScenes,
-  thumbnailUrls,
   trashItems,
   type FolderItem,
   type SceneItem,
   type Workspace,
 } from "./api";
 import { AppBand, BandSearch } from "./app-band";
+import { fillDarkThumbs, keptThumbs, lacksDark, loadThumbs, type Thumb, type Thumbs } from "./thumbnails";
 import { buildTree, descendants, flatten, pathTo } from "./folder-tree";
 
 type Sort = "updated" | "name" | "created";
@@ -54,6 +57,8 @@ function ago(iso: string) {
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 const EMPTY: Set<string> = new Set();
+/** The offline copy of the app is renewed once each time it is loaded, not on every visit to this page. */
+let warmed = false;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -70,7 +75,8 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const view = params.get("view") === "shared" ? "shared" : "mine";
 
   const [ws, setWs] = useState<Workspace | null>(null);
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [thumbs, setThumbs] = useState<Thumbs>({});
+  const [theme] = useTheme();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; items: SceneItem[] } | null>(null);
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem("drawlith:sort") as Sort | null) ?? readPreferences().boardsSort);
@@ -100,33 +106,68 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   const [toast, setToast] = useState<{ text: string; ms: number; undo?: () => void } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const latestThumbs = useRef<Thumbs>({});
+  const latestScenes = useRef<SceneItem[]>([]);
+  const turn = useRef(0);
+  const askedAt = useRef(0);
+  /** An answer that a later question has overtaken is dropped. */
+  const refreshThumbs = useCallback(async (mine: number) => {
+    const next = await loadThumbs(latestScenes.current, latestThumbs.current).catch(() => latestThumbs.current);
+    if (mine !== turn.current) return;
+    latestThumbs.current = next;
+    setThumbs(next);
+  }, []);
   const refresh = useCallback(async () => {
+    const mine = ++turn.current;
+    askedAt.current = Date.now();
     const next = await loadWorkspace(userId);
+    if (mine !== turn.current) return;
     setWs(next);
-    if (!next.offline) {
-      const ids = [...next.scenes, ...next.shared].filter((s) => !s.localOnly).map((s) => s.id);
-      setThumbs(await thumbnailUrls(ids).catch(() => ({})));
-    }
-  }, [userId]);
+    if (next.offline) return;
+    latestScenes.current = [...next.scenes, ...next.shared];
+    await refreshThumbs(mine);
+  }, [userId, refreshThumbs]);
 
   useEffect(() => {
-    const first = setTimeout(() => void refresh(), 0);
-    const onFocus = () => void refresh();
-    window.addEventListener("online", onFocus);
+    let open = true;
+    // What this device saw last is up at once; the server's answer replaces it.
+    const showKept = async () => {
+      const [kept, pictures] = await Promise.all([keptWorkspace(userId), keptThumbs()]);
+      if (!open) return;
+      // Previews made while this page was away were taken out of what is kept, so they are asked for again.
+      latestThumbs.current = pictures;
+      setThumbs((shown) => ({ ...shown, ...pictures }));
+      if (!kept || !(kept.scenes.length + kept.shared.length + kept.folders.length)) return;
+      if (!latestScenes.current.length) latestScenes.current = [...kept.scenes, ...kept.shared];
+      setWs((now) => now ?? { ...kept, offline: navigator.onLine === false });
+    };
+    void showKept()
+      .catch(() => {})
+      .then(() => (open ? refresh() : undefined));
+    const again = () => void refresh();
+    const onFocus = () => void (Date.now() - askedAt.current > 5000 && refresh());
+    const onThumbnail = (e: Event) => {
+      latestThumbs.current = { ...latestThumbs.current };
+      delete latestThumbs.current[(e as CustomEvent<string>).detail];
+      void refreshThumbs(turn.current);
+    };
+    window.addEventListener("online", again);
     window.addEventListener("focus", onFocus);
-    window.addEventListener("drawlith:thumbnail", onFocus);
+    window.addEventListener("drawlith:thumbnail", onThumbnail);
     return () => {
-      window.removeEventListener("drawlith:thumbnail", onFocus);
-      clearTimeout(first);
-      window.removeEventListener("online", onFocus);
+      open = false;
+      window.removeEventListener("drawlith:thumbnail", onThumbnail);
+      window.removeEventListener("online", again);
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh]);
+  }, [userId, refresh, refreshThumbs]);
 
   // Warm the offline cache with the editor's code while the dashboard is idle.
   useEffect(() => {
     const id = requestIdleCallback(() => {
       void import("@/features/editor/board-editor");
+      if (warmed) return;
+      warmed = true;
       navigator.serviceWorker?.controller?.postMessage({ type: "warm" });
     });
     return () => cancelIdleCallback(id);
@@ -179,6 +220,22 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
     return sortScenes(ws.scenes.filter((s) => s.folderId === folderId));
   }, [ws, results, view, folderId, sortScenes]);
 
+  // In the dark theme, boards on view that only have a light preview get theirs, in the background.
+  const lacking = theme === "dark" && ws && !offline ? visibleScenes.filter((s) => lacksDark(s, thumbs[s.id])) : [];
+  const lackingIds = lacking.map((s) => s.id).join();
+  const toFill = useRef(lacking);
+  useEffect(() => {
+    toFill.current = lacking;
+  });
+  useEffect(() => {
+    if (!lackingIds) return;
+    let stopped = false;
+    void fillDarkThumbs(toFill.current, userId, () => stopped).catch(() => {});
+    return () => {
+      stopped = true;
+    };
+  }, [lackingIds, userId]);
+
   // The same message again keeps the one showing, and its timer.
   const flash = (text: string, ms = TOAST_MS.info, undo?: () => void) => setToast((t) => (t?.text === text && !undo ? t : { text, ms, undo }));
   useEffect(() => {
@@ -220,8 +277,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
   };
 
   const newBoard = useCallback(() => {
-    const id = crypto.randomUUID();
-    router.push(`/board?id=${id}&new=1${folderId && view === "mine" ? `&folder=${folderId}` : ""}`);
+    router.push(newBoardUrl(view === "mine" ? folderId : null));
   }, [router, folderId, view]);
 
   // Keyboard: "/" search, "n" new board, Delete trash, Escape clear.
@@ -349,7 +405,7 @@ export function Dashboard({ userId, email }: { userId: string; email: string }) 
       .filter((s) => s.folderId === id)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, 3)
-      .map((s) => thumbs[s.id] ?? null);
+      .map((s) => (thumbs[s.id]?.light ? thumbs[s.id] : null));
   const where = (s: SceneItem) => (s.role === "owner" ? (folderName(s.folderId) ?? "All boards") : "Shared with you");
   const renameScene_ = (s: SceneItem) => (name: string) => void run(() => renameScene(s.id, name));
   const card = (s: SceneItem) => (
@@ -937,12 +993,19 @@ function Check({ label, on, selecting, onToggle, className = "" }: { label: stri
 }
 
 /** A board's drawing on its sheet, or a quiet note about why there isn't one yet. */
-function Preview({ thumb, compact = false, local = false }: { thumb?: string; compact?: boolean; local?: boolean }) {
+function Preview({ thumb, compact = false, local = false }: { thumb?: Thumb | null; compact?: boolean; local?: boolean }) {
+  const picture = (src: string, when = "") => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" loading="lazy" className={`absolute inset-0 size-full object-contain ${compact ? "p-1" : "p-[7%]"} ${when}`} />
+  );
   return (
     <span className="sheet-face relative grid size-full place-items-center">
-      {thumb ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumb} alt="" loading="lazy" className={`absolute inset-0 size-full object-contain ${compact ? "p-1" : "p-[7%]"}`} />
+      {/* One that isn't shown isn't loaded either. */}
+      {thumb?.light ? (
+        <>
+          {picture(thumb.light, thumb.dark && "dark:hidden")}
+          {thumb.dark && picture(thumb.dark, "hidden dark:block")}
+        </>
       ) : compact ? null : (
         <span className="px-4 text-center text-[13px] text-[#868e96]">{local ? "Preview after it syncs" : "Preview after your next edit"}</span>
       )}
@@ -964,7 +1027,7 @@ function BoardCard({
 }: {
   scene: SceneItem;
   meta: string;
-  thumb?: string;
+  thumb?: Thumb;
   selected: boolean;
   selecting: boolean;
   onToggle(): void;
@@ -1059,7 +1122,7 @@ function FolderTile({
   renameRequest: number;
   onRename(name: string): void;
   count: number;
-  thumbs: (string | null)[];
+  thumbs: (Thumb | null)[];
   selected: boolean;
   selecting: boolean;
   onToggle(): void;
@@ -1130,7 +1193,7 @@ function BoardRow({
   meta: string;
   where?: string;
   created: string;
-  thumb?: string;
+  thumb?: Thumb;
   selected: boolean;
   selecting: boolean;
   onToggle(): void;
@@ -1283,9 +1346,9 @@ function FirstBoard({ onNew }: { onNew(): void }) {
         className="group sheet block aspect-[16/10] w-full rounded-[14px]! data-[hovered]:shadow-[0_0_0_1px_var(--rule-strong),0_14px_36px_-14px_rgb(10_12_20/0.3)]!"
       >
         <svg viewBox="0 0 320 200" aria-hidden="true" className="sheet-face size-full">
-          <rect className="draw-on" pathLength={1} x="48" y="56" width="92" height="56" rx="6" fill="none" stroke="#1e1e1e" strokeWidth="2" />
-          <path className="draw-on [animation-delay:380ms]" pathLength={1} d="M146 84c22 0 34-3 50-14" fill="none" stroke="#1e1e1e" strokeWidth="2" strokeLinecap="round" />
-          <path className="draw-on [animation-delay:600ms]" pathLength={1} d="M186 64l11 5-4 11" fill="none" stroke="#1e1e1e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect className="draw-on dark:stroke-[#d3d3d3]" pathLength={1} x="48" y="56" width="92" height="56" rx="6" fill="none" stroke="#1e1e1e" strokeWidth="2" />
+          <path className="draw-on dark:stroke-[#d3d3d3] [animation-delay:380ms]" pathLength={1} d="M146 84c22 0 34-3 50-14" fill="none" stroke="#1e1e1e" strokeWidth="2" strokeLinecap="round" />
+          <path className="draw-on dark:stroke-[#d3d3d3] [animation-delay:600ms]" pathLength={1} d="M186 64l11 5-4 11" fill="none" stroke="#1e1e1e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           <rect className="fade-on [animation-delay:760ms]" x="206" y="44" width="66" height="66" rx="4" fill="#ffec99" />
           <path className="draw-on [animation-delay:900ms]" pathLength={1} d="M58 150c14-11 28 8 42-3s25 6 39-3 22 4 32 1" fill="none" stroke="#868e96" strokeWidth="2" strokeLinecap="round" />
           <circle className="fade-on [animation-delay:1300ms]" cx="176" cy="148" r="5" fill="#2b50ff" />

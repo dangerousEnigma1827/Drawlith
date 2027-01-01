@@ -1,6 +1,6 @@
 "use client";
 
-import { kv, sceneStore } from "@/lib/local/db";
+import { kv, localUser, sceneStore } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
 
 export interface SceneItem {
@@ -54,9 +54,10 @@ const toScene = (r: SceneRow): SceneItem => ({
   deletedAt: r.deleted_at ?? null,
 });
 
-async function localOnlyScenes(userId: string): Promise<SceneItem[]> {
-  const all = await sceneStore.all();
-  return all
+/** Boards made here that the server hasn't seen, besides those it listed. */
+async function localOnlyScenes(userId: string, listed: readonly SceneItem[]): Promise<SceneItem[]> {
+  const others = await sceneStore.except(new Set(listed.map((s) => s.id)));
+  return others
     .filter((s) => !s.createdRemotely)
     .map((s) => ({
       id: s.id,
@@ -70,10 +71,18 @@ async function localOnlyScenes(userId: string): Promise<SceneItem[]> {
     }));
 }
 
+/** What this device last saw, to show while the server is asked. Undefined the first time. */
+export async function keptWorkspace(userId: string): Promise<Workspace | undefined> {
+  const cached = await kv.get<Workspace>(CACHE_KEY);
+  if (!cached) return;
+  // Boards that were only here may have been sent or removed since.
+  const scenes = cached.scenes.filter((s) => !s.localOnly);
+  return { ...cached, scenes: [...scenes, ...(await localOnlyScenes(userId, [...scenes, ...cached.shared]))] };
+}
+
 /** Folders and boards for the dashboard. Falls back to the last cached copy when offline. */
 export async function loadWorkspace(userId: string): Promise<Workspace> {
   const sb = supabase();
-  const local = await localOnlyScenes(userId);
   try {
     const [folders, scenes, members] = await Promise.all([
       sb.from("folders").select("id, name, parent_id").is("deleted_at", null).order("name"),
@@ -92,22 +101,22 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     }
     const roles = new Map((members.data ?? []).map((m) => [m.scene_id, m.role]));
     const all = (scenes.data ?? []).map(toScene);
-    const remoteIds = new Set(all.map((s) => s.id));
     const ws: Workspace = {
       folders: (folders.data ?? []).map((f) => ({ id: f.id, name: f.name, parentId: f.parent_id })),
       scenes: [
         ...all.filter((s) => s.ownerId === userId).map((s) => ({ ...s, role: "owner" as const })),
-        ...local.filter((s) => !remoteIds.has(s.id)),
+        ...(await localOnlyScenes(userId, all)),
       ],
       shared: all.filter((s) => s.ownerId !== userId).map((s) => ({ ...s, role: roles.get(s.id) ?? "viewer" })),
       offline: false,
     };
-    await kv.set(CACHE_KEY, ws);
+    // An answer that comes after someone else signed in isn't theirs to keep.
+    // A full device must not make it look offline.
+    if (localUser() === userId) await kv.set(CACHE_KEY, ws).catch(() => {});
     return ws;
   } catch {
-    const cached = (await kv.get<Workspace>(CACHE_KEY)) ?? { folders: [], scenes: [], shared: [], offline: true };
-    const ids = new Set(cached.scenes.map((s) => s.id));
-    return { ...cached, scenes: [...cached.scenes, ...local.filter((s) => !ids.has(s.id))], offline: true };
+    const kept = (await keptWorkspace(userId)) ?? { folders: [], scenes: await localOnlyScenes(userId, []), shared: [] };
+    return { ...kept, offline: true };
   }
 }
 
@@ -115,22 +124,6 @@ export async function searchScenes(query: string): Promise<SceneItem[]> {
   const { data, error } = await supabase().rpc("search_scenes", { p_query: query });
   if (error) throw error;
   return (data ?? []).map((r) => toScene(r as SceneRow));
-}
-
-/** Signed thumbnail URLs for the given scenes (missing thumbnails are left out). */
-export async function thumbnailUrls(sceneIds: string[]): Promise<Record<string, string>> {
-  if (!sceneIds.length) return {};
-  const { data } = await supabase()
-    .storage.from(BUCKET)
-    .createSignedUrls(
-      sceneIds.map((id) => `${id}/thumbnail.webp`),
-      3600,
-    );
-  const out: Record<string, string> = {};
-  for (const item of data ?? []) {
-    if (item.signedUrl && item.path) out[item.path.split("/")[0]] = item.signedUrl;
-  }
-  return out;
 }
 
 function check<T extends { error: unknown }>(res: T): T {

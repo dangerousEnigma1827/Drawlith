@@ -1,6 +1,6 @@
 "use client";
 
-import { kv } from "@/lib/local/db";
+import { kv, localUser } from "@/lib/local/db";
 import { supabase } from "@/lib/supabase/client";
 
 export type PageKind = "canvas" | "doc";
@@ -62,26 +62,35 @@ function check<T extends { error: { message: string; code?: string } | null }>(r
   return r;
 }
 
-/** Every page of a board you can see, including the trashed ones. Cached for offline use. */
+/** The pages this device last saw. */
+export const keptPages = (boardId: string) => kv.get<BoardPages>(`pages:${boardId}`);
+
+/** Every page of a board you can see, including the trashed ones, from the server. Kept for offline use. */
+export async function fetchPages(boardId: string): Promise<BoardPages> {
+  const user = localUser();
+  const { data, error } = await supabase()
+    .from("scenes")
+    .select(COLUMNS)
+    .or(`id.eq.${boardId},board_id.eq.${boardId}`);
+  if (error) throw error;
+  const rows = (data ?? []) as Row[];
+  const boardRow = rows.find((r) => r.id === boardId);
+  const result: BoardPages = {
+    boardId,
+    board: boardRow ? { name: boardRow.name, folderId: boardRow.folder_id } : null,
+    pages: rows.map(toPage).sort((a, b) => a.position - b.position),
+  };
+  // Not what a page's own id finds, nor an answer that comes after someone else signed in.
+  if (rows.length && !boardRow?.board_id && localUser() === user) await kv.set(`pages:${boardId}`, result);
+  return result;
+}
+
+/** From the server, or as this device last saw them. */
 export async function loadPages(boardId: string): Promise<BoardPages> {
-  const key = `pages:${boardId}`;
   try {
-    const { data, error } = await supabase()
-      .from("scenes")
-      .select(COLUMNS)
-      .or(`id.eq.${boardId},board_id.eq.${boardId}`);
-    if (error) throw error;
-    const rows = (data ?? []) as Row[];
-    const boardRow = rows.find((r) => r.id === boardId);
-    const result: BoardPages = {
-      boardId,
-      board: boardRow ? { name: boardRow.name, folderId: boardRow.folder_id } : null,
-      pages: rows.map(toPage).sort((a, b) => a.position - b.position),
-    };
-    await kv.set(key, result);
-    return result;
+    return await fetchPages(boardId);
   } catch (e) {
-    const cached = await kv.get<BoardPages>(key);
+    const cached = await keptPages(boardId);
     if (cached) return cached;
     throw e;
   }

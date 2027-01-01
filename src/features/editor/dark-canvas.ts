@@ -156,6 +156,26 @@ export function inkStaysDark(el: Seen, map: ReadonlyMap<string, Seen> | undefine
   return paper ? isLightFill(paper) : below;
 }
 
+/** The same elements with the theme's own inks as the board shows them, for a picture of it. Every other colour stays. */
+export function asShown<T extends Seen>(elements: readonly T[], background: string, dark: boolean): T[] {
+  const onLight = boardIsLight(background, dark);
+  if (!dark && onLight) return [...elements];
+  const map = new Map<string, Seen>(elements.map((e) => [e.id, e]));
+  return elements.map((e) => {
+    const ink = (c: string | undefined) => INKS[c?.toLowerCase() ?? ""];
+    const fx = e.customData?.drawlithFx as { text?: { runs?: { mark: { c?: string } }[] } } | undefined;
+    const runs = fx?.text?.runs;
+    const inRuns = runs?.some((r) => ink(r.mark.c));
+    if (!(ink(e.strokeColor) || ink(e.backgroundColor) || inRuns) || inkStaysDark(e, map, onLight)) return e;
+    return {
+      ...e,
+      strokeColor: ink(e.strokeColor) ?? e.strokeColor,
+      backgroundColor: ink(e.backgroundColor) ?? e.backgroundColor,
+      ...(inRuns ? { customData: { ...e.customData, drawlithFx: { ...fx, text: { ...fx!.text, runs: runs!.map((r) => (ink(r.mark.c) ? { ...r, mark: { ...r.mark, c: ink(r.mark.c) } } : r)) } } } } : {}),
+    };
+  });
+}
+
 /** Changes when something needs its other ink, so that it is drawn again: on a new background, or a text on a new fill. */
 export function inkKey(e: Seen, map: ReadonlyMap<string, Seen>) {
   if (!dark && light) return "";
