@@ -110,9 +110,11 @@ test("a style picked before writing gives the finished text only what the pen co
 function boardOf(elements: ExcalidrawElement[], editing?: string) {
   const steps: string[] = [];
   const state = { editingTextElement: editing ? { id: editing } : null, selectedElementIds: {} };
+  const recorded = new Map(elements.map((e) => [e.id, { ...e }]));
   const engine = {
     api: { getSceneElements: () => elements, getSceneElementsIncludingDeleted: () => elements, getAppState: () => state },
     app: {
+      store: { snapshot: { elements: recorded } },
       scene: { getNonDeletedElementsMap: () => new Map(elements.map((e) => [e.id, e])) },
       syncActionResult: (r: { elements: ExcalidrawElement[]; captureUpdate: string }) => {
         elements = r.elements;
@@ -120,7 +122,7 @@ function boardOf(elements: ExcalidrawElement[], editing?: string) {
       },
     },
   } as unknown as Engine;
-  return { engine, steps, state, get: (id: string) => elements.find((e) => e.id === id) as ExcalidrawTextElement };
+  return { engine, steps, state, recorded, get: (id: string) => elements.find((e) => e.id === id) as ExcalidrawTextElement };
 }
 const marked = { opacity: 100, text: { strokeColor: "#111111", fontSize: 28, fontFamily: 6, lineHeight: 1.35, textAlign: "left" }, textFx: { background: "#fff3bf" } };
 const free = () => el({ id: "t", type: "text", containerId: null, autoResize: true, fontSize: 20, fontFamily: 5, lineHeight: 1.25, textAlign: "left", originalText: "Hi" });
@@ -132,6 +134,8 @@ test("a highlighted style on a text is one step to undo; while the text is writt
   await applyLook(done.engine, new Set(["t"]), marked);
   expect(done.get("t")).toMatchObject({ fontSize: 28, customData: { drawlithFx: { text: { background: "#fff3bf" } } } });
   expect(done.steps).toEqual(["one step"]);
+  // Undo skips what was undefined, so the first effect of a plain text needs something to go back to.
+  expect(done.recorded.get("t")!.customData).toEqual({});
   const open = boardOf([free()], "t");
   await applyLook(open.engine, new Set(["t"]), marked);
   expect(open.get("t").fontSize).toBe(28);

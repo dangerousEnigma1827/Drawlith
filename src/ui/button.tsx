@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
-import { Button as AriaButton, Focusable, Tooltip, TooltipTrigger, type ButtonProps as AriaButtonProps } from "react-aria-components";
+import { Button as AriaButton, Focusable, Tooltip, TooltipTrigger, TooltipTriggerStateContext, type ButtonProps as AriaButtonProps } from "react-aria-components";
 import { DialogLayer } from "./dialog";
 import { Icon, type IconName } from "./icons";
 
@@ -110,9 +110,9 @@ export function Tip({
 }) {
   // A dialog is above the whole page, so its tooltips belong inside it.
   const inDialog = useContext(DialogLayer);
-  return (
+  const tooltip = (
     <Tooltip
-      {...(at && { isOpen: true, triggerRef: { current: at }, onOpenChange: (open: boolean) => !open && onClose?.() })}
+      {...(at && { triggerRef: { current: at } })}
       UNSTABLE_portalContainer={(at ? at.closest("dialog") : inDialog) ?? undefined}
       placement={placement}
       offset={8}
@@ -125,6 +125,10 @@ export function Tip({
       {hint && <span className="mt-0.5 block text-on-inst-muted">{hint}</span>}
     </Tooltip>
   );
+  if (!at) return tooltip;
+  // React Aria reads the state of the trigger around a tooltip, even where `isOpen` is given, and throws without one.
+  const state = { isOpen: true, shouldSkipAnimation: false, open() {}, close: () => onClose?.() };
+  return <TooltipTriggerStateContext.Provider value={state}>{tooltip}</TooltipTriggerStateContext.Provider>;
 }
 
 /** Gives a plain button the same tooltip as the others, in place of the browser's own. */

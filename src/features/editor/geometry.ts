@@ -104,6 +104,12 @@ function follow(changed: Els, map: ElementsMap) {
  */
 export function commit(engine: Engine, done: boolean, elements?: Els) {
   const { api, app } = engine;
+  // Undo can put a value back but not take one away: what had no data of its own is recorded as having had empty data.
+  const { snapshot } = (app as unknown as { store: { snapshot: { elements: Map<string, { customData?: object }> } } }).store;
+  for (const e of elements ?? []) {
+    const was = e.customData && snapshot.elements.get(e.id);
+    if (was) was.customData ??= {};
+  }
   const changed = new Map(elements?.map((e) => [e.id, e]));
   const now = api.getSceneElementsIncludingDeleted().map((e) => changed.get(e.id) ?? e);
   const fitted = new Map(fitScene(now, api.getAppState())?.map((e) => [e.id, e]));

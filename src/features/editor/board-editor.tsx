@@ -33,6 +33,7 @@ import { boardIsLight, inkStaysDark, installDarkCanvas } from "./dark-canvas";
 import { ShapeOverlay } from "./chrome/shape-overlay";
 import { toolOf } from "./chrome/shape-picker";
 import { nameOfSelection } from "./element-name";
+import { setTarget } from "./chrome/per-frame";
 import { isShapeLabel, keepBoxesHidden, shapeById, SHAPES, withSides } from "./shapes";
 import { capsOf, has, isDrawingTool, permits } from "./capabilities";
 import { changeFill, type FillChange } from "./fill";
@@ -500,11 +501,15 @@ export default function BoardEditor(props: BoardEditorProps) {
         });
     const hide = () => {
       if (document.visibilityState === "hidden") {
+        h.room?.flush();
         void sync.persist();
         void sync.flush();
       }
     };
-    const pagehide = () => void sync.persist();
+    const pagehide = () => {
+      h.room?.flush();
+      void sync.persist();
+    };
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", pagehide);
@@ -517,7 +522,8 @@ export default function BoardEditor(props: BoardEditorProps) {
       h.room = null;
       void room?.leave();
       h.setStatus = null;
-      void sync.flush().finally(() => sync.pause());
+      // On the device first: after an error the page may be reloaded before the server answers.
+      void sync.persist().catch(() => {}).then(() => sync.flush()).finally(() => sync.pause());
     };
   }, [boardSync, boardFiles, h, initialData, loadMissingFiles, sceneId, sessionId, canEdit, isNew, guestDraft, me.userId, me.name, me.isGuest]);
 
@@ -940,7 +946,7 @@ export default function BoardEditor(props: BoardEditorProps) {
    * meant for the next shape, so it stays.
    */
   const runStyle = useCallback(
-    (action: string, value?: unknown) => {
+    (action: string, value?: unknown, done = true) => {
       if (!engine) return;
       const api = engine.api;
       const sel = () => {
@@ -979,7 +985,10 @@ export default function BoardEditor(props: BoardEditorProps) {
             captureUpdate: CaptureUpdateAction.EVENTUALLY,
           });
         if (keep) engine.api.updateScene({ appState: keep as never });
-        // A shape's text box stays invisible whatever colour the shape takes.
+        hideBoxes();
+      };
+      // A shape's text box stays invisible whatever colour the shape takes.
+      const hideBoxes = () => {
         const boxes = keepBoxesHidden(engine.api.getSceneElementsIncludingDeleted());
         if (boxes) engine.api.updateScene({ elements: boxes, captureUpdate: CaptureUpdateAction.EVENTUALLY });
       };
@@ -1082,11 +1091,11 @@ export default function BoardEditor(props: BoardEditorProps) {
       }
       if (action === "drawlith:textColor") {
         const texts = sel().flatMap((e) => (e.type === "text" ? [e] : isContainer(e) || e.boundElements?.length ? [labelOf(e, byId)].filter((t) => !!t) : []));
-        return apply([...new Map(texts.map((t) => [t!.id, newElementWith(t!, { strokeColor: value as string })])).values()]);
+        return commit(engine, done, [...new Map(texts.map((t) => [t!.id, newElementWith(t!, { strokeColor: value as string })])).values()]);
       }
       if (action === "drawlith:border") {
         const { color, width } = value as { color?: string; width?: number };
-        return apply(sel().filter(isContainer).map((c) => newElementWith(c, { ...(color ? { strokeColor: color } : {}), ...(width ? { strokeWidth: width } : {}) })));
+        return commit(engine, done, sel().filter(isContainer).map((c) => newElementWith(c, { ...(color ? { strokeColor: color } : {}), ...(width ? { strokeWidth: width } : {}) })));
       }
       if (action === "drawlith:editText") {
         const c = selectedContainer(sel(), api.getSceneElements());
@@ -1132,8 +1141,8 @@ export default function BoardEditor(props: BoardEditorProps) {
           return api.updateScene({ appState: { currentItemBackgroundColor: next.backgroundColor, currentItemFillStyle: next.fillStyle } as never, captureUpdate: CaptureUpdateAction.NEVER });
         }
         // Each shape keeps its own colour when only the mode changes.
-        const elements = api.getSceneElementsIncludingDeleted().map((e) => (ids[e.id] && has(e, "fill") ? newElementWith(e, { ...changeFill(e, change, fallback), ...(fxOf(e)?.gradient ? { customData: withFx(e, { gradient: undefined }) } : {}) } as never) : e));
-        api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        const filled = api.getSceneElements().filter((e) => ids[e.id] && has(e, "fill")).map((e) => newElementWith(e, { ...changeFill(e, change, fallback), ...(fxOf(e)?.gradient ? { customData: withFx(e, { gradient: undefined }) } : {}) } as never));
+        commit(engine, done, filled);
         // A text box's texts keep reading on its new fill.
         const now = api.getSceneElements();
         return apply(now.filter((e) => ids[e.id] && isTextBox(e)).flatMap((c) => reink(c, now)), CaptureUpdateAction.EVENTUALLY);
@@ -1143,6 +1152,12 @@ export default function BoardEditor(props: BoardEditorProps) {
         const ids = api.getAppState().selectedElementIds;
         const all = api.getSceneElementsIncludingDeleted();
         return commit(engine, true, all.filter((e) => ids[e.id] && !e.locked && canFit(e)).map((e) => withMode(e, value as FitMode, all, isNoteSheet(e) ? NOTE_FIT : undefined)));
+      }
+      if (!done && !forPen && action === "changeStrokeColor") {
+        // The engine's own action makes every colour an undo step: until the last, only show it.
+        const { currentItemStrokeColor: strokeColor } = value as { currentItemStrokeColor: string };
+        commit(engine, done, api.getSceneElements().filter((e) => caps.reach.has(e.id) && e.type !== "image" && !isFrame(e)).map((e) => newElementWith(e, { strokeColor })));
+        return hideBoxes();
       }
       native(action, value);
     },
@@ -1217,6 +1232,11 @@ export default function BoardEditor(props: BoardEditorProps) {
     [canEdit],
   );
   useEffect(() => (engine ? installEngineToasts(engine.api) : undefined), [engine]);
+  // A drag in the panel is for what is selected as it begins; a board that is gone takes no more changes.
+  useEffect(
+    () => (engine ? setTarget(() => ((engine.app as unknown as { unmounted?: boolean }).unmounted ? "gone" : Object.keys(chosenIds(engine.api.getAppState())).sort().join())) : undefined),
+    [engine],
+  );
   // Copy and paste style, from their keys and the menu, carry everything a style is here (see look.ts).
   useEffect(() => {
     if (!engine || !canEdit) return;

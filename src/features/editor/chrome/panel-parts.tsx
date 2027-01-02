@@ -1,15 +1,19 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { Icon } from "@/ui/icons";
 import { segmentClass } from "@/ui/segmented";
+import { useDraftEnd, useLive, usePerFrame } from "./per-frame";
 
 /** Parts of the properties panel that more than one group of controls uses. */
 
-/** Runs a board action: one of Drawlith's own ("drawlith:…") or the engine's. */
-export type Run = (action: string, value?: unknown) => void;
+/**
+ * Runs a board action: one of Drawlith's own ("drawlith:…") or the engine's. `done` is false for a colour
+ * still being picked: the board shows it, and the last one is the one undo step.
+ */
+export type Run = (action: string, value?: unknown, done?: boolean) => void;
 
 export function Section({ title, value, field, children }: { title?: string; value?: string; /** A number field in the heading, in place of the value. */ field?: ReactNode; children: ReactNode }) {
   return (
@@ -125,22 +129,22 @@ export function NumberField({
   onFocus?(): void;
   onBlur?(): void;
 }) {
+  const { send, finish } = usePerFrame(onChange);
   const [draft, setDraft] = useState<string | null>(null);
   const stepped = useRef<number | null>(null);
   const cancelled = useRef(false);
   const why = useId();
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   const commit = () => {
-    if (stepped.current !== null) {
-      onChange(stepped.current, true);
-      stepped.current = null;
-    }
+    finish();
+    stepped.current = null;
     if (draft === null) return;
     setDraft(null);
     if (cancelled.current) return void (cancelled.current = false);
     const v = Number(draft.trim().replace(",", ".").replace(/(px|%|°)$/, ""));
     if (draft.trim() && Number.isFinite(v) && (typeof value !== "number" || Math.abs(clamp(v) - value) > 0.5 * 10 ** -decimals)) onChange(clamp(v), true);
   };
+  useDraftEnd(draft !== null, commit);
   const text = draft ?? (typeof value === "number" ? shown(value, decimals) : "");
   return (
     <label
@@ -169,6 +173,7 @@ export function NumberField({
         aria-describedby={disabled && why}
         placeholder={value === null ? "Mixed" : "–"}
         onChange={(e) => {
+          finish();
           stepped.current = null;
           setDraft(e.target.value);
         }}
@@ -198,7 +203,7 @@ export function NumberField({
             const next = clamp(from + (e.key === "ArrowUp" ? 1 : -1) * step * (e.shiftKey ? 10 : 1));
             stepped.current = next;
             setDraft(null);
-            onChange(next, false);
+            send(next);
           }
         }}
         className={`w-0 min-w-0 flex-1 bg-transparent placeholder:text-muted disabled:cursor-not-allowed ${compact ? "text-right" : ""}`}
@@ -210,12 +215,7 @@ export function NumberField({
 
 /** A slider whose whole drag, or held arrow key, is one change: `done` comes with the release. */
 export function Slider({ label, value, min, max, step = 1, text, onChange, className = "" }: { label: string; value: number; min: number; max: number; step?: number; text?: string; onChange(v: number, done: boolean): void; className?: string }) {
-  const moved = useRef<number | null>(null);
-  const finish = () => {
-    if (moved.current === null) return;
-    onChange(moved.current, true);
-    moved.current = null;
-  };
+  const [at, change, finish] = useLive(value, onChange);
   return (
     <input
       type="range"
@@ -224,8 +224,8 @@ export function Slider({ label, value, min, max, step = 1, text, onChange, class
       min={min}
       max={max}
       step={step}
-      value={value}
-      onChange={(e) => onChange((moved.current = Number(e.target.value)), false)}
+      value={at}
+      onChange={(e) => change(Number(e.target.value))}
       onPointerUp={finish}
       onPointerCancel={finish}
       onKeyUp={finish}
@@ -233,4 +233,17 @@ export function Slider({ label, value, min, max, step = 1, text, onChange, class
       className={`block h-6 w-full cursor-pointer accent-[var(--cobalt)] ${className}`}
     />
   );
+}
+
+/** The system's colour picker, unseen over whatever stands for it. Every colour on the way is shown; the last is `done`. */
+export function ColorInput({ value, onChange }: { value: string; onChange(c: string, done: boolean): void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [at, change, finish] = useLive(value, onChange);
+  useEffect(() => {
+    const el = ref.current;
+    // React's change is the browser's "input", sent while picking; the browser's own "change" ends it.
+    el?.addEventListener("change", finish);
+    return () => el?.removeEventListener("change", finish);
+  }, [finish]);
+  return <input ref={ref} type="color" value={at} onChange={(e) => change(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />;
 }

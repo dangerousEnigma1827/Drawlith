@@ -39,6 +39,8 @@ export function colorFor(id: string) {
 
 /** Broadcast payloads above this are replaced by a pull hint (server limit is larger, but be safe). */
 const MAX_BROADCAST_BYTES = 200_000;
+/** A drag changes things on every frame; others see it at this pace, each time with the newest of each element. */
+const BROADCAST_EVERY_MS = 50;
 
 /**
  * Two private channels per scene, authorised by RLS on realtime.messages:
@@ -70,6 +72,20 @@ export async function joinScene(sceneId: string, me: Peer, canEdit: boolean, h: 
   const edits: RealtimeChannel = sb.channel(`scene-edit:${sceneId}`, {
     config: { private: true, broadcast: { self: false } },
   });
+  const waiting = new Map<string, SyncElement>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastSent = -Infinity;
+  const sendWaiting = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    // A connection that just dropped: it goes out when it is back.
+    if (!waiting.size || !editsJoined) return;
+    const elements = [...waiting.values()];
+    waiting.clear();
+    lastSent = performance.now();
+    void edits.send({ type: "broadcast", event: "elements", payload: { elements } });
+  };
+
   edits
     .on("broadcast", { event: "elements" }, ({ payload }) => {
       const els = (payload as { elements?: unknown }).elements;
@@ -79,7 +95,9 @@ export async function joinScene(sceneId: string, me: Peer, canEdit: boolean, h: 
     .subscribe((status) => {
       editsJoined = status === "SUBSCRIBED";
       // Missed deltas while disconnected are recovered by pulling.
-      if (editsJoined) h.onPullHint();
+      if (!editsJoined) return;
+      sendWaiting();
+      h.onPullHint();
     });
 
   let lastPointer = 0;
@@ -93,15 +111,23 @@ export async function joinScene(sceneId: string, me: Peer, canEdit: boolean, h: 
     /** Returns false when the delta is too large to broadcast; send a pull hint after pushing instead. */
     sendElements(elements: SyncElement[]): boolean {
       if (!canEdit || !elements.length) return true;
-      const payload = { elements };
-      if (!editsJoined || JSON.stringify(payload).length > MAX_BROADCAST_BYTES) return false;
-      void edits.send({ type: "broadcast", event: "elements", payload });
+      for (const e of elements) waiting.set(e.id, e);
+      if (!editsJoined || JSON.stringify([...waiting.values()]).length > MAX_BROADCAST_BYTES) {
+        waiting.clear();
+        return false;
+      }
+      const wait = lastSent + BROADCAST_EVERY_MS - performance.now();
+      if (wait <= 0) sendWaiting();
+      else timer ??= setTimeout(sendWaiting, wait);
       return true;
     },
+    /** Sends what waits for its turn, before the page goes. */
+    flush: sendWaiting,
     sendPullHint() {
       if (canEdit && editsJoined) void edits.send({ type: "broadcast", event: "pull", payload: {} });
     },
     async leave() {
+      sendWaiting();
       await sb.removeChannel(room);
       await sb.removeChannel(edits);
     },

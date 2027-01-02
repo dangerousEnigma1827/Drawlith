@@ -232,6 +232,14 @@ browser's own `title`: a name that is cut off (`truncate`) shows whole in the sa
 switch means on or off and a tick means the one chosen. `Select` opens over everything and keeps its keys
 to itself, so a letter that finds an option never picks a tool on the board.
 
+Controls that move (`ColorInput`, `Slider`, `NumberField` in `chrome/panel-parts.tsx`) change the board at most
+once a frame (`chrome/per-frame.ts`), and the end of the move, sent with `done`, is the one undo step. A move ends
+before a click changes the selection, and when its popover closes or the page is left. Use these
+rather than a bare `<input type="color">` or `range`.
+
+A page that breaks shows `ErrorScreen` in the saved theme (`app/error.tsx`, `app/global-error.tsx`). React drops
+what the first script put on `<html>` when it builds the page again, so `Look` in the root layout puts it back.
+
 ## Ink on the board
 
 Default ink always reads on what it lies on: its box, note, the shape beneath it, its frame or the board. A

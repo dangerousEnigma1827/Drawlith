@@ -20,7 +20,8 @@ import { finishFor, finishOf, finishScope, type Finish } from "../finish-switch"
 import { isFrame } from "../frames";
 import { GradientControl, MarkControls, PictureControls, ShadowControl, TextEffects } from "./effect-controls";
 import { FrameControls, FrameSizes } from "./frame-controls";
-import { Chosen, Options, Section, type Run } from "./panel-parts";
+import { useDraftEnd } from "./per-frame";
+import { Chosen, ColorInput, Options, Section, type Run } from "./panel-parts";
 import { CornerControl, OpacityControl } from "./finish-controls";
 import { LineSpacingControl, SizeControl, TypefaceControl } from "./text-controls";
 import { PositionControls } from "./position-controls";
@@ -249,7 +250,7 @@ export function StyleBar({
       {frame && (
         <Pop label="Frame" face={<Icon name="present" />} onDone={onDone} wide>
           <FrameControls frame={frame} all={[...all.values()]} run={run} />
-          <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />
+          <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value, done = true) => run("drawlith:fx", { change: { kind: "frame", value }, done })} />
         </Pop>
       )}
 
@@ -441,7 +442,7 @@ export function PropertiesPanel({
           // How it looks, its words, its size and place, effects, saved styles, its order among the rest, and last what is done once.
           <>
             {frame && <FrameControls frame={frame} all={everything} run={run} />}
-            {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value) => run("drawlith:fx", { change: { kind: "frame", value }, done: true })} />}
+            {frame && <ColorPicker title="Background" colors={FRAME_FILLS} value={frameFillOf(frame) ?? "transparent"} onPick={(value, done = true) => run("drawlith:fx", { change: { kind: "frame", value }, done })} />}
             <ComponentControls selected={ui.selected} all={everything} run={run} />
             {may("editText") && (
               <div className="flex flex-wrap gap-2">
@@ -513,7 +514,7 @@ function NoteControls({ m, run }: { m: Model; run: Run }) {
 function Inks({ m, run }: { m: Model; run: Run }) {
   const { strokes } = useColours();
   const lines = m.caps.subjects.every(({ kind }) => kind === "textBox" || kind === "rich") && m.els.length > 0;
-  const ink = m.can("ink") && <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c) => run("drawlith:textColor", c)} />;
+  const ink = m.can("ink") && <ColorPicker title="Text colour" colors={strokes} value={m.textInk} onPick={(c, done) => run("drawlith:textColor", c, done)} />;
   return (
     <>
       {m.textFirst && ink}
@@ -522,10 +523,10 @@ function Inks({ m, run }: { m: Model; run: Run }) {
           title={m.textOnly ? "Text colour" : lines ? "Border" : "Stroke colour"}
           colors={lines ? [["transparent", "None"], ...strokes] : strokes}
           value={m.stroke}
-          onPick={(c) => run("changeStrokeColor", { currentItemStrokeColor: c })}
+          onPick={(c, done) => run("changeStrokeColor", { currentItemStrokeColor: c }, done)}
         />
       )}
-      {m.can("border") && <ColorPicker title="Border" colors={[["transparent", "None"], ...strokes]} value={m.stroke} onPick={(color) => run("drawlith:border", { color })} />}
+      {m.can("border") && <ColorPicker title="Border" colors={[["transparent", "None"], ...strokes]} value={m.stroke} onPick={(color, done) => run("drawlith:border", { color }, done)} />}
       {m.can("border") && m.stroke !== "transparent" && <Weight m={m} title="Border weight" onPick={(width) => run("drawlith:border", { width })} />}
       {!m.textFirst && ink}
     </>
@@ -663,16 +664,16 @@ let lastFill = "#74c0fc";
 
 function FillControls({ m, run }: { m: Model; run: Run }) {
   const { fills } = useColours();
-  const fill = (change: FillChange) => run("drawlith:fill", { change, fallback: lastFill });
+  const fill = (change: FillChange, done?: boolean) => run("drawlith:fill", { change, fallback: lastFill }, done);
   return (
     <>
       <ColorPicker
         title="Fill colour"
         colors={fills}
         value={m.fillColor}
-        onPick={(c) => {
+        onPick={(c, done) => {
           if (c !== "transparent") lastFill = c;
-          fill(c === "transparent" ? { mode: "none" } : { color: c });
+          fill(c === "transparent" ? { mode: "none" } : { color: c }, done);
         }}
       />
       <Options
@@ -962,7 +963,7 @@ function nameOf(value: string | null, colors: readonly Swatch[], hues: readonly 
  * Colour choice: named swatches, the shades of the chosen hue, colours you mixed recently, and
  * an exact value (hex, the system picker, or the eyedropper where the browser has one).
  */
-export function ColorPicker({ title, colors, value, onPick }: { title: string; colors: readonly Swatch[]; value: string | null; onPick(c: string): void }) {
+export function ColorPicker({ title, colors, value, onPick }: { title: string; colors: readonly Swatch[]; value: string | null; /** `done` is false while a colour is still being picked. */ onPick(c: string, done?: boolean): void }) {
   const { hues } = useColours();
   const [recent, setRecent] = useState(readRecent);
   const [draft, setDraft] = useState<string | null>(null);
@@ -971,10 +972,10 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
   // Shown as chosen in one place only, though a shade can also be one of the named colours.
   const chosen = colors.find(([c]) => c === v);
   const hex = v && /^#[0-9a-f]{6}$/.test(v) ? v : null;
-  const custom = (c: string) => {
+  const custom = (c: string, done = true) => {
     const next = c.toLowerCase();
-    onPick(next);
-    if (colors.some(([s]) => s === next) || hues.some((h) => h.shades.includes(next))) return;
+    onPick(next, done);
+    if (!done || colors.some(([s]) => s === next) || hues.some((h) => h.shades.includes(next))) return;
     const list = [next, ...recent.filter((r) => r !== next)].slice(0, 5);
     setRecent(list);
     localStorage.setItem(RECENT_KEY, JSON.stringify(list));
@@ -985,6 +986,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
     if (m) custom(`#${m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1]}`);
     setDraft(null);
   };
+  useDraftEnd(draft !== null, commit);
   const eyedropper = typeof window !== "undefined" && "EyeDropper" in window;
   return (
     <Section title={title} value={nameOf(value, colors, hues)}>
@@ -1005,7 +1007,7 @@ export function ColorPicker({ title, colors, value, onPick }: { title: string; c
         <label className="relative grid size-9 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-[8px] border border-rule hover:bg-paper-2">
           <span className="sr-only">Choose any colour</span>
           <span aria-hidden="true" className="size-5 rounded-full" style={{ background: "conic-gradient(#e03131, #f08c00, #f2b705, #2f9e44, #1971c2, #7048e8, #d6336c, #e03131)" }} />
-          <input type="color" value={hex ?? "#1b1d23"} onChange={(e) => custom(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+          <ColorInput value={hex ?? "#1b1d23"} onChange={custom} />
         </label>
         <input
           aria-label={`${title}, hex value`}

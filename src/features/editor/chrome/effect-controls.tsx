@@ -1,7 +1,7 @@
 "use client";
 
 import type { ExcalidrawElement, ExcalidrawImageElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button as AriaButton, TooltipTrigger } from "react-aria-components";
 import { Tip } from "@/ui/button";
 import { segmentClass } from "@/ui/segmented";
@@ -9,7 +9,7 @@ import { fxOf, PICTURE_LOOKS, pictureMatrix, shapePath, type Fx, type Gradient, 
 import type { FxChange } from "../fx-actions";
 import { markIn, type MarkKey } from "../runs";
 import { MARKS } from "./format-bar";
-import { Chosen, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
+import { Chosen, ColorInput, NumberField, Options, Section, Slider, type Run } from "./panel-parts";
 
 /** The value the selected things share: null when they differ. */
 function shared<T>(els: readonly ExcalidrawElement[], get: (fx: Fx | undefined) => T): T | null {
@@ -20,20 +20,10 @@ const setter = (run: Run) => (change: FxChange, done = true) => run("drawlith:fx
 
 /** A small colour well: the system's picker behind a round swatch. The last colour picked is one change. */
 export function Well({ label, value, onChange }: { label: string; value: string; onChange(c: string, done: boolean): void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const latest = useRef(onChange);
-  useEffect(() => void (latest.current = onChange));
-  useEffect(() => {
-    const el = ref.current;
-    // React's change is the browser's "input", sent while picking; the browser's own "change" ends it.
-    const done = () => latest.current(el!.value, true);
-    el?.addEventListener("change", done);
-    return () => el?.removeEventListener("change", done);
-  }, []);
   return (
     <label data-tip={label} className="relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(128_128_128/0.4)]" style={{ background: value }}>
       <span className="sr-only">{label}</span>
-      <input ref={ref} type="color" value={value.slice(0, 7)} onChange={(e) => onChange(e.target.value, false)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+      <ColorInput value={value.slice(0, 7)} onChange={onChange} />
     </label>
   );
 }

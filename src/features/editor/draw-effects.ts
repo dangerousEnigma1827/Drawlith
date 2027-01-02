@@ -53,17 +53,21 @@ function draw(e: ExcalidrawElement, rc: Rough, ctx: Ctx, cfg: unknown, app: unkn
   const { x, y, blur, color, opacity } = fx.shadow;
   const t = ctx.getTransform();
   const scale = Math.hypot(t.a, t.b);
-  aside(e, ctx, rc, paint, (layer, left, top) => {
+  const drawn = aside(e, ctx, rc, paint, (layer, left, top) => {
     ctx.shadowColor = rgba(color, opacity);
     ctx.shadowBlur = blur * scale;
     ctx.shadowOffsetX = t.a * x + t.c * y;
     ctx.shadowOffsetY = t.b * x + t.d * y;
     ctx.drawImage(layer, left, top);
   });
+  if (!drawn) paint(ctx, rc);
   return true;
 }
 
-/** Draws on a canvas of its own, just big enough for the element, then hands that back to be placed. */
+/**
+ * Draws on a canvas of its own, just big enough for the element, then hands that back to be placed. False
+ * when the browser has no memory left for another canvas: the caller then draws without the effect.
+ */
 function aside(e: ExcalidrawElement, ctx: Ctx, rc: Rough, paint: (c: Ctx, r: Rough) => void, place: (layer: HTMLCanvasElement, left: number, top: number) => void) {
   const t = ctx.getTransform();
   const box = localBox(e);
@@ -79,11 +83,12 @@ function aside(e: ExcalidrawElement, ctx: Ctx, rc: Rough, paint: (c: Ctx, r: Rou
   const top = Math.max(0, Math.floor(Math.min(...ys)));
   const width = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs))) - left;
   const height = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys))) - top;
-  if (width <= 0 || height <= 0) return;
+  if (width <= 0 || height <= 0) return true;
   const layer = document.createElement("canvas");
   layer.width = width;
   layer.height = height;
-  const c = layer.getContext("2d") as Ctx;
+  const c = layer.getContext("2d") as Ctx | null;
+  if (!c) return false;
   c.drawlith = ctx.drawlith;
   c.setTransform(t.a, t.b, t.c, t.d, t.e - left, t.f - top);
   paint(c, new rc.constructor(layer));
@@ -91,6 +96,9 @@ function aside(e: ExcalidrawElement, ctx: Ctx, rc: Rough, paint: (c: Ctx, r: Rou
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   place(layer, left, top);
   ctx.restore();
+  // Freed now, not whenever the browser collects it: a drag makes one of these a frame.
+  layer.width = layer.height = 0;
+  return true;
 }
 
 function gradientOn(ctx: Ctx, e: ExcalidrawElement, g: NonNullable<Fx["gradient"]>) {
@@ -116,7 +124,7 @@ function paintShape(e: ExcalidrawElement, fx: Fx, ctx: Ctx, rc: Rough, shapes: S
     if (fx.line !== "double") return rc.draw({ ...d, options });
     rc.draw({ ...d, sets: d.sets.filter((s) => s.type !== "path"), options });
     const line = d.sets.filter((s) => s.type === "path");
-    aside(
+    const drawn = aside(
       e,
       ctx,
       rc,
@@ -129,6 +137,7 @@ function paintShape(e: ExcalidrawElement, fx: Fx, ctx: Ctx, rc: Rough, shapes: S
       },
       (layer, left, top) => ctx.drawImage(layer, left, top),
     );
+    if (!drawn) rc.draw({ ...d, sets: line, options });
   });
 }
 
@@ -141,10 +150,11 @@ function paintPicture(e: ExcalidrawElement, fx: Fx, ctx: Ctx, rc: Rough, plain: 
     c.restore();
   };
   if (!matrix) return cut(ctx, rc);
-  aside(e, ctx, rc, cut, (layer, left, top) => {
+  const drawn = aside(e, ctx, rc, cut, (layer, left, top) => {
     recolour(layer, matrix);
     ctx.drawImage(layer, left, top);
   });
+  if (!drawn) cut(ctx, rc);
 }
 
 /** Applies a colour matrix to every pixel. Not the canvas's own filter: Safari doesn't have it. */
